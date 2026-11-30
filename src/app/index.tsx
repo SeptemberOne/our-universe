@@ -1,7 +1,8 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
@@ -10,26 +11,49 @@ import { LanguageToggle } from '@/components/LanguageToggle';
 import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
+import { GAME_STAR_REWARDS } from '@/features/dreamGarden/dreamGardenLogic';
+import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
+import { usePhotoLibrary } from '@/features/photos/usePhotoLibrary';
 import { getAppLanguage, setAppLanguage, type AppLanguage } from '@/i18n';
-import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
+import { triggerHaptic } from '@/lib/haptics';
+import { colors, layout, radius, shadows, spacing, typography } from '@/theme/tokens';
 
-interface DestinationItem {
-  id: 'play' | 'memories' | 'letters' | 'garden';
-  symbol: string;
-  accentColor: string;
-  featured: boolean;
+interface GameHighlight {
+  readonly id: 'play' | 'photoJigsaw' | 'guessMemory';
+  readonly route: '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory';
+  readonly symbol: string;
+  readonly accentColor: string;
+  readonly rewardStars: number;
 }
 
-const DESTINATIONS: readonly DestinationItem[] = [
-  { id: 'play', symbol: '✦', accentColor: colors.accent.starlight, featured: true },
-  { id: 'memories', symbol: '☾', accentColor: colors.accent.sky, featured: false },
-  { id: 'letters', symbol: '✧', accentColor: colors.accent.rose, featured: false },
-  { id: 'garden', symbol: '❀', accentColor: colors.accent.lavender, featured: false },
+const GAME_HIGHLIGHTS: readonly GameHighlight[] = [
+  {
+    id: 'play',
+    route: '/play/memory-match',
+    symbol: '✦',
+    accentColor: colors.accent.starlight,
+    rewardStars: GAME_STAR_REWARDS.memory_match,
+  },
+  {
+    id: 'photoJigsaw',
+    route: '/play/photo-jigsaw',
+    symbol: '❖',
+    accentColor: colors.accent.lavender,
+    rewardStars: GAME_STAR_REWARDS.photo_jigsaw,
+  },
+  {
+    id: 'guessMemory',
+    route: '/play/guess-the-memory',
+    symbol: '✵',
+    accentColor: colors.accent.teal,
+    rewardStars: GAME_STAR_REWARDS.guess_the_memory,
+  },
 ] as const;
 
 function CelestialEmblem() {
   return (
     <View style={styles.emblemContainer} accessible={false} accessibilityElementsHidden>
+      <View style={styles.emblemHalo} />
       <View style={styles.outerOrbit}>
         <View style={[styles.orbitStar, styles.orbitStarTop]} />
         <View style={[styles.orbitStar, styles.orbitStarBottom]} />
@@ -46,7 +70,9 @@ export default function HomeScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const { isConfigured, status: authStatus } = useAuth();
-  const { snapshot } = useCouple();
+  const { snapshot: coupleSnapshot } = useCouple();
+  const { snapshot: gardenSnapshot } = useDreamGarden();
+  const { photos } = usePhotoLibrary();
   const currentLanguage: AppLanguage = getAppLanguage();
 
   const handleSelectLanguage = useCallback(
@@ -58,15 +84,8 @@ export default function HomeScreen() {
     [i18n.language],
   );
 
-  const handleOpenMemoryMatch = useCallback(() => {
-    router.push('/play/memory-match');
-  }, [router]);
-
-  const handleOpenPhotoLibrary = useCallback(() => {
-    router.push('/photos');
-  }, [router]);
-
   const handleOpenCoupleSpace = useCallback(() => {
+    triggerHaptic('selection');
     if (isConfigured && authStatus === 'unauthenticated') {
       router.push('/auth');
     } else {
@@ -74,35 +93,63 @@ export default function HomeScreen() {
     }
   }, [authStatus, isConfigured, router]);
 
+  const handleNavigate = useCallback(
+    (route: '/' | '/games' | '/photos' | '/letters' | '/dream-garden' | '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory') => {
+      triggerHaptic('selection');
+      router.push(route);
+    },
+    [router],
+  );
+
+  const coupleTitle = coupleSnapshot?.couple?.title ?? t('home.coupleCard.titleFallback');
+  const displayName = coupleSnapshot?.myProfile?.displayName?.trim() ?? '';
+  const greetingText = displayName
+    ? t('home.personalGreeting', { name: displayName })
+    : t('home.welcomeTitle');
+
   const coupleBadgeLabel = !isConfigured
     ? t('home.coupleCard.badgeLocal')
-    : snapshot?.isCoupleFull
+    : coupleSnapshot?.isCoupleFull
       ? t('home.coupleCard.badgeConnected')
-      : snapshot?.couple
+      : coupleSnapshot?.couple
         ? t('home.coupleCard.badgeWaiting')
         : t('home.coupleCard.badgeSetup');
 
-  const coupleTitle = snapshot?.couple?.title ?? t('home.coupleCard.titleFallback');
+  const starBalance = gardenSnapshot?.starBalance ?? 0;
+  const placedDecorationsCount = gardenSnapshot?.placements.length ?? 0;
 
-  const coupleSubtitle = !isConfigured
-    ? t('home.coupleCard.subtitleLocal')
-    : snapshot?.isCoupleFull
-      ? t('home.coupleCard.subtitleConnected')
-      : snapshot?.couple
-        ? t('home.coupleCard.subtitleWaiting')
-        : t('home.coupleCard.subtitleSetup');
+  const recentPhotos = useMemo(
+    () => photos.filter((p) => p.signedUrl.trim().length > 0).slice(0, 4),
+    [photos],
+  );
 
   return (
     <View style={styles.root}>
       <CelestialBackdrop />
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.innerColumn}>
+            {/* Top Bar: Couple Space Pill + Language Toggle */}
             <View style={styles.topBar}>
-              <OrbitBadge label={t('app.privateBadge')} tone="subtle" />
+              <Pressable
+                onPress={handleOpenCoupleSpace}
+                accessibilityRole="button"
+                accessibilityLabel={`${coupleTitle}. ${coupleBadgeLabel}`}
+                accessibilityHint={t('home.coupleCard.hint')}
+                style={({ pressed }) => [styles.couplePill, pressed && styles.pressed]}
+              >
+                <Text style={styles.coupleHeart} accessibilityElementsHidden>
+                  ♡
+                </Text>
+                <Text style={styles.couplePillTitle} numberOfLines={1}>
+                  {coupleTitle}
+                </Text>
+                <View style={styles.coupleStatusDot} />
+              </Pressable>
+
               <LanguageToggle
                 currentLanguage={currentLanguage}
                 onSelectLanguage={handleSelectLanguage}
@@ -110,117 +157,206 @@ export default function HomeScreen() {
               />
             </View>
 
+            {/* Celestial Hero */}
             <View style={styles.hero}>
               <CelestialEmblem />
+              <Text style={styles.greetingText}>{greetingText}</Text>
               <Text style={styles.heroTitle} accessibilityRole="header">
                 {t('app.name')}
               </Text>
               <Text style={styles.heroTagline}>{t('app.tagline')}</Text>
-              <Text style={styles.heroBody}>{t('home.welcomeBody')}</Text>
+
+              <Pressable
+                onPress={() => handleNavigate('/dream-garden')}
+                accessibilityRole="button"
+                accessibilityLabel={t('dreamGarden.starBalanceValue', { count: starBalance })}
+                style={({ pressed }) => [styles.starSummaryPill, pressed && styles.pressed]}
+              >
+                <Text style={styles.starIcon}>★</Text>
+                <Text style={styles.starSummaryText}>
+                  {t('dreamGarden.starBalanceValue', { count: starBalance })}
+                </Text>
+                <Text style={styles.starDivider}>·</Text>
+                <Text style={styles.starGardenLink}>{t('home.destinations.garden.title')}</Text>
+              </Pressable>
+            </View>
+
+            {/* Featured Dream Garden Centerpiece */}
+            <Pressable
+              onPress={() => handleNavigate('/dream-garden')}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('home.destinations.garden.title')}. ${t('home.destinations.garden.subtitle')}`}
+              accessibilityHint={t('home.openGardenHint')}
+              style={({ pressed }) => [styles.gardenCardPressable, pressed && styles.cardPressed]}
+            >
+              <LinearGradient
+                colors={['rgba(24, 30, 61, 0.94)', 'rgba(18, 35, 58, 0.92)', 'rgba(15, 36, 46, 0.92)']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.gardenHeroCard}
+              >
+                <View style={styles.gardenMoonAura} pointerEvents="none" />
+                <View style={styles.gardenCardTop}>
+                  <OrbitBadge label={t('dreamGarden.badge')} tone="accent" />
+                  <Text style={styles.gardenMoonGlyph} accessibilityElementsHidden>
+                    ☾
+                  </Text>
+                </View>
+
+                <Text style={styles.gardenCardTitle}>
+                  {t('home.destinations.garden.title')}
+                </Text>
+                <Text style={styles.gardenCardSubtitle}>
+                  {t('home.destinations.garden.subtitle')}
+                </Text>
+
+                <View style={styles.gardenFooterRow}>
+                  <Text style={styles.gardenMetaText}>
+                    {t('home.gardenMeta', {
+                      placed: placedDecorationsCount,
+                      stars: starBalance,
+                    })}
+                  </Text>
+                  <View style={styles.enterPill}>
+                    <Text style={styles.enterPillText}>{t('home.statusOpen')} →</Text>
+                  </View>
+                </View>
+              </LinearGradient>
+            </Pressable>
+
+            {/* Games Discovery */}
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t('home.gamesSectionTitle')}
+              </Text>
+              <Pressable
+                onPress={() => handleNavigate('/games')}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && styles.pressed]}
+              >
+                <Text style={styles.sectionLink}>{t('home.viewAll')} →</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.gameList}>
+              {GAME_HIGHLIGHTS.map((item) => {
+                const title = t(`home.destinations.${item.id}.title`);
+                const subtitle = t(`home.destinations.${item.id}.subtitle`);
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => handleNavigate(item.route)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${title}. ${subtitle}`}
+                    style={({ pressed }) => [pressed && styles.cardPressed]}
+                  >
+                    <CelestialCard style={styles.gameCard}>
+                      <View style={styles.gameRow}>
+                        <View
+                          style={[styles.symbolBadge, { borderColor: item.accentColor }]}
+                          accessibilityElementsHidden
+                        >
+                          <Text style={[styles.symbolText, { color: item.accentColor }]}>
+                            {item.symbol}
+                          </Text>
+                        </View>
+
+                        <View style={styles.gameTextBlock}>
+                          <Text style={styles.cardTitle}>{title}</Text>
+                          <Text style={styles.cardSubtitle} numberOfLines={2}>
+                            {subtitle}
+                          </Text>
+                        </View>
+
+                        <View style={styles.rewardChip}>
+                          <Text style={styles.rewardChipText}>+{item.rewardStars} ★</Text>
+                        </View>
+                      </View>
+                    </CelestialCard>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Recent Memories Strip */}
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t('home.recentMemoriesTitle')}
+              </Text>
+              <Pressable
+                onPress={() => handleNavigate('/photos')}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && styles.pressed]}
+              >
+                <Text style={styles.sectionLink}>{t('home.viewAll')} →</Text>
+              </Pressable>
             </View>
 
             <Pressable
-              onPress={handleOpenCoupleSpace}
+              onPress={() => handleNavigate('/photos')}
               accessibilityRole="button"
-              accessibilityLabel={`${coupleTitle}. ${coupleSubtitle}`}
-              accessibilityHint={t('home.coupleCard.hint')}
-              style={({ pressed }) => [
-                styles.coupleCardPressable,
-                pressed && styles.cardPressed,
-              ]}
+              accessibilityLabel={t('home.destinations.memories.title')}
+              accessibilityHint={t('home.openPhotosHint')}
+              style={({ pressed }) => [pressed && styles.cardPressed]}
             >
-              <CelestialCard highlighted={Boolean(snapshot?.isCoupleFull)}>
-                <View style={styles.cardHeader}>
+              <CelestialCard style={styles.memoriesCard}>
+                {recentPhotos.length > 0 ? (
+                  <View style={styles.photoStrip}>
+                    {recentPhotos.map((photo) => (
+                      <View key={photo.path} style={styles.photoStripFrame}>
+                        <Image
+                          source={{ uri: photo.signedUrl }}
+                          resizeMode="cover"
+                          style={styles.photoStripImage}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                <View style={styles.memoriesFooter}>
+                  <View style={styles.memoriesTextBlock}>
+                    <Text style={styles.cardTitle}>
+                      {t('home.destinations.memories.title')}
+                    </Text>
+                    <Text style={styles.cardSubtitle}>
+                      {photos.length > 0
+                        ? t('home.memoriesCountSubtitle', { count: photos.length })
+                        : t('home.destinations.memories.subtitle')}
+                    </Text>
+                  </View>
+                  <OrbitBadge label={t('home.statusOpen')} tone="subtle" />
+                </View>
+              </CelestialCard>
+            </Pressable>
+
+            {/* Love Letters Card */}
+            <Pressable
+              onPress={() => handleNavigate('/letters')}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('home.destinations.letters.title')}. ${t('home.destinations.letters.subtitle')}`}
+              accessibilityHint={t('home.openLettersHint')}
+              style={({ pressed }) => [styles.lettersCardPressable, pressed && styles.cardPressed]}
+            >
+              <CelestialCard highlighted style={styles.lettersCard}>
+                <View style={styles.gameRow}>
                   <View
                     style={[styles.symbolBadge, { borderColor: colors.accent.rose }]}
                     accessibilityElementsHidden
                   >
-                    <Text style={[styles.symbolText, { color: colors.accent.rose }]}>
-                      ♡
+                    <Text style={[styles.symbolText, { color: colors.accent.rose }]}>✧</Text>
+                  </View>
+                  <View style={styles.gameTextBlock}>
+                    <Text style={styles.cardTitle}>
+                      {t('home.destinations.letters.title')}
+                    </Text>
+                    <Text style={styles.cardSubtitle}>
+                      {t('home.destinations.letters.subtitle')}
                     </Text>
                   </View>
-                  <OrbitBadge
-                    label={coupleBadgeLabel}
-                    tone={snapshot?.isCoupleFull ? 'accent' : 'subtle'}
-                  />
+                  <OrbitBadge label={t('home.statusOpen')} tone="accent" />
                 </View>
-                <Text style={styles.cardTitle}>{coupleTitle}</Text>
-                <Text style={styles.cardSubtitle}>{coupleSubtitle}</Text>
               </CelestialCard>
             </Pressable>
-
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                {t('home.sectionTitle')}
-              </Text>
-            </View>
-
-            <View style={styles.destinationList}>
-              {DESTINATIONS.map((item) => {
-                const isInteractive = item.id === 'play' || item.id === 'memories';
-                const statusLabel =
-                  item.id === 'play'
-                    ? t('home.statusNext')
-                    : item.id === 'memories'
-                      ? t('home.statusOpen')
-                      : t('home.statusPlanned');
-                const title = t(`home.destinations.${item.id}.title`);
-                const subtitle = t(`home.destinations.${item.id}.subtitle`);
-
-                const cardContent = (
-                  <CelestialCard highlighted={item.featured}>
-                    <View style={styles.cardHeader}>
-                      <View
-                        style={[
-                          styles.symbolBadge,
-                          { borderColor: item.accentColor },
-                        ]}
-                        accessibilityElementsHidden
-                      >
-                        <Text style={[styles.symbolText, { color: item.accentColor }]}>
-                          {item.symbol}
-                        </Text>
-                      </View>
-                      <OrbitBadge
-                        label={statusLabel}
-                        tone={isInteractive ? 'accent' : 'subtle'}
-                      />
-                    </View>
-                    <Text style={styles.cardTitle}>{title}</Text>
-                    <Text style={styles.cardSubtitle}>{subtitle}</Text>
-                  </CelestialCard>
-                );
-
-                if (isInteractive) {
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={
-                        item.id === 'play'
-                          ? handleOpenMemoryMatch
-                          : handleOpenPhotoLibrary
-                      }
-                      accessibilityRole="button"
-                      accessibilityLabel={`${title}. ${subtitle}`}
-                      accessibilityHint={
-                        item.id === 'play'
-                          ? t('home.openGameHint')
-                          : t('home.openPhotosHint')
-                      }
-                      style={({ pressed }) => [pressed && styles.cardPressed]}
-                    >
-                      {cardContent}
-                    </Pressable>
-                  );
-                }
-
-                return <View key={item.id}>{cardContent}</View>;
-              })}
-            </View>
-
-            <View style={styles.footer}>
-              <Text style={styles.footerText}>{t('home.footerNote')}</Text>
-            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -238,9 +374,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xxl,
+    paddingHorizontal: spacing.lg + 2,
+    paddingTop: spacing.sm + 2,
+    paddingBottom: layout.bottomNavClearance,
     alignItems: 'center',
   },
   innerColumn: {
@@ -249,65 +385,108 @@ const styles = StyleSheet.create({
   },
   topBar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.xxl,
+    gap: spacing.sm,
+    marginBottom: spacing.xl,
+  },
+  couplePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    maxWidth: '58%',
+    minHeight: layout.minTouchTarget - 4,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface.card,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  coupleHeart: {
+    fontSize: 13,
+    color: colors.accent.rose,
+  },
+  couplePillTitle: {
+    ...typography.caption,
+    color: colors.text.primary,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  coupleStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accent.starlight,
   },
   hero: {
     alignItems: 'center',
-    marginBottom: spacing.xxl,
-  },
-  emblemContainer: {
     marginBottom: spacing.xl,
   },
+  emblemContainer: {
+    marginBottom: spacing.md + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emblemHalo: {
+    position: 'absolute',
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    backgroundColor: 'rgba(121, 103, 201, 0.14)',
+  },
   outerOrbit: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     borderWidth: 1,
     borderColor: colors.border.accent,
-    backgroundColor: colors.surface.card,
+    backgroundColor: colors.surface.cardElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
   orbitStar: {
     position: 'absolute',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   orbitStarTop: {
-    top: -4,
+    top: -3.5,
     backgroundColor: colors.accent.starlight,
   },
   orbitStarBottom: {
-    bottom: -4,
-    backgroundColor: colors.accent.rose,
+    bottom: -3.5,
+    backgroundColor: colors.accent.lavender,
   },
   innerCore: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: colors.surface.pillActive,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
   },
   twinHeartLeft: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
     backgroundColor: colors.accent.starlight,
     marginRight: -3,
   },
   twinHeartRight: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
     backgroundColor: colors.accent.rose,
     marginLeft: -3,
+  },
+  greetingText: {
+    ...typography.caption,
+    color: colors.accent.lavender,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: spacing.xs,
   },
   heroTitle: {
     ...typography.heroTitle,
@@ -319,65 +498,213 @@ const styles = StyleSheet.create({
     ...typography.tagline,
     color: colors.text.accent,
     textAlign: 'center',
-    marginBottom: spacing.md,
+    marginBottom: spacing.md + 2,
   },
-  heroBody: {
-    ...typography.body,
-    color: colors.text.secondary,
-    textAlign: 'center',
-    maxWidth: 340,
+  starSummaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    minHeight: 38,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface.pillActive,
+    borderWidth: 1,
+    borderColor: colors.border.accent,
   },
-  sectionHeader: {
-    marginBottom: spacing.md,
+  starIcon: {
+    fontSize: 14,
+    color: colors.accent.starlight,
   },
-  sectionTitle: {
-    ...typography.sectionTitle,
+  starSummaryText: {
+    ...typography.caption,
+    color: colors.text.accent,
+    fontWeight: '700',
+  },
+  starDivider: {
     color: colors.text.muted,
   },
-  destinationList: {
-    gap: spacing.md,
+  starGardenLink: {
+    ...typography.caption,
+    color: colors.text.primary,
   },
-  coupleCardPressable: {
+  gardenCardPressable: {
     marginBottom: spacing.xl,
   },
-  cardPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.99 }],
+  gardenHeroCard: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border.accent,
+    padding: spacing.lg + 4,
+    gap: spacing.sm,
+    overflow: 'hidden',
+    position: 'relative',
+    ...shadows.elevated,
   },
-  cardHeader: {
+  gardenMoonAura: {
+    position: 'absolute',
+    top: -28,
+    right: -20,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(232, 214, 174, 0.11)',
+  },
+  gardenCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
+  gardenMoonGlyph: {
+    fontSize: 24,
+    color: colors.accent.starlight,
+  },
+  gardenCardTitle: {
+    ...typography.screenTitle,
+    fontSize: 23,
+    lineHeight: 30,
+    color: colors.text.primary,
+  },
+  gardenCardSubtitle: {
+    ...typography.body,
+    color: colors.text.secondary,
+  },
+  gardenFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: spacing.sm,
+    gap: spacing.sm,
+  },
+  gardenMetaText: {
+    ...typography.caption,
+    color: colors.text.accent,
+    flexShrink: 1,
+  },
+  enterPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent.starlight,
+  },
+  enterPillText: {
+    ...typography.caption,
+    color: colors.text.inverse,
+    fontWeight: '700',
+  },
+  sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: spacing.md,
+    marginTop: spacing.xs,
+  },
+  sectionTitle: {
+    ...typography.sectionTitle,
+    color: colors.text.muted,
+    textTransform: 'uppercase',
+  },
+  sectionLink: {
+    ...typography.caption,
+    color: colors.text.accent,
+    fontWeight: '600',
+  },
+  gameList: {
+    gap: spacing.sm + 2,
+    marginBottom: spacing.xl,
+  },
+  gameCard: {
+    paddingVertical: spacing.md + 2,
+    paddingHorizontal: spacing.lg,
+  },
+  gameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
   },
   symbolBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
     backgroundColor: colors.surface.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   symbolText: {
-    fontSize: 16,
+    fontSize: 17,
+  },
+  gameTextBlock: {
+    flex: 1,
+    gap: 2,
   },
   cardTitle: {
     ...typography.cardTitle,
+    fontSize: 17,
+    lineHeight: 22,
     color: colors.text.primary,
-    marginBottom: spacing.xs,
   },
   cardSubtitle: {
-    ...typography.body,
-    color: colors.text.secondary,
-  },
-  footer: {
-    marginTop: spacing.xxl,
-    alignItems: 'center',
-  },
-  footerText: {
     ...typography.caption,
-    color: colors.text.muted,
-    textAlign: 'center',
+    color: colors.text.secondary,
+    lineHeight: 19,
+  },
+  rewardChip: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface.pillActive,
+    borderWidth: 1,
+    borderColor: colors.border.accent,
+  },
+  rewardChipText: {
+    ...typography.caption,
+    fontSize: 12,
+    color: colors.text.accent,
+    fontWeight: '700',
+  },
+  memoriesCard: {
+    gap: spacing.md,
+    marginBottom: spacing.md + 2,
+  },
+  photoStrip: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  photoStripFrame: {
+    flex: 1,
+    aspectRatio: 1,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    backgroundColor: colors.background.midnight,
+  },
+  photoStripImage: {
+    width: '100%',
+    height: '100%',
+  },
+  memoriesFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  memoriesTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  lettersCardPressable: {
+    marginBottom: spacing.md,
+  },
+  lettersCard: {
+    paddingVertical: spacing.lg,
+  },
+  cardPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.99 }],
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });

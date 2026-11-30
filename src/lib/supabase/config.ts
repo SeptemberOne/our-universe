@@ -97,11 +97,29 @@ function isAllowedSupabaseUrl(rawUrl: string): URL | null {
   return null;
 }
 
-function getDefaultEnv(): EnvRecord {
-  if (typeof process !== 'undefined' && process.env) {
-    return process.env;
+function readDefaultPublicUrl(): string | undefined {
+  try {
+    // Must use static dot-notation access so babel-preset-expo inlines EXPO_PUBLIC_* at bundle time.
+    return process.env.EXPO_PUBLIC_SUPABASE_URL;
+  } catch {
+    return undefined;
   }
-  return {};
+}
+
+function readDefaultPublicAnonKey(): string | undefined {
+  try {
+    // Must use static dot-notation access so babel-preset-expo inlines EXPO_PUBLIC_* at bundle time.
+    return process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  } catch {
+    return undefined;
+  }
+}
+
+function getDefaultEnv(): EnvRecord {
+  return {
+    EXPO_PUBLIC_SUPABASE_URL: readDefaultPublicUrl(),
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: readDefaultPublicAnonKey(),
+  };
 }
 
 export function readSupabaseConfig(env: EnvRecord = getDefaultEnv()): SupabaseConfigResult {

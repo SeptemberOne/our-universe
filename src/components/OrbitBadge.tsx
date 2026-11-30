@@ -3,8 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 
 interface OrbitBadgeProps {
-  label: string;
-  tone?: 'accent' | 'subtle';
+  readonly label: string;
+  readonly tone?: 'accent' | 'subtle';
 }
 
 export function OrbitBadge({ label, tone = 'subtle' }: OrbitBadgeProps) {
@@ -38,9 +38,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border.accent,
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
   },
   subtleDot: {
     backgroundColor: colors.accent.lavender,
@@ -50,9 +50,12 @@ const styles = StyleSheet.create({
   },
   label: {
     ...typography.caption,
+    fontSize: 12,
     color: colors.text.secondary,
+    letterSpacing: 0.25,
   },
   accentLabel: {
     color: colors.text.accent,
+    fontWeight: '600',
   },
 });

@@ -117,9 +117,13 @@ export default function AuthScreen() {
               </View>
 
               <View style={styles.header}>
+                <View style={styles.authEmblem} accessible={false} accessibilityElementsHidden>
+                  <Text style={styles.authEmblemGlyph}>✦</Text>
+                </View>
                 <Text style={styles.title} accessibilityRole="header">
                   {t('auth.title')}
                 </Text>
+                <Text style={styles.tagline}>{t('app.tagline')}</Text>
                 <Text style={styles.subtitle}>{t('auth.subtitle')}</Text>
               </View>
 
@@ -257,16 +261,40 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xxl,
   },
   header: {
+    alignItems: 'center',
     marginBottom: spacing.xl,
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
+  },
+  authEmblem: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: colors.border.accent,
+    backgroundColor: colors.surface.cardElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+  },
+  authEmblemGlyph: {
+    fontSize: 26,
+    color: colors.accent.starlight,
   },
   title: {
     ...typography.heroTitle,
     color: colors.text.primary,
+    textAlign: 'center',
+  },
+  tagline: {
+    ...typography.tagline,
+    color: colors.text.accent,
+    textAlign: 'center',
   },
   subtitle: {
     ...typography.body,
     color: colors.text.secondary,
+    textAlign: 'center',
+    maxWidth: 340,
   },
   card: {
     gap: spacing.lg,

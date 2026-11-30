@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
@@ -7,7 +8,15 @@ interface CelestialInputProps extends Omit<TextInputProps, 'style'> {
   readonly helperText?: string;
 }
 
-export function CelestialInput({ label, helperText, ...inputProps }: CelestialInputProps) {
+export function CelestialInput({
+  label,
+  helperText,
+  onFocus,
+  onBlur,
+  ...inputProps
+}: CelestialInputProps) {
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
@@ -15,7 +24,15 @@ export function CelestialInput({ label, helperText, ...inputProps }: CelestialIn
         placeholderTextColor={colors.text.muted}
         selectionColor={colors.accent.starlight}
         accessibilityLabel={inputProps.accessibilityLabel ?? label}
-        style={styles.input}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        style={[styles.input, focused && styles.inputFocused]}
         {...inputProps}
       />
       {helperText ? <Text style={styles.helper}>{helperText}</Text> : null}
@@ -31,18 +48,23 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.text.secondary,
     fontWeight: '600',
+    letterSpacing: 0.3,
   },
   input: {
-    minHeight: layout.minTouchTarget,
+    minHeight: layout.minTouchTarget + 4,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border.subtle,
-    backgroundColor: 'rgba(7, 11, 26, 0.68)',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    backgroundColor: colors.surface.input,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.sm + 4,
     color: colors.text.primary,
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 21,
+  },
+  inputFocused: {
+    borderColor: colors.border.accent,
+    backgroundColor: 'rgba(17, 21, 43, 0.92)',
   },
   helper: {
     ...typography.caption,

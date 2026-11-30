@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme/tokens';
+import { colors, radius, shadows, spacing } from '@/theme/tokens';
 
 interface CelestialCardProps {
-  children: ReactNode;
-  highlighted?: boolean;
-  style?: StyleProp<ViewStyle>;
+  readonly children: ReactNode;
+  readonly highlighted?: boolean;
+  readonly style?: StyleProp<ViewStyle>;
 }
 
 export function CelestialCard({ children, highlighted = false, style }: CelestialCardProps) {
@@ -23,10 +23,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border.subtle,
-    padding: spacing.lg,
+    padding: spacing.lg + 2,
+    ...shadows.card,
   },
   highlighted: {
     backgroundColor: colors.surface.cardElevated,
     borderColor: colors.border.accent,
+    ...shadows.elevated,
   },
 });

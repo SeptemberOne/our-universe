@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SUPPORTED_LANGUAGES, type AppLanguage } from '@/i18n';
+import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 interface LanguageToggleProps {
-  currentLanguage: AppLanguage;
-  onSelectLanguage: (language: AppLanguage) => void;
-  groupAccessibilityLabel: string;
+  readonly currentLanguage: AppLanguage;
+  readonly onSelectLanguage: (language: AppLanguage) => void;
+  readonly groupAccessibilityLabel: string;
 }
 
 export function LanguageToggle({
@@ -25,7 +26,10 @@ export function LanguageToggle({
         return (
           <Pressable
             key={option.code}
-            onPress={() => onSelectLanguage(option.code)}
+            onPress={() => {
+              triggerHaptic('selection');
+              onSelectLanguage(option.code);
+            }}
             accessibilityRole="button"
             accessibilityLabel={option.accessibilityLabel}
             accessibilityState={{ selected: isSelected }}
@@ -49,7 +53,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface.pill,
+    backgroundColor: colors.surface.card,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border.subtle,
@@ -57,7 +61,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   option: {
-    minHeight: layout.minTouchTarget - 6,
+    minHeight: layout.minTouchTarget - 8,
     minWidth: layout.minTouchTarget,
     paddingHorizontal: spacing.md,
     justifyContent: 'center',
@@ -74,7 +78,8 @@ const styles = StyleSheet.create({
   },
   label: {
     ...typography.caption,
-    color: colors.text.secondary,
+    fontSize: 12,
+    color: colors.text.muted,
   },
   labelSelected: {
     color: colors.text.accent,

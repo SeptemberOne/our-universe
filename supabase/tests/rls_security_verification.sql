@@ -61,6 +61,14 @@ DECLARE
   v_count integer;
   v_row_count integer;
   v_photo_path text;
+  v_memory_id uuid;
+  v_memory_id_2 uuid;
+  v_memory_photo_1 text;
+  v_memory_photo_2 text;
+  v_cross_couple_photo text;
+  v_letter_id uuid;
+  v_letter_id_2 uuid;
+  v_translation_id uuid;
 BEGIN
   -- Ensure legacy parameterized public helpers are not present in public schema.
   SELECT COUNT(*) INTO v_count
@@ -360,6 +368,449 @@ BEGIN
   IF v_row_count <> 0 THEN
     RAISE EXCEPTION 'Cross-couple leakage: User D updated % couple_1 photos', v_row_count;
   END IF;
+
+  -- Guess the Memory (public.memory_prompts) RLS, grants, & CHECK constraint checks.
+  v_memory_photo_1 := v_couple_1::text || '/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg';
+  v_memory_photo_2 := v_couple_1::text || '/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp';
+  v_cross_couple_photo := v_couple_2::text || '/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jpg';
+
+  -- Member User A inserts and selects a couple memory prompt.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_a, 'role', 'authenticated')::text, true);
+  INSERT INTO public.memory_prompts (couple_id, created_by, photo_path, question, answer)
+  VALUES (
+    v_couple_1,
+    v_user_a,
+    v_memory_photo_1,
+    'Where did we spend this afternoon?',
+    'By the sea in Hainan.'
+  )
+  RETURNING id INTO v_memory_id;
+  PERFORM set_config('our_universe_test.memory_1', v_memory_id::text, true);
+
+  SELECT COUNT(*) INTO v_count
+  FROM public.memory_prompts
+  WHERE id = v_memory_id;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Expected creator User A to select memory prompt, saw %', v_count;
+  END IF;
+
+  -- Forged created_by must be denied by INSERT RLS WITH CHECK.
+  BEGIN
+    INSERT INTO public.memory_prompts (couple_id, created_by, photo_path, question, answer)
+    VALUES (v_couple_1, v_user_b, v_memory_photo_1, 'Forged?', 'Denied');
+    RAISE EXCEPTION 'Expected forged created_by INSERT to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- Cross-couple and non-lowercase-UUID photo paths must be rejected by CHECK constraints.
+  BEGIN
+    INSERT INTO public.memory_prompts (couple_id, created_by, photo_path, question, answer)
+    VALUES (v_couple_1, v_user_a, v_cross_couple_photo, 'Cross photo?', 'Denied');
+    RAISE EXCEPTION 'Expected cross-couple photo_path INSERT to fail';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.memory_prompts (couple_id, created_by, photo_path, question, answer)
+    VALUES (v_couple_1, v_user_a, upper(v_memory_photo_1), 'Uppercase path?', 'Denied');
+    RAISE EXCEPTION 'Expected uppercase photo_path INSERT to fail';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.memory_prompts
+    SET photo_path = v_cross_couple_photo
+    WHERE id = v_memory_id;
+    RAISE EXCEPTION 'Expected cross-couple photo_path UPDATE to fail';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  -- Immutable columns (couple_id, created_by, id, created_at) cannot be modified by authenticated callers.
+  BEGIN
+    UPDATE public.memory_prompts SET couple_id = v_couple_2 WHERE id = v_memory_id;
+    RAISE EXCEPTION 'Expected couple_id UPDATE to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.memory_prompts SET created_by = v_user_b WHERE id = v_memory_id;
+    RAISE EXCEPTION 'Expected created_by UPDATE to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.memory_prompts SET id = gen_random_uuid() WHERE id = v_memory_id;
+    RAISE EXCEPTION 'Expected id UPDATE to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.memory_prompts SET created_at = now() - interval '1 day' WHERE id = v_memory_id;
+    RAISE EXCEPTION 'Expected created_at UPDATE to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- Partner User B reads, updates, and adds to shared couple_1 memories; User A deletes partner item.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_b, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count
+  FROM public.memory_prompts
+  WHERE id = v_memory_id;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User B to read shared memory prompt, saw %', v_count;
+  END IF;
+
+  UPDATE public.memory_prompts
+  SET photo_path = v_memory_photo_2,
+      question = 'Which sunset shore did we walk along?',
+      answer = 'Sanya Bay.'
+  WHERE id = v_memory_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User B to update 1 memory prompt, updated %', v_row_count;
+  END IF;
+
+  INSERT INTO public.memory_prompts (couple_id, created_by, photo_path, question, answer)
+  VALUES (v_couple_1, v_user_b, v_memory_photo_1, 'Partner prompt?', 'Yes!')
+  RETURNING id INTO v_memory_id_2;
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_a, 'role', 'authenticated')::text, true);
+  DELETE FROM public.memory_prompts WHERE id = v_memory_id_2;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User A to delete shared memory prompt, deleted %', v_row_count;
+  END IF;
+
+  -- Uncoupled outsider User C has zero SELECT/INSERT/UPDATE/DELETE access to couple_1 memories.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_c, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.memory_prompts WHERE couple_id = v_couple_1;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C read % memory prompts', v_count;
+  END IF;
+
+  BEGIN
+    INSERT INTO public.memory_prompts (couple_id, created_by, photo_path, question, answer)
+    VALUES (v_couple_1, v_user_c, v_memory_photo_1, 'Intruder?', 'Denied');
+    RAISE EXCEPTION 'Expected outsider User C INSERT into couple_1 memory_prompts to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  UPDATE public.memory_prompts SET question = 'Hijacked' WHERE id = v_memory_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C updated % memory prompts', v_row_count;
+  END IF;
+
+  DELETE FROM public.memory_prompts WHERE id = v_memory_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C deleted % memory prompts', v_row_count;
+  END IF;
+
+  -- Cross-couple User D (in couple_2) has zero SELECT/INSERT/UPDATE/DELETE access to couple_1 memories.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_d, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.memory_prompts WHERE couple_id = v_couple_1;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D read % couple_1 memory prompts', v_count;
+  END IF;
+
+  BEGIN
+    INSERT INTO public.memory_prompts (couple_id, created_by, photo_path, question, answer)
+    VALUES (v_couple_1, v_user_d, v_memory_photo_1, 'Cross intruder?', 'Denied');
+    RAISE EXCEPTION 'Expected cross-couple User D INSERT into couple_1 memory_prompts to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  UPDATE public.memory_prompts SET question = 'Hijacked' WHERE id = v_memory_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D updated % memory prompts', v_row_count;
+  END IF;
+
+  DELETE FROM public.memory_prompts WHERE id = v_memory_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D deleted % memory prompts', v_row_count;
+  END IF;
+
+  -- Love Letters (public.love_letters) RLS, grants, & Open When constraints.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_a, 'role', 'authenticated')::text, true);
+  INSERT INTO public.love_letters (couple_id, author_id, title, body, letter_type, open_when_category)
+  VALUES (
+    v_couple_1,
+    v_user_a,
+    'When you miss me',
+    'Look up at the evening star.',
+    'open_when',
+    'miss_me'
+  )
+  RETURNING id INTO v_letter_id;
+  PERFORM set_config('our_universe_test.letter_1', v_letter_id::text, true);
+
+  SELECT COUNT(*) INTO v_count FROM public.love_letters WHERE id = v_letter_id;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Expected author User A to read own love letter, saw %', v_count;
+  END IF;
+
+  -- Forged author_id must fail INSERT RLS.
+  BEGIN
+    INSERT INTO public.love_letters (couple_id, author_id, title, body, letter_type)
+    VALUES (v_couple_1, v_user_b, 'Forged', 'Denied', 'love_note');
+    RAISE EXCEPTION 'Expected forged author_id INSERT on love_letters to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- Invalid Open When category combinations must fail CHECK constraint.
+  BEGIN
+    INSERT INTO public.love_letters (couple_id, author_id, title, body, letter_type, open_when_category)
+    VALUES (v_couple_1, v_user_a, 'Missing occasion', 'Denied', 'open_when', NULL);
+    RAISE EXCEPTION 'Expected open_when with NULL category to fail';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.love_letters (couple_id, author_id, title, body, letter_type, open_when_category)
+    VALUES (v_couple_1, v_user_a, 'Stray occasion', 'Denied', 'love_letter', 'miss_me');
+    RAISE EXCEPTION 'Expected love_letter with open_when_category to fail';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  -- Immutable columns cannot be modified by authenticated callers.
+  BEGIN
+    UPDATE public.love_letters SET couple_id = v_couple_2 WHERE id = v_letter_id;
+    RAISE EXCEPTION 'Expected couple_id UPDATE on love_letters to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.love_letters SET author_id = v_user_b WHERE id = v_letter_id;
+    RAISE EXCEPTION 'Expected author_id UPDATE on love_letters to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.love_letters SET id = gen_random_uuid() WHERE id = v_letter_id;
+    RAISE EXCEPTION 'Expected id UPDATE on love_letters to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.love_letters SET created_at = now() - interval '1 day' WHERE id = v_letter_id;
+    RAISE EXCEPTION 'Expected created_at UPDATE on love_letters to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- Partner User B reads, updates, and adds to shared couple_1 letters; User A deletes partner letter.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_b, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.love_letters WHERE id = v_letter_id;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User B to read shared love letter, saw %', v_count;
+  END IF;
+
+  UPDATE public.love_letters
+  SET letter_type = 'open_when',
+      open_when_category = 'custom:Whenever you need a smile'
+  WHERE id = v_letter_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User B to update 1 love letter, updated %', v_row_count;
+  END IF;
+
+  INSERT INTO public.love_letters (couple_id, author_id, title, body, letter_type)
+  VALUES (v_couple_1, v_user_b, 'Partner note', 'Thinking of you.', 'love_note')
+  RETURNING id INTO v_letter_id_2;
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_a, 'role', 'authenticated')::text, true);
+  DELETE FROM public.love_letters WHERE id = v_letter_id_2;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User A to delete shared love letter, deleted %', v_row_count;
+  END IF;
+
+  -- Uncoupled outsider User C has zero access to couple_1 letters.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_c, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.love_letters WHERE couple_id = v_couple_1;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C read % love letters', v_count;
+  END IF;
+
+  BEGIN
+    INSERT INTO public.love_letters (couple_id, author_id, title, body, letter_type)
+    VALUES (v_couple_1, v_user_c, 'Intruder', 'Denied', 'love_note');
+    RAISE EXCEPTION 'Expected outsider User C INSERT into love_letters to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  UPDATE public.love_letters SET title = 'Hijacked' WHERE id = v_letter_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C updated % love letters', v_row_count;
+  END IF;
+
+  DELETE FROM public.love_letters WHERE id = v_letter_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C deleted % love letters', v_row_count;
+  END IF;
+
+  -- Cross-couple User D (couple_2) has zero access to couple_1 letters.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_d, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.love_letters WHERE couple_id = v_couple_1;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D read % love letters', v_count;
+  END IF;
+
+  BEGIN
+    INSERT INTO public.love_letters (couple_id, author_id, title, body, letter_type)
+    VALUES (v_couple_1, v_user_d, 'Cross intruder', 'Denied', 'love_note');
+    RAISE EXCEPTION 'Expected cross-couple User D INSERT into love_letters to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  UPDATE public.love_letters SET title = 'Hijacked' WHERE id = v_letter_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D updated % love letters', v_row_count;
+  END IF;
+
+  DELETE FROM public.love_letters WHERE id = v_letter_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D deleted % love letters', v_row_count;
+  END IF;
+
+  -- Love Letter Translations (public.love_letter_translations) RLS, grants, & integrity.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_a, 'role', 'authenticated')::text, true);
+  INSERT INTO public.love_letter_translations (
+    letter_id,
+    couple_id,
+    target_language,
+    translated_title,
+    translated_body,
+    translated_custom_occasion,
+    source_hash,
+    source_updated_at,
+    provider,
+    model
+  )
+  VALUES (
+    v_letter_id,
+    v_couple_1,
+    'zh-CN',
+    '当你想我的时候',
+    '抬头看看今晚的星星。',
+    '每当需要一个微笑的时候',
+    repeat('a', 64),
+    now(),
+    'cloudflare-workers-ai',
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+  )
+  RETURNING id INTO v_translation_id;
+  PERFORM set_config('our_universe_test.translation_1', v_translation_id::text, true);
+
+  SELECT COUNT(*) INTO v_count FROM public.love_letter_translations WHERE id = v_translation_id;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Expected couple member User A to read translation, saw %', v_count;
+  END IF;
+
+  -- Partner User B can read and update cached translation for shared letter.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_b, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.love_letter_translations WHERE letter_id = v_letter_id;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User B to read shared letter translation, saw %', v_count;
+  END IF;
+
+  UPDATE public.love_letter_translations
+  SET translated_body = '抬头望向今晚明亮的星辰。',
+      source_hash = repeat('b', 64)
+  WHERE id = v_translation_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'Expected partner User B to update shared letter translation, updated %', v_row_count;
+  END IF;
+
+  -- Immutable columns cannot be modified via column grants by authenticated users.
+  BEGIN
+    UPDATE public.love_letter_translations SET couple_id = v_couple_2 WHERE id = v_translation_id;
+    RAISE EXCEPTION 'Expected couple_id UPDATE on love_letter_translations to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.love_letter_translations SET letter_id = gen_random_uuid() WHERE id = v_translation_id;
+    RAISE EXCEPTION 'Expected letter_id UPDATE on love_letter_translations to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.love_letter_translations SET target_language = 'en' WHERE id = v_translation_id;
+    RAISE EXCEPTION 'Expected target_language UPDATE on love_letter_translations to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- Outsider User C has zero access to couple_1 translations.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_c, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.love_letter_translations WHERE couple_id = v_couple_1;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C read % love letter translations', v_count;
+  END IF;
+
+  UPDATE public.love_letter_translations SET translated_title = 'Hijacked' WHERE id = v_translation_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C updated % love letter translations', v_row_count;
+  END IF;
+
+  DELETE FROM public.love_letter_translations WHERE id = v_translation_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Leakage: outsider User C deleted % love letter translations', v_row_count;
+  END IF;
+
+  -- Cross-couple User D (couple_2) cannot spoof couple_2 + couple_1 letter_id or access couple_1 translations.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user_d, 'role', 'authenticated')::text, true);
+  SELECT COUNT(*) INTO v_count FROM public.love_letter_translations WHERE couple_id = v_couple_1;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D read % translations', v_count;
+  END IF;
+
+  BEGIN
+    INSERT INTO public.love_letter_translations (
+      letter_id,
+      couple_id,
+      target_language,
+      translated_title,
+      translated_body,
+      source_hash,
+      source_updated_at,
+      provider,
+      model
+    )
+    VALUES (
+      v_letter_id,
+      v_couple_2,
+      'en',
+      'Spoofed',
+      'Denied cross-couple letter_id reference',
+      repeat('c', 64),
+      now(),
+      'cloudflare-workers-ai',
+      '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+    );
+    RAISE EXCEPTION 'Expected cross-couple letter_id INSERT into love_letter_translations to fail';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  UPDATE public.love_letter_translations SET translated_title = 'Hijacked' WHERE id = v_translation_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D updated % translations', v_row_count;
+  END IF;
+
+  DELETE FROM public.love_letter_translations WHERE id = v_translation_id;
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'Cross-couple leakage: User D deleted % translations', v_row_count;
+  END IF;
 END;
 $$;
 
@@ -375,6 +826,9 @@ DECLARE
   v_user_d uuid := '44444444-4444-4444-8444-444444444444';
   v_couple_1 uuid := current_setting('our_universe_test.couple_1')::uuid;
   v_couple_2 uuid := current_setting('our_universe_test.couple_2')::uuid;
+  v_memory_1 uuid := current_setting('our_universe_test.memory_1')::uuid;
+  v_letter_1 uuid := current_setting('our_universe_test.letter_1')::uuid;
+  v_translation_1 uuid := current_setting('our_universe_test.translation_1')::uuid;
   v_expired_token text := 'expired-test-token-value-only';
   v_delete_policy_qual text;
 BEGIN
@@ -416,6 +870,156 @@ BEGIN
     VALUES (v_couple_2, v_user_c, 3, 'partner');
     RAISE EXCEPTION 'Expected member_slot CHECK constraint to block slot 3';
   EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  -- Verify BEFORE UPDATE immutability trigger on memory_prompts even as table owner.
+  BEGIN
+    UPDATE public.memory_prompts SET couple_id = v_couple_2 WHERE id = v_memory_1;
+    RAISE EXCEPTION 'Expected memory_prompts_immutable_columns trigger to block couple_id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_memory_prompt_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.memory_prompts SET created_by = v_user_c WHERE id = v_memory_1;
+    RAISE EXCEPTION 'Expected memory_prompts_immutable_columns trigger to block created_by change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_memory_prompt_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.memory_prompts SET id = gen_random_uuid() WHERE id = v_memory_1;
+    RAISE EXCEPTION 'Expected memory_prompts_immutable_columns trigger to block id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_memory_prompt_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.memory_prompts SET created_at = now() - interval '1 day' WHERE id = v_memory_1;
+    RAISE EXCEPTION 'Expected memory_prompts_immutable_columns trigger to block created_at change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_memory_prompt_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  -- Verify BEFORE UPDATE immutability trigger on love_letters even as table owner.
+  BEGIN
+    UPDATE public.love_letters SET couple_id = v_couple_2 WHERE id = v_letter_1;
+    RAISE EXCEPTION 'Expected love_letters_immutable_columns trigger to block couple_id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.love_letters SET author_id = v_user_c WHERE id = v_letter_1;
+    RAISE EXCEPTION 'Expected love_letters_immutable_columns trigger to block author_id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.love_letters SET id = gen_random_uuid() WHERE id = v_letter_1;
+    RAISE EXCEPTION 'Expected love_letters_immutable_columns trigger to block id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.love_letters SET created_at = now() - interval '1 day' WHERE id = v_letter_1;
+    RAISE EXCEPTION 'Expected love_letters_immutable_columns trigger to block created_at change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  -- Verify BEFORE INSERT OR UPDATE integrity & immutability trigger on love_letter_translations even as owner.
+  BEGIN
+    UPDATE public.love_letter_translations SET couple_id = v_couple_2 WHERE id = v_translation_1;
+    RAISE EXCEPTION 'Expected love_letter_translations_integrity trigger to block couple_id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_translation_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.love_letter_translations SET letter_id = gen_random_uuid() WHERE id = v_translation_1;
+    RAISE EXCEPTION 'Expected love_letter_translations_integrity trigger to block letter_id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_translation_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.love_letter_translations SET target_language = 'en' WHERE id = v_translation_1;
+    RAISE EXCEPTION 'Expected love_letter_translations_integrity trigger to block target_language change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_translation_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.love_letter_translations SET id = gen_random_uuid() WHERE id = v_translation_1;
+    RAISE EXCEPTION 'Expected love_letter_translations_integrity trigger to block id change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_translation_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    UPDATE public.love_letter_translations SET created_at = now() - interval '1 day' WHERE id = v_translation_1;
+    RAISE EXCEPTION 'Expected love_letter_translations_integrity trigger to block created_at change';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'immutable_love_letter_translation_columns' THEN
+      RAISE;
+    END IF;
+  END;
+
+  BEGIN
+    INSERT INTO public.love_letter_translations (
+      letter_id,
+      couple_id,
+      target_language,
+      translated_title,
+      translated_body,
+      source_hash,
+      source_updated_at,
+      provider,
+      model
+    )
+    VALUES (
+      v_letter_1,
+      v_couple_2,
+      'en',
+      'Mismatched',
+      'Mismatched couple_id even as table owner',
+      repeat('d', 64),
+      now(),
+      'cloudflare-workers-ai',
+      '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+    );
+    RAISE EXCEPTION 'Expected love_letter_translations_integrity trigger to block mismatched couple_id';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'love_letter_couple_mismatch' THEN
+      RAISE;
+    END IF;
   END;
 
   -- Seed an expired pending invitation for 1-member couple_2.

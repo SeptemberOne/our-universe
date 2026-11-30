@@ -1,6 +1,7 @@
 export type PreferredLanguage = 'en' | 'zh-CN';
 export type CoupleMemberRole = 'creator' | 'partner';
 export type CoupleInvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
+export type LoveLetterType = 'love_letter' | 'open_when' | 'love_note';
 
 export interface Database {
   public: {
@@ -120,6 +121,286 @@ export interface Database {
           },
         ];
       };
+      memory_prompts: {
+        Row: {
+          id: string;
+          couple_id: string;
+          created_by: string;
+          photo_path: string;
+          question: string;
+          answer: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          couple_id: string;
+          created_by: string;
+          photo_path: string;
+          question: string;
+          answer: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          photo_path?: string;
+          question?: string;
+          answer?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'memory_prompts_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      love_letters: {
+        Row: {
+          id: string;
+          couple_id: string;
+          author_id: string;
+          title: string;
+          body: string;
+          letter_type: LoveLetterType;
+          open_when_category: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          couple_id: string;
+          author_id: string;
+          title: string;
+          body: string;
+          letter_type: LoveLetterType;
+          open_when_category?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          title?: string;
+          body?: string;
+          letter_type?: LoveLetterType;
+          open_when_category?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'love_letters_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      love_letter_translations: {
+        Row: {
+          id: string;
+          letter_id: string;
+          couple_id: string;
+          target_language: PreferredLanguage;
+          translated_title: string;
+          translated_body: string;
+          translated_custom_occasion: string | null;
+          source_hash: string;
+          source_updated_at: string;
+          provider: string;
+          model: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          letter_id: string;
+          couple_id: string;
+          target_language: PreferredLanguage;
+          translated_title: string;
+          translated_body: string;
+          translated_custom_occasion?: string | null;
+          source_hash: string;
+          source_updated_at: string;
+          provider: string;
+          model: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          translated_title?: string;
+          translated_body?: string;
+          translated_custom_occasion?: string | null;
+          source_hash?: string;
+          source_updated_at?: string;
+          provider?: string;
+          model?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'love_letter_translations_letter_id_fkey';
+            columns: ['letter_id'];
+            isOneToOne: false;
+            referencedRelation: 'love_letters';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'love_letter_translations_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      garden_decorations: {
+        Row: {
+          id: string;
+          category: 'nature' | 'celestial' | 'garden_features';
+          price: number;
+          sort_order: number;
+        };
+        Insert: {
+          id: string;
+          category: 'nature' | 'celestial' | 'garden_features';
+          price: number;
+          sort_order: number;
+        };
+        Update: {
+          category?: 'nature' | 'celestial' | 'garden_features';
+          price?: number;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+      couple_star_wallets: {
+        Row: {
+          couple_id: string;
+          star_balance: number;
+          lifetime_stars: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          couple_id: string;
+          star_balance?: number;
+          lifetime_stars?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          star_balance?: number;
+          lifetime_stars?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'couple_star_wallets_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: true;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      star_reward_claims: {
+        Row: {
+          id: string;
+          couple_id: string;
+          user_id: string;
+          game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+          reward_date: string;
+          stars_awarded: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          couple_id: string;
+          user_id: string;
+          game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+          reward_date?: string;
+          stars_awarded: number;
+          created_at?: string;
+        };
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'star_reward_claims_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      garden_inventory: {
+        Row: {
+          id: string;
+          couple_id: string;
+          decoration_id: string;
+          purchased_by: string;
+          price_paid: number;
+          purchased_at: string;
+        };
+        Insert: {
+          id?: string;
+          couple_id: string;
+          decoration_id: string;
+          purchased_by: string;
+          price_paid: number;
+          purchased_at?: string;
+        };
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'garden_inventory_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      garden_placements: {
+        Row: {
+          id: string;
+          couple_id: string;
+          decoration_id: string;
+          grid_col: number;
+          grid_row: number;
+          updated_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          couple_id: string;
+          decoration_id: string;
+          grid_col: number;
+          grid_row: number;
+          updated_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          grid_col?: number;
+          grid_row?: number;
+          updated_by?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'garden_placements_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -150,6 +431,28 @@ export interface Database {
           p_invitation_id: string;
         };
         Returns: boolean;
+      };
+      claim_game_star_reward: {
+        Args: {
+          p_game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+        };
+        Returns: Record<string, unknown>;
+      };
+      purchase_garden_decoration: {
+        Args: {
+          p_decoration_id: string;
+        };
+        Returns: Record<string, unknown>;
+      };
+      save_garden_placements: {
+        Args: {
+          p_placements: readonly {
+            readonly decorationId: string;
+            readonly gridCol: number;
+            readonly gridRow: number;
+          }[];
+        };
+        Returns: Record<string, unknown>;
       };
     };
     Enums: Record<string, never>;

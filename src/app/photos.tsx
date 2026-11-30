@@ -463,9 +463,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg + 2,
     paddingTop: spacing.md,
-    paddingBottom: spacing.xxl,
+    paddingBottom: layout.bottomNavClearance,
     alignItems: 'center',
   },
   innerColumn: {
@@ -511,9 +511,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
+    ...typography.screenTitle,
     color: colors.text.primary,
   },
   subtitle: {

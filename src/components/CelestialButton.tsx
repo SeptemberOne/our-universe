@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
+import { triggerHaptic } from '@/lib/haptics';
+import { colors, layout, radius, shadows, spacing, typography } from '@/theme/tokens';
 
 export type CelestialButtonVariant = 'primary' | 'secondary' | 'subtle';
 
@@ -27,9 +28,16 @@ export function CelestialButton({
 }: CelestialButtonProps) {
   const isDisabled = disabled || loading;
 
+  const handlePress = () => {
+    if (!isDisabled) {
+      triggerHaptic('selection');
+      onPress();
+    }
+  };
+
   return (
     <Pressable
-      onPress={onPress}
+      onPress={handlePress}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
@@ -68,10 +76,10 @@ export function CelestialButton({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: layout.minTouchTarget,
+    minHeight: layout.minTouchTarget + 4,
     borderRadius: radius.pill,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.sm + 3,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -79,34 +87,37 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: colors.accent.starlight,
     borderColor: colors.accent.starlight,
+    ...shadows.champagneGlow,
   },
   secondary: {
-    backgroundColor: colors.surface.pillActive,
-    borderColor: colors.border.accent,
+    backgroundColor: colors.surface.violetTint,
+    borderColor: colors.border.violet,
   },
   subtle: {
     backgroundColor: colors.surface.pill,
     borderColor: colors.border.subtle,
   },
   disabled: {
-    opacity: 0.55,
+    opacity: 0.48,
   },
   pressed: {
-    opacity: 0.82,
+    opacity: 0.86,
+    transform: [{ scale: 0.985 }],
   },
   label: {
     ...typography.body,
     fontWeight: '600',
     textAlign: 'center',
+    letterSpacing: 0.2,
   },
   primaryLabel: {
     color: colors.text.inverse,
     fontWeight: '700',
   },
   secondaryLabel: {
-    color: colors.text.accent,
+    color: colors.text.primary,
   },
   subtleLabel: {
-    color: colors.text.primary,
+    color: colors.text.secondary,
   },
 });

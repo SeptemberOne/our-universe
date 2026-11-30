@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
@@ -10,8 +10,14 @@ import { CelestialCard } from '@/components/CelestialCard';
 import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
+import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
+import {
+  StarRewardBanner,
+  type StarRewardBannerState,
+} from '@/features/dreamGarden/StarRewardBanner';
 import { MemoryCardTile } from '@/features/memoryMatch/MemoryCardTile';
 import {
+  MIN_MEMORY_PAIRS,
   createInitialGameState,
   createPhotoGameRound,
   extractPlayablePhotoPairIds,
@@ -30,6 +36,7 @@ import type {
 } from '@/features/memoryMatch/types';
 import type { PhotoLibraryItem } from '@/features/photos/types';
 import { usePhotoLibrary } from '@/features/photos/usePhotoLibrary';
+import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 const MISMATCH_DISPLAY_MS = 850;
@@ -119,11 +126,14 @@ function MemoryMatchBoard({
   onBack,
 }: MemoryMatchBoardProps) {
   const { t } = useTranslation();
+  const { width: windowWidth } = useWindowDimensions();
   const [round, setRound] = useState<ActiveRoundState>(() =>
     buildInitialRound(mode, playablePhotos),
   );
   const [roundGeneration, setRoundGeneration] = useState(0);
   const [failedImageByPair, setFailedImageByPair] = useState<Readonly<Record<string, string>>>({});
+  const [rewardState, setRewardState] = useState<StarRewardBannerState>({ status: 'idle' });
+  const claimedRoundRef = useRef<number | null>(null);
 
   const photoUrlByPath = useMemo(() => {
     const urlMap = new Map<string, string>();
@@ -162,17 +172,56 @@ function MemoryMatchBoard({
   }, [game.isResolvingMismatch]);
 
   const handleCardPress = useCallback((cardId: string) => {
-    setRound((prev) => ({
-      ...prev,
-      game: flipCard(prev.game, cardId).state,
-    }));
+    setRound((prev) => {
+      const res = flipCard(prev.game, cardId);
+      if (res.outcome === 'matched' || res.outcome === 'completed') {
+        triggerHaptic('success');
+      } else if (res.outcome === 'first-flip') {
+        triggerHaptic('selection');
+      }
+      return {
+        ...prev,
+        game: res.state,
+      };
+    });
   }, []);
 
   const handleReset = useCallback(() => {
     setRound(buildInitialRound(mode, playablePhotos));
     setRoundGeneration((prev) => prev + 1);
     setFailedImageByPair({});
+    setRewardState({ status: 'idle' });
   }, [mode, playablePhotos]);
+
+  useEffect(() => {
+    if (
+      mode !== 'shared-photos' ||
+      game.status !== 'completed' ||
+      claimedRoundRef.current === roundGeneration
+    ) {
+      return;
+    }
+
+    claimedRoundRef.current = roundGeneration;
+    let active = true;
+
+    void (async () => {
+      setRewardState({ status: 'claiming' });
+      const res = await claimGameStarReward('memory_match');
+      if (!active) {
+        return;
+      }
+      if (res.ok) {
+        setRewardState({ status: 'claimed', outcome: res.data });
+      } else {
+        setRewardState({ status: 'error', errorKey: res.errorKey });
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [game.status, mode, roundGeneration]);
 
   const handleImageError = useCallback((pairId: string, failedUrl: string) => {
     setFailedImageByPair((prev) => {
@@ -197,12 +246,13 @@ function MemoryMatchBoard({
   const isCompleted = game.status === 'completed';
   const isBoardLocked = game.isResolvingMismatch || isCompleted;
   const useTwoColumnGrid = game.totalPairs === 2;
+  const useSixColumnGrid = windowWidth >= 700 && game.cards.length === 18;
   const isPhotoMode = mode === 'shared-photos';
   const hiddenHint = t('memoryMatch.card.hiddenHint');
   const imageErrorCardLabel = t('memoryMatch.imageError.cardLabel');
 
   return (
-    <View style={styles.innerColumn}>
+    <View style={[styles.innerColumn, useSixColumnGrid && styles.innerColumnWide]}>
       <View style={styles.topBar}>
         <Pressable
           onPress={onBack}
@@ -299,6 +349,8 @@ function MemoryMatchBoard({
               : t('memoryMatch.completion.subtitle', { total: game.totalPairs })}
           </Text>
 
+          {isPhotoMode ? <StarRewardBanner state={rewardState} /> : null}
+
           <View style={styles.completionActions}>
             <Pressable
               onPress={handleReset}
@@ -351,7 +403,11 @@ function MemoryMatchBoard({
           return (
             <View
               key={card.cardId}
-              style={[styles.gridCell, useTwoColumnGrid && styles.gridCellTwoCol]}
+              style={[
+                styles.gridCell,
+                useTwoColumnGrid && styles.gridCellTwoCol,
+                useSixColumnGrid && styles.gridCellSixCol,
+              ]}
             >
               <MemoryCardTile
                 cardId={card.cardId}
@@ -633,7 +689,7 @@ export default function MemoryMatchScreen() {
     );
   } else if (
     (photoStatus === 'loading' || photoStatus === 'idle') &&
-    playablePhotos.length < 2
+    playablePhotos.length < MIN_MEMORY_PAIRS
   ) {
     content = (
       <View style={styles.innerColumn}>
@@ -666,7 +722,7 @@ export default function MemoryMatchScreen() {
         </CelestialCard>
       </View>
     );
-  } else if (playablePhotos.length < 2) {
+  } else if (playablePhotos.length < MIN_MEMORY_PAIRS) {
     const isEmpty = playablePhotos.length === 0;
     content = (
       <View style={styles.innerColumn}>
@@ -698,7 +754,10 @@ export default function MemoryMatchScreen() {
           <Text style={styles.statusBody}>
             {isEmpty
               ? t('memoryMatch.empty.body')
-              : t('memoryMatch.insufficient.body', { count: playablePhotos.length })}
+              : t('memoryMatch.insufficient.body', {
+                  count: playablePhotos.length,
+                  required: MIN_MEMORY_PAIRS,
+                })}
           </Text>
           <View style={styles.statusActions}>
             <CelestialButton
@@ -757,12 +816,15 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    paddingBottom: spacing.xxl,
+    paddingBottom: layout.bottomNavClearance,
     alignItems: 'center',
   },
   innerColumn: {
     width: '100%',
     maxWidth: layout.maxContentWidth,
+  },
+  innerColumnWide: {
+    maxWidth: 740,
   },
   topBar: {
     flexDirection: 'row',
@@ -803,9 +865,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
+    ...typography.screenTitle,
     color: colors.text.primary,
   },
   instruction: {
@@ -942,5 +1002,8 @@ const styles = StyleSheet.create({
   },
   gridCellTwoCol: {
     width: '50%',
+  },
+  gridCellSixCol: {
+    width: '16.6667%',
   },
 });

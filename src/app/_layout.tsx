@@ -6,6 +6,7 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { BottomNavBar } from '@/components/BottomNavBar';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
@@ -48,9 +49,13 @@ function AuthNavigationShell() {
       <Stack
         screenOptions={{
           headerShown: false,
+          animation: 'fade',
           contentStyle: { backgroundColor: colors.background.deepSpace },
         }}
       />
+      {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
+        <BottomNavBar />
+      ) : null}
       {showSessionLoader ? (
         <View style={styles.loadingOverlay} accessibilityLiveRegion="polite">
           <CelestialBackdrop />

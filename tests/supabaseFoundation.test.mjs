@@ -196,6 +196,13 @@ test('static SQL structure checks: migrations & verification script define harde
   assert.equal(/DELETE FROM storage\.objects/i.test(rlsTestSql), false);
   assert.match(rlsTestSql, /FROM pg_policies/i);
   assert.match(rlsTestSql, /couple_photos_delete_member/);
+  assert.match(rlsTestSql, /public\.memory_prompts/);
+  assert.match(rlsTestSql, /immutable_memory_prompt_columns/);
+  assert.match(rlsTestSql, /public\.love_letters/);
+  assert.match(rlsTestSql, /immutable_love_letter_columns/);
+  assert.match(rlsTestSql, /public\.love_letter_translations/);
+  assert.match(rlsTestSql, /immutable_love_letter_translation_columns/);
+  assert.match(rlsTestSql, /love_letter_couple_mismatch/);
 
   const storageDeleteScript = fs.readFileSync(
     path.join(REPO_ROOT, 'scripts/verify-storage-delete.mjs'),
@@ -230,11 +237,51 @@ test('static SQL structure checks: migrations & verification script define harde
     'src/app/play/memory-match.tsx',
     'src/features/memoryMatch/MemoryCardTile.tsx',
     'src/features/memoryMatch/gameEngine.ts',
+    'src/app/play/guess-the-memory.tsx',
+    'src/features/guessTheMemory/memoryPromptService.ts',
+    'src/features/guessTheMemory/useMemoryPrompts.ts',
+    'src/features/guessTheMemory/MemoryPlayCard.tsx',
+    'src/features/guessTheMemory/MemoryEditorModal.tsx',
+    'src/app/letters.tsx',
+    'src/features/loveLetters/loveLetterService.ts',
+    'src/features/loveLetters/letterTranslationService.ts',
+    'src/features/loveLetters/useLoveLetters.ts',
+    'src/features/loveLetters/useLetterTranslation.ts',
+    'src/features/loveLetters/LetterEnvelopeCard.tsx',
+    'src/features/loveLetters/LetterReaderModal.tsx',
+    'src/features/loveLetters/LetterEditorModal.tsx',
   ]) {
     const src = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
     assert.equal(/AsyncStorage|localStorage|sessionStorage/i.test(src), false);
     assert.equal(src.includes('getPublicUrl'), false);
   }
+
+  const memoryPromptService = fs.readFileSync(
+    path.join(REPO_ROOT, 'src/features/guessTheMemory/memoryPromptService.ts'),
+    'utf8',
+  );
+  assert.equal(/\.select\(\s*['"]\*['"]\s*\)/.test(memoryPromptService), false);
+
+  const loveLetterService = fs.readFileSync(
+    path.join(REPO_ROOT, 'src/features/loveLetters/loveLetterService.ts'),
+    'utf8',
+  );
+  assert.equal(/\.select\(\s*['"]\*['"]\s*\)/.test(loveLetterService), false);
+
+  const letterTranslationService = fs.readFileSync(
+    path.join(REPO_ROOT, 'src/features/loveLetters/letterTranslationService.ts'),
+    'utf8',
+  );
+  assert.equal(/\.select\(\s*['"]\*['"]\s*\)/.test(letterTranslationService), false);
+
+  // Verify config.ts uses static dot-notation access for Expo Babel inlining
+  const configSrc = fs.readFileSync(
+    path.join(REPO_ROOT, 'src/lib/supabase/config.ts'),
+    'utf8',
+  );
+  assert.match(configSrc, /process\.env\.EXPO_PUBLIC_SUPABASE_URL/);
+  assert.match(configSrc, /process\.env\.EXPO_PUBLIC_SUPABASE_ANON_KEY/);
+  assert.equal(/return process\.env;/.test(configSrc), false);
 
   // Verify photoService uses signed URLs & Storage removal, never getPublicUrl
   const photoService = fs.readFileSync(
