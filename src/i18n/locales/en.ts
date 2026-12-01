@@ -775,6 +775,7 @@ export const en = {
       undo: 'Undo',
       shuffle: 'Shuffle',
       restart: 'Restart',
+      howToPlay: 'How to Play',
     },
     paused: {
       title: 'Moonlit Pause',
@@ -794,6 +795,103 @@ export const en = {
     },
     stats: {
       summary: 'Played {{played}} · Win Rate {{winRate}}% · Best {{bestTime}} · High {{highScore}}',
+    },
+    welcome: {
+      firstTimeTitle: 'Welcome to Enchanted Mahjong',
+      howToPlayTitle: 'How to Play Mahjong',
+      objective:
+        'Find two matching tiles, select them, and remove them from the garden. Your goal is to clear the entire board.',
+      identicalTitle: 'Identical Tiles',
+      identicalDesc: 'Match any two free tiles with the exact same symbol.',
+      flowersTitle: 'Flowers Match Flowers',
+      flowersDesc: 'Any two Flower tiles match each other, even with different blossoms.',
+      seasonsTitle: 'Seasons Match Seasons',
+      seasonsDesc: 'Any two Season tiles match each other, even when their seasons differ.',
+      freeTileRule:
+        'A tile is free to select only when no tile sits on top of it and at least its left or right side is open.',
+      startTutorial: 'Start Guided Tutorial',
+      restartTutorial: 'Restart Guided Tutorial',
+      startPractice: 'Try Beginner Practice Mode',
+      skipToGame: 'Play Standard Game',
+      close: 'Back to Game',
+    },
+    coach: {
+      spiritTeacher: 'Garden Spirit Guide',
+      backToStandard: 'Exit to Game',
+    },
+    tutorial: {
+      stepCounter: 'Step {{current}} / {{total}}',
+      next: 'Next →',
+      skipStep: 'Next →',
+      finish: 'Complete Tutorial',
+      tryPractice: 'Try Practice Mode',
+      completedSpirit:
+        "You're getting the hang of it! You've mastered the basics — try Practice Mode or jump into the full 144-tile garden.",
+      steps: {
+        matching_tiles: {
+          spiritPrompt: "Let's find our first matching pair!",
+          spiritSuccess: 'Lovely! Selecting two identical free tiles removes them from the garden.',
+          instruction: 'Tap the two highlighted One Circle tiles to match and remove them.',
+        },
+        free_tiles: {
+          spiritPrompt:
+            'A tile can only be selected when nothing covers it and at least one side (left or right) is open.',
+          spiritSuccess: 'Well spotted! Open tiles glow brightly and are ready to be paired.',
+          instruction: 'Tap the two highlighted free Bamboo tiles to clear them.',
+        },
+        blocked_tiles: {
+          spiritPrompt: 'Some tiles are trapped! Try tapping the highlighted tile in the middle.',
+          spiritSuccess:
+            'This tile is blocked because another tile is covering it. Clear the top tile first!',
+          instruction: 'Tap the shaded covered tile to see why it cannot be selected yet.',
+        },
+        hidden_layers: {
+          spiritPrompt: 'Tiles stack in layers. Clear the top Bamboo pair to uncover what lies below!',
+          spiritSuccess: "Wonderful! You've uncovered some new tiles.",
+          instruction: 'Match the two highlighted Bamboo 5 tiles, including the one on top.',
+        },
+        flowers_seasons: {
+          spiritPrompt:
+            'Remember, Flowers match other Flowers, and Seasons match other Seasons—even when their art differs!',
+          spiritSuccess: 'Remember, Flowers match other Flowers! The same goes for Seasons.',
+          instruction: 'Tap the two highlighted Flower tiles (Plum & Orchid) to match them.',
+        },
+        hints: {
+          spiritPrompt: 'Need a gentle nudge? The Hint button highlights an available pair for you.',
+          spiritSuccess: 'There you go! Hint highlights a matching pair whenever you need help.',
+          instruction: 'Tap the Hint button below to reveal a valid pair.',
+        },
+        undo: {
+          spiritPrompt: 'Made a move you want to rethink? Undo brings your previous pair right back.',
+          spiritSuccess: 'Nice! Undo reverses your last match without losing your way.',
+          instruction: 'Tap the Undo button below to reverse your previous move.',
+        },
+        shuffle: {
+          spiritPrompt:
+            'If no matching pairs remain on the board, Shuffle rearranges the remaining tiles.',
+          spiritSuccess: "You're getting the hang of it! Shuffle gives you a fresh arrangement.",
+          instruction: 'Tap the Shuffle button below to reshuffle the remaining tiles.',
+        },
+      },
+    },
+    practice: {
+      modeTitle: 'Beginner Practice',
+      noRush: 'No Time Pressure',
+      noRewardsBadge: 'Practice · No Stars/Stats',
+      defaultSpirit:
+        "Take your time! Start with the outer pairs to uncover the tiles beneath. Unlimited Hint and Undo are yours.",
+      blockedAboveSpirit:
+        'This tile is blocked because another tile is covering it from above. Match the upper tile first!',
+      blockedSidesSpirit:
+        'This tile is blocked on both its left and right sides. Clear a neighboring tile first!',
+      mismatchSpirit:
+        "Those two tiles don't match. Look for identical symbols, or any two Flowers / Seasons!",
+      uncoveredSpirit: "Wonderful! You've uncovered some new tiles.",
+      encouragingSpirit: "You're getting the hang of it!",
+      wonTitle: 'Practice Garden Cleared!',
+      wonSpirit: "Wonderful work! You cleared the entire practice board. Ready for the 144-tile garden?",
+      playAgain: 'Practice Again',
+      playStandard: 'Play Standard Game',
     },
   },
 } as const;

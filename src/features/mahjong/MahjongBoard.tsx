@@ -10,6 +10,10 @@ export interface MahjongBoardProps {
   readonly selectedTileId: string | null;
   readonly hintPairIds: readonly [string, string] | null;
   readonly spiritMatchedKindIds: readonly [string, string] | null;
+  readonly tutorialHighlightIds?: readonly string[] | null;
+  readonly allowBlockedPress?: boolean;
+  readonly gridColsHalf?: number;
+  readonly gridRowsHalf?: number;
   readonly isPaused: boolean;
   readonly onSelectTile: (tileId: string) => void;
 }
@@ -26,6 +30,10 @@ export const MahjongBoard = memo(function MahjongBoard({
   selectedTileId,
   hintPairIds,
   spiritMatchedKindIds,
+  tutorialHighlightIds = null,
+  allowBlockedPress = false,
+  gridColsHalf = TURTLE_COLS_HALF,
+  gridRowsHalf = TURTLE_ROWS_HALF,
   isPaused,
   onSelectTile,
 }: MahjongBoardProps) {
@@ -33,12 +41,13 @@ export const MahjongBoard = memo(function MahjongBoard({
 
   const layoutMetrics = useMemo(() => {
     const isNarrow = viewportWidth < 520;
+    const isCompactBoard = gridColsHalf < TURTLE_COLS_HALF;
     const maxBoardW = isNarrow
       ? Math.max(304, Math.floor(viewportWidth - 14))
       : Math.min(920, Math.floor(viewportWidth * 0.92));
     const maxBoardH = isNarrow
-      ? Math.max(250, Math.floor(viewportHeight * 0.48))
-      : Math.min(620, Math.floor(viewportHeight * 0.62));
+      ? Math.max(250, Math.floor(viewportHeight * (isCompactBoard ? 0.42 : 0.48)))
+      : Math.min(620, Math.floor(viewportHeight * (isCompactBoard ? 0.52 : 0.62)));
 
     const padX = isNarrow ? 8 : 16;
     const padY = isNarrow ? 10 : 16;
@@ -46,9 +55,10 @@ export const MahjongBoard = memo(function MahjongBoard({
     const innerH = maxBoardH - padY * 2;
 
     // 1 tile = 2 half-units wide, 2 half-units tall; tile aspect ratio ~1 : 1.28
-    const unitFromW = innerW / TURTLE_COLS_HALF;
-    const unitFromH = innerH / (TURTLE_ROWS_HALF * 1.28);
-    const halfUnitX = Math.max(9.5, Math.min(28, Math.min(unitFromW, unitFromH)));
+    const unitFromW = innerW / gridColsHalf;
+    const unitFromH = innerH / (gridRowsHalf * 1.28);
+    const maxHalfUnit = isCompactBoard ? 36 : 28;
+    const halfUnitX = Math.max(9.5, Math.min(maxHalfUnit, Math.min(unitFromW, unitFromH)));
     const tileWidth = Math.floor(halfUnitX * 2);
     const tileHeight = Math.floor(tileWidth * 1.28);
     const halfStepX = tileWidth / 2;
@@ -57,8 +67,8 @@ export const MahjongBoard = memo(function MahjongBoard({
     const layerShiftX = Math.max(2, Math.round(tileWidth * 0.08));
     const layerShiftY = Math.max(2.5, Math.round(tileHeight * 0.09));
 
-    const contentW = Math.ceil(TURTLE_COLS_HALF * halfStepX + layerShiftX * 4);
-    const contentH = Math.ceil(TURTLE_ROWS_HALF * halfStepY + layerShiftY * 4);
+    const contentW = Math.ceil(gridColsHalf * halfStepX + layerShiftX * 4);
+    const contentH = Math.ceil(gridRowsHalf * halfStepY + layerShiftY * 4);
 
     return {
       boardWidth: contentW + padX * 2,
@@ -72,7 +82,7 @@ export const MahjongBoard = memo(function MahjongBoard({
       layerShiftX,
       layerShiftY,
     };
-  }, [viewportHeight, viewportWidth]);
+  }, [gridColsHalf, gridRowsHalf, viewportHeight, viewportWidth]);
 
   const { activeSorted, freeIds } = useMemo(() => {
     const active = tiles.filter((t) => !t.removed);
@@ -101,6 +111,10 @@ export const MahjongBoard = memo(function MahjongBoard({
   const spiritKindSet = useMemo(
     () => (spiritMatchedKindIds ? new Set(spiritMatchedKindIds) : null),
     [spiritMatchedKindIds],
+  );
+  const tutorialHighlightSet = useMemo(
+    () => (tutorialHighlightIds ? new Set(tutorialHighlightIds) : null),
+    [tutorialHighlightIds],
   );
 
   return (
@@ -140,6 +154,8 @@ export const MahjongBoard = memo(function MahjongBoard({
             isSelected={selectedTileId === tile.id}
             isHinted={Boolean(hintSet?.has(tile.id))}
             isSpiritMatched={Boolean(spiritKindSet?.has(tile.kind.kindId))}
+            isTutorialHighlighted={Boolean(tutorialHighlightSet?.has(tile.id))}
+            allowBlockedPress={allowBlockedPress}
             disabled={isPaused}
             accessibilityLabel={`${tile.kind.suit} ${tile.kind.rank ?? tile.kind.wind ?? tile.kind.dragon ?? tile.kind.flower ?? tile.kind.season ?? ''}`}
             onPress={onSelectTile}

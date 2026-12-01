@@ -5,6 +5,11 @@ import { getSupabaseClient } from '@/lib/supabase';
 import type { MahjongDifficulty, MahjongStatsRecord } from './types';
 
 const LOCAL_STATS_KEY = 'our_universe_mahjong_local_stats_v1';
+const LOCAL_TUTORIAL_KEY_PREFIX = 'our_universe_mahjong_tutorial_completed_v1';
+
+function getLocalTutorialKey(userId: string | null): string {
+  return userId ? `${LOCAL_TUTORIAL_KEY_PREFIX}:${userId}` : LOCAL_TUTORIAL_KEY_PREFIX;
+}
 
 export const DEFAULT_MAHJONG_STATS: MahjongStatsRecord = {
   gamesPlayed: 0,
@@ -156,4 +161,52 @@ export async function recordMahjongStatsResult(input: {
   }
 
   return next;
+}
+
+export async function fetchMahjongTutorialCompleted(userId: string | null): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (client && userId) {
+    try {
+      const { data, error } = await client
+        .from('mahjong_stats')
+        .select('tutorial_completed')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (!error && data && typeof data.tutorial_completed === 'boolean') {
+        return data.tutorial_completed;
+      }
+    } catch {
+      // Fall back cleanly to AsyncStorage if migration is not yet applied.
+    }
+  }
+
+  try {
+    const raw = await AsyncStorage.getItem(getLocalTutorialKey(userId));
+    return raw === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export async function saveMahjongTutorialCompleted(
+  userId: string | null,
+  completed = true,
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(getLocalTutorialKey(userId), completed ? 'true' : 'false');
+  } catch {
+    // Ignore local storage errors.
+  }
+
+  const client = getSupabaseClient();
+  if (client && userId) {
+    try {
+      await client.rpc('set_mahjong_tutorial_completed', {
+        p_completed: completed,
+      });
+    } catch {
+      // Keep local persistence if RPC is not yet deployed.
+    }
+  }
 }

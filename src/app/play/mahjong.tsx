@@ -11,15 +11,31 @@ import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
 import type { StarRewardBannerState } from '@/features/dreamGarden/StarRewardBanner';
 import { MahjongBoard } from '@/features/mahjong/MahjongBoard';
 import { MahjongGardenBackdrop } from '@/features/mahjong/MahjongGardenBackdrop';
+import { MahjongHowToPlayModal } from '@/features/mahjong/MahjongHowToPlayModal';
+import { MahjongSpiritCoachBar } from '@/features/mahjong/MahjongSpiritCoachBar';
 import {
   fetchMahjongStats,
+  fetchMahjongTutorialCompleted,
   recordMahjongStatsResult,
+  saveMahjongTutorialCompleted,
 } from '@/features/mahjong/mahjongStatsService';
+import {
+  advanceTutorialStep,
+  createInitialTutorialProgress,
+  createTutorialGameState,
+  evaluateTutorialEvent,
+  getTutorialStep,
+  type MahjongPlayMode,
+  type TutorialProgressState,
+} from '@/features/mahjong/mahjongTutorial';
 import {
   chooseHintPairForDifficulty,
   createInitialGardenSpiritState,
   createMahjongGameState,
+  createPracticeGameState,
+  diagnosePracticeSelectionIssue,
   getGardenSpiritMoveIntervalMs,
+  isTileFree,
   requestMahjongHint,
   selectMahjongTile,
   shuffleRemainingMahjongTiles,
@@ -50,6 +66,14 @@ export default function MahjongScreen() {
   const { user } = useAuth();
 
   const [difficulty, setDifficulty] = useState<MahjongDifficulty>('clever');
+  const [playMode, setPlayMode] = useState<MahjongPlayMode>('standard');
+  const [howToPlayVisible, setHowToPlayVisible] = useState(false);
+  const [isFirstTimeIntro, setIsFirstTimeIntro] = useState(false);
+  const [tutorialCompleted, setTutorialCompleted] = useState(true);
+  const [tutorialProgress, setTutorialProgress] = useState<TutorialProgressState>(() =>
+    createInitialTutorialProgress(),
+  );
+  const [practiceMessageKey, setPracticeMessageKey] = useState<string | null>(null);
   const [roundGeneration, setRoundGeneration] = useState(0);
   const [roundCompletionId, setRoundCompletionId] = useState<string>(() => Crypto.randomUUID());
   const [game, setGame] = useState<MahjongGameState>(() =>
@@ -77,25 +101,41 @@ export default function MahjongScreen() {
         setStats(loaded);
       }
     });
+    void fetchMahjongTutorialCompleted(user?.id ?? null).then((completed) => {
+      if (!active) {
+        return;
+      }
+      setTutorialCompleted(completed);
+      if (!completed) {
+        setIsFirstTimeIntro(true);
+        setHowToPlayVisible(true);
+      }
+    });
     return () => {
       active = false;
     };
   }, [user?.id]);
 
-  // Elapsed timer ticks once per second while actively playing
+  // Elapsed timer ticks once per second only during active standard play
   useEffect(() => {
-    if (game.status !== 'playing') {
+    if (playMode !== 'standard' || game.status !== 'playing' || howToPlayVisible) {
       return;
     }
     const timer = setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, [game.status]);
+  }, [game.status, howToPlayVisible, playMode]);
 
-  // Garden Spirit AI independent decision loop
+  // Garden Spirit AI independent decision loop (standard mode only)
   useEffect(() => {
-    if (game.status !== 'playing' || spirit.completed || spirit.stuck) {
+    if (
+      playMode !== 'standard' ||
+      game.status !== 'playing' ||
+      howToPlayVisible ||
+      spirit.completed ||
+      spirit.stuck
+    ) {
       return;
     }
     const intervalMs = getGardenSpiritMoveIntervalMs(difficulty);
@@ -103,11 +143,11 @@ export default function MahjongScreen() {
       setSpirit((prev) => stepGardenSpiritAi(prev, elapsedRef.current));
     }, intervalMs);
     return () => clearInterval(botTimer);
-  }, [difficulty, game.status, spirit.completed, spirit.stuck]);
+  }, [difficulty, game.status, howToPlayVisible, playMode, spirit.completed, spirit.stuck]);
 
-  // Claim repeatable +5 ★ reward & record statistics exactly once on valid victory
+  // Claim repeatable +5 ★ reward & record statistics ONLY for standard 144-tile victories
   useEffect(() => {
-    if (game.status !== 'won') {
+    if (playMode !== 'standard' || game.status !== 'won') {
       return;
     }
 
@@ -148,6 +188,7 @@ export default function MahjongScreen() {
     difficulty,
     game.score,
     game.status,
+    playMode,
     roundCompletionId,
     roundGeneration,
     spirit.completed,
@@ -155,9 +196,17 @@ export default function MahjongScreen() {
     user?.id,
   ]);
 
+  const markTutorialSeen = useCallback(() => {
+    setTutorialCompleted(true);
+    setIsFirstTimeIntro(false);
+    void saveMahjongTutorialCompleted(user?.id ?? null, true);
+  }, [user?.id]);
+
   const startFreshRound = useCallback((nextDiff: MahjongDifficulty) => {
     const nextSeed = makeSeed();
     const nextGame = createMahjongGameState({ seed: nextSeed, difficulty: nextDiff });
+    setPlayMode('standard');
+    setPracticeMessageKey(null);
     setDifficulty(nextDiff);
     setGame(nextGame);
     setSpirit(createInitialGardenSpiritState(nextGame.tiles, nextDiff));
@@ -167,9 +216,84 @@ export default function MahjongScreen() {
     setRoundCompletionId(Crypto.randomUUID());
   }, []);
 
-  const handleSelectTile = useCallback((tileId: string) => {
-    setGame((prev) => selectMahjongTile(prev, tileId).state);
+  const startTutorialMode = useCallback(() => {
+    setHowToPlayVisible(false);
+    setPlayMode('tutorial');
+    setPracticeMessageKey(null);
+    setGame(createTutorialGameState());
+    setTutorialProgress(createInitialTutorialProgress());
   }, []);
+
+  const startPracticeMode = useCallback(() => {
+    setHowToPlayVisible(false);
+    markTutorialSeen();
+    setPlayMode('practice');
+    setPracticeMessageKey(null);
+    setGame(createPracticeGameState(makeSeed()));
+  }, [markTutorialSeen]);
+
+  const handleCloseHowToPlay = useCallback(() => {
+    setHowToPlayVisible(false);
+    if (isFirstTimeIntro) {
+      markTutorialSeen();
+    }
+  }, [isFirstTimeIntro, markTutorialSeen]);
+
+  const handleSelectTile = useCallback(
+    (tileId: string) => {
+      if (playMode === 'tutorial') {
+        setGame((prev) => {
+          const target = prev.tiles.find((t) => t.id === tileId);
+          const tileIsFree = target ? isTileFree(target, prev.tiles) : false;
+          const outcome = selectMahjongTile(prev, tileId);
+          setTutorialProgress((tp) =>
+            evaluateTutorialEvent(tp, {
+              type: 'tile_tapped',
+              tileId,
+              isFree: tileIsFree,
+              matchedPairIds: outcome.matchedPair
+                ? [outcome.matchedPair[0].id, outcome.matchedPair[1].id]
+                : undefined,
+            }),
+          );
+          return outcome.state;
+        });
+        return;
+      }
+
+      if (playMode === 'practice') {
+        setGame((prev) => {
+          const issue = diagnosePracticeSelectionIssue(prev.tiles, prev.selectedTileId, tileId);
+          if (issue === 'blocked_above') {
+            setPracticeMessageKey('mahjong.practice.blockedAboveSpirit');
+            return prev;
+          }
+          if (issue === 'blocked_sides') {
+            setPracticeMessageKey('mahjong.practice.blockedSidesSpirit');
+            return prev;
+          }
+          const outcome = selectMahjongTile(prev, tileId);
+          if (outcome.event === 'mismatch') {
+            setPracticeMessageKey('mahjong.practice.mismatchSpirit');
+          } else if (outcome.event === 'matched') {
+            setPracticeMessageKey(
+              outcome.matchedPair &&
+                (outcome.matchedPair[0].layer > 0 || outcome.matchedPair[1].layer > 0)
+                ? 'mahjong.practice.uncoveredSpirit'
+                : 'mahjong.practice.encouragingSpirit',
+            );
+          } else if (outcome.event === 'selected') {
+            setPracticeMessageKey(null);
+          }
+          return outcome.state;
+        });
+        return;
+      }
+
+      setGame((prev) => selectMahjongTile(prev, tileId).state);
+    },
+    [playMode],
+  );
 
   const handleTogglePause = useCallback(() => {
     setGame((prev) => {
@@ -187,15 +311,34 @@ export default function MahjongScreen() {
     setGame((prev) =>
       requestMahjongHint(prev, (tiles) => chooseHintPairForDifficulty(tiles, prev.difficulty)),
     );
-  }, []);
+    if (playMode === 'tutorial') {
+      setTutorialProgress((tp) => evaluateTutorialEvent(tp, { type: 'hint' }));
+    }
+  }, [playMode]);
 
   const handleUndo = useCallback(() => {
     setGame((prev) => undoMahjongMove(prev));
-  }, []);
+    if (playMode === 'tutorial') {
+      setTutorialProgress((tp) => evaluateTutorialEvent(tp, { type: 'undo' }));
+    }
+  }, [playMode]);
 
   const handleShuffle = useCallback(() => {
     setGame((prev) => shuffleRemainingMahjongTiles(prev, prev.shufflesUsed + 1));
-  }, []);
+    if (playMode === 'tutorial') {
+      setTutorialProgress((tp) => evaluateTutorialEvent(tp, { type: 'shuffle' }));
+    }
+  }, [playMode]);
+
+  const handleNextTutorialStep = useCallback(() => {
+    setTutorialProgress((prev) => {
+      const next = advanceTutorialStep(prev);
+      if (next.completedAll) {
+        markTutorialSeen();
+      }
+      return next;
+    });
+  }, [markTutorialSeen]);
 
   const handleReturnMenu = useCallback(() => {
     if (router.canGoBack()) {
@@ -215,8 +358,13 @@ export default function MahjongScreen() {
     [spirit.tiles],
   );
 
-  const isPaused = game.status === 'paused';
-  const showModal = game.status === 'won' || game.status === 'stuck';
+  const isStandard = playMode === 'standard';
+  const isTutorial = playMode === 'tutorial';
+  const isPractice = playMode === 'practice';
+  const currentTutorialStep = isTutorial ? getTutorialStep(tutorialProgress.stepIndex) : null;
+  const isPaused = isStandard && game.status === 'paused';
+  const showModal = isStandard && (game.status === 'won' || game.status === 'stuck');
+  const showPracticeWon = isPractice && game.status === 'won';
   const winRatePct =
     stats && stats.gamesPlayed > 0
       ? Math.round((stats.gamesCompleted / stats.gamesPlayed) * 100)
@@ -237,76 +385,116 @@ export default function MahjongScreen() {
             <Text style={styles.pillText}>← {t('mahjong.controls.back')}</Text>
           </Pressable>
 
-          <View style={styles.difficultyRow}>
-            {DIFFICULTIES.map((diff) => {
-              const active = difficulty === diff;
-              return (
-                <Pressable
-                  key={diff}
-                  onPress={() => startFreshRound(diff)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={({ pressed }) => [
-                    styles.diffChip,
-                    active && styles.diffChipActive,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={[styles.diffChipText, active && styles.diffChipTextActive]}>
-                    {t(`mahjong.difficulty.${diff}`)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <AmbientMusicButton />
-        </View>
-
-        {/* Compact HUD: Player vs Garden Spirit + Timer + Remaining */}
-        <View style={styles.hudCard}>
-          <View style={styles.hudItem}>
-            <Text style={styles.hudLabel}>{t('mahjong.hud.yourScore')}</Text>
-            <Text style={styles.hudValue}>
-              {game.score} <Text style={styles.hudSub}>({game.moves})</Text>
-            </Text>
-          </View>
-
-          <View style={styles.hudDivider} />
-
-          <View style={styles.hudItem}>
-            <Text style={styles.hudLabel}>{t('mahjong.hud.time')}</Text>
-            <Text style={styles.hudValue}>{formatMahjongDuration(elapsedSeconds)}</Text>
-          </View>
-
-          <View style={styles.hudDivider} />
-
-          <View style={styles.hudItem}>
-            <Text style={styles.hudLabel}>{t('mahjong.hud.tilesLeft')}</Text>
-            <Text style={styles.hudValue}>{remainingTiles}</Text>
-          </View>
-
-          <View style={styles.hudDivider} />
-
-          <View style={styles.hudItem}>
-            <Text style={styles.hudLabel}>{t('mahjong.hud.spiritScore')}</Text>
-            <Text style={[styles.hudValue, styles.spiritValue]}>
-              {spirit.score}{' '}
-              <Text style={styles.hudSub}>
-                ({spirit.moves} · {spiritRemaining})
+          {isStandard ? (
+            <View style={styles.difficultyRow}>
+              {DIFFICULTIES.map((diff) => {
+                const active = difficulty === diff;
+                return (
+                  <Pressable
+                    key={diff}
+                    onPress={() => startFreshRound(diff)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={({ pressed }) => [
+                      styles.diffChip,
+                      active && styles.diffChipActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={[styles.diffChipText, active && styles.diffChipTextActive]}>
+                      {t(`mahjong.difficulty.${diff}`)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <View style={styles.modeBadge}>
+              <Text style={styles.modeBadgeText}>
+                {isTutorial ? t('mahjong.coach.spiritTeacher') : t('mahjong.practice.modeTitle')}
               </Text>
-            </Text>
+            </View>
+          )}
+
+          <View style={styles.topRightGroup}>
+            <Pressable
+              onPress={() => {
+                setIsFirstTimeIntro(false);
+                setHowToPlayVisible(true);
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.howToPlayPill, pressed && styles.pressed]}
+            >
+              <Text style={styles.howToPlayText}>? {t('mahjong.controls.howToPlay')}</Text>
+            </Pressable>
+            <AmbientMusicButton />
           </View>
         </View>
 
-        {/* Central 144-Tile 4-Layer Turtle Board */}
+        {/* Compact HUD or Garden Spirit Coach Bar */}
+        {isStandard ? (
+          <View style={styles.hudCard}>
+            <View style={styles.hudItem}>
+              <Text style={styles.hudLabel}>{t('mahjong.hud.yourScore')}</Text>
+              <Text style={styles.hudValue}>
+                {game.score} <Text style={styles.hudSub}>({game.moves})</Text>
+              </Text>
+            </View>
+
+            <View style={styles.hudDivider} />
+
+            <View style={styles.hudItem}>
+              <Text style={styles.hudLabel}>{t('mahjong.hud.time')}</Text>
+              <Text style={styles.hudValue}>{formatMahjongDuration(elapsedSeconds)}</Text>
+            </View>
+
+            <View style={styles.hudDivider} />
+
+            <View style={styles.hudItem}>
+              <Text style={styles.hudLabel}>{t('mahjong.hud.tilesLeft')}</Text>
+              <Text style={styles.hudValue}>{remainingTiles}</Text>
+            </View>
+
+            <View style={styles.hudDivider} />
+
+            <View style={styles.hudItem}>
+              <Text style={styles.hudLabel}>{t('mahjong.hud.spiritScore')}</Text>
+              <Text style={[styles.hudValue, styles.spiritValue]}>
+                {spirit.score}{' '}
+                <Text style={styles.hudSub}>
+                  ({spirit.moves} · {spiritRemaining})
+                </Text>
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <MahjongSpiritCoachBar
+            mode={isTutorial ? 'tutorial' : 'practice'}
+            tutorialProgress={isTutorial ? tutorialProgress : undefined}
+            practiceMessageKey={practiceMessageKey}
+            practiceWon={showPracticeWon}
+            onNextTutorialStep={handleNextTutorialStep}
+            onFinishTutorialToPractice={startPracticeMode}
+            onExitMode={() => startFreshRound(difficulty)}
+          />
+        )}
+
+        {/* Central Board Stage */}
         <View style={styles.boardStage}>
           <MahjongBoard
             tiles={game.tiles}
             selectedTileId={game.selectedTileId}
             hintPairIds={game.hintPairIds}
-            spiritMatchedKindIds={spirit.lastMatchedKindIds}
-            isPaused={isPaused || showModal}
+            spiritMatchedKindIds={isStandard ? spirit.lastMatchedKindIds : null}
+            tutorialHighlightIds={
+              isTutorial && !tutorialProgress.completedAll && currentTutorialStep
+                ? currentTutorialStep.highlightTileIds
+                : null
+            }
+            allowBlockedPress={!isStandard}
+            gridColsHalf={isTutorial ? 12 : isPractice ? 12 : undefined}
+            gridRowsHalf={isTutorial ? 8 : isPractice ? 6 : undefined}
+            isPaused={isPaused || showModal || showPracticeWon}
             onSelectTile={handleSelectTile}
           />
 
@@ -321,19 +509,41 @@ export default function MahjongScreen() {
               </Pressable>
             </View>
           ) : null}
+
+          {showPracticeWon ? (
+            <View style={styles.pauseOverlay}>
+              <Text style={styles.pauseTitle}>{t('mahjong.practice.wonTitle')}</Text>
+              <View style={styles.practiceWonActions}>
+                <Pressable
+                  onPress={startPracticeMode}
+                  style={({ pressed }) => [styles.resumeButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.resumeButtonText}>{t('mahjong.practice.playAgain')}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => startFreshRound(difficulty)}
+                  style={({ pressed }) => [styles.practiceSecondaryBtn, pressed && styles.pressed]}
+                >
+                  <Text style={styles.actionPillText}>{t('mahjong.practice.playStandard')}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
         </View>
 
         {/* Controls Bar */}
         <View style={styles.controlsBar}>
-          <Pressable
-            onPress={handleTogglePause}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
-          >
-            <Text style={styles.actionPillText}>
-              {isPaused ? t('mahjong.controls.resume') : t('mahjong.controls.pause')}
-            </Text>
-          </Pressable>
+          {isStandard ? (
+            <Pressable
+              onPress={handleTogglePause}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
+            >
+              <Text style={styles.actionPillText}>
+                {isPaused ? t('mahjong.controls.resume') : t('mahjong.controls.pause')}
+              </Text>
+            </Pressable>
+          ) : null}
 
           <Pressable
             onPress={handleHint}
@@ -341,6 +551,7 @@ export default function MahjongScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.actionPill,
+              currentTutorialStep?.highlightControl === 'hint' && styles.actionPillHighlighted,
               (isPaused || game.status !== 'playing') && styles.disabledBtn,
               pressed && styles.pressed,
             ]}
@@ -354,6 +565,7 @@ export default function MahjongScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.actionPill,
+              currentTutorialStep?.highlightControl === 'undo' && styles.actionPillHighlighted,
               (game.undoStack.length === 0 || isPaused) && styles.disabledBtn,
               pressed && styles.pressed,
             ]}
@@ -361,17 +573,33 @@ export default function MahjongScreen() {
             <Text style={styles.actionPillText}>{t('mahjong.controls.undo')}</Text>
           </Pressable>
 
-          <Pressable
-            onPress={() => startFreshRound(difficulty)}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
-          >
-            <Text style={styles.actionPillText}>{t('mahjong.controls.restart')}</Text>
-          </Pressable>
+          {isTutorial ? (
+            <Pressable
+              onPress={handleShuffle}
+              disabled={game.status !== 'playing'}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.actionPill,
+                currentTutorialStep?.highlightControl === 'shuffle' && styles.actionPillHighlighted,
+                game.status !== 'playing' && styles.disabledBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.actionPillText}>{t('mahjong.controls.shuffle')}</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => (isPractice ? startPracticeMode() : startFreshRound(difficulty))}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
+            >
+              <Text style={styles.actionPillText}>{t('mahjong.controls.restart')}</Text>
+            </Pressable>
+          )}
         </View>
 
-        {/* Compact Persistent Statistics Strip */}
-        {stats ? (
+        {/* Compact Persistent Statistics Strip (Standard mode only) */}
+        {isStandard && stats ? (
           <View style={styles.statsStrip}>
             <Text style={styles.statsStripText} numberOfLines={1}>
               {t('mahjong.stats.summary', {
@@ -387,6 +615,15 @@ export default function MahjongScreen() {
           </View>
         ) : null}
       </SafeAreaView>
+
+      <MahjongHowToPlayModal
+        visible={howToPlayVisible}
+        isFirstTime={isFirstTimeIntro}
+        tutorialCompleted={tutorialCompleted}
+        onStartTutorial={startTutorialMode}
+        onStartPractice={startPracticeMode}
+        onClose={handleCloseHowToPlay}
+      />
 
       <MahjongVictoryModal
         visible={showModal}
@@ -426,9 +663,45 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 960,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.xs,
+  },
+  topRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  howToPlayPill: {
+    minHeight: 36,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  howToPlayText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#F7D08A',
+  },
+  modeBadge: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(30, 111, 86, 0.45)',
+    borderWidth: 1,
+    borderColor: 'rgba(122, 222, 194, 0.4)',
+  },
+  modeBadgeText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#EAF7F0',
   },
   pillButton: {
     minHeight: 38,
@@ -571,6 +844,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xs,
+  },
+  actionPillHighlighted: {
+    borderColor: '#F7D08A',
+    backgroundColor: 'rgba(247, 208, 138, 0.2)',
+    borderWidth: 1.5,
+  },
+  practiceWonActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  practiceSecondaryBtn: {
+    minHeight: 44,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(160, 204, 186, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionPillText: {
     fontFamily: fonts.sans,

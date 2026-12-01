@@ -14,7 +14,9 @@ import {
   canTilesMatch,
   createInitialGardenSpiritState,
   createMahjongGameState,
+  createPracticeGameState,
   createTraditional144TileSet,
+  diagnosePracticeSelectionIssue,
   getAvailablePairs,
   getGardenSpiritMoveIntervalMs,
   isTileFree,
@@ -24,6 +26,13 @@ import {
   stepGardenSpiritAi,
   undoMahjongMove,
 } from '../src/features/mahjong/mahjongEngine.ts';
+import {
+  TUTORIAL_STEPS,
+  advanceTutorialStep,
+  createInitialTutorialProgress,
+  createTutorialGameState,
+  evaluateTutorialEvent,
+} from '../src/features/mahjong/mahjongTutorial.ts';
 import { en } from '../src/i18n/locales/en.ts';
 import { zhCN } from '../src/i18n/locales/zh-CN.ts';
 
@@ -199,4 +208,142 @@ test('Mahjong navigation, translations, no-emoji artwork, and repeatable +5 star
   assert.match(sql, /WHEN 'mahjong' THEN 5/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.mahjong_stats/);
   assert.match(sql, /record_mahjong_result/);
+});
+
+test('Mahjong beginner tutorial progresses interactively through all 8 steps', () => {
+  assert.equal(TUTORIAL_STEPS.length, 8);
+  let game = createTutorialGameState();
+  assert.equal(game.tiles.length, 14);
+  let tp = createInitialTutorialProgress();
+  assert.equal(tp.stepIndex, 0);
+
+  // Step 1: matching_tiles (tut-c1-a + tut-c1-b)
+  game = selectMahjongTile(game, 'tut-c1-a').state;
+  const m1 = selectMahjongTile(game, 'tut-c1-b');
+  assert.equal(m1.event, 'matched');
+  game = m1.state;
+  tp = evaluateTutorialEvent(tp, {
+    type: 'tile_tapped',
+    tileId: 'tut-c1-b',
+    isFree: true,
+    matchedPairIds: ['tut-c1-a', 'tut-c1-b'],
+  });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+
+  // Step 2: free_tiles (tut-b2-a + tut-b2-b)
+  assert.equal(TUTORIAL_STEPS[tp.stepIndex].id, 'free_tiles');
+  game = selectMahjongTile(game, 'tut-b2-a').state;
+  const m2 = selectMahjongTile(game, 'tut-b2-b');
+  assert.equal(m2.event, 'matched');
+  game = m2.state;
+  tp = evaluateTutorialEvent(tp, {
+    type: 'tile_tapped',
+    tileId: 'tut-b2-b',
+    isFree: true,
+    matchedPairIds: ['tut-b2-a', 'tut-b2-b'],
+  });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+
+  // Step 3: blocked_tiles (tut-under-a is covered by tut-top-a)
+  assert.equal(TUTORIAL_STEPS[tp.stepIndex].id, 'blocked_tiles');
+  const blockedTile = game.tiles.find((t) => t.id === 'tut-under-a');
+  assert.ok(blockedTile && !isTileFree(blockedTile, game.tiles));
+  tp = evaluateTutorialEvent(tp, {
+    type: 'tile_tapped',
+    tileId: 'tut-under-a',
+    isFree: false,
+  });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+
+  // Step 4: hidden_layers (tut-top-a + tut-top-b uncovers tut-under-a)
+  assert.equal(TUTORIAL_STEPS[tp.stepIndex].id, 'hidden_layers');
+  game = selectMahjongTile(game, 'tut-top-a').state;
+  const m4 = selectMahjongTile(game, 'tut-top-b');
+  assert.equal(m4.event, 'matched');
+  game = m4.state;
+  const uncovered = game.tiles.find((t) => t.id === 'tut-under-a');
+  assert.ok(uncovered && isTileFree(uncovered, game.tiles));
+  tp = evaluateTutorialEvent(tp, {
+    type: 'tile_tapped',
+    tileId: 'tut-top-b',
+    isFree: true,
+    matchedPairIds: ['tut-top-a', 'tut-top-b'],
+  });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+
+  // Step 5: flowers_seasons (tut-fl-plum + tut-fl-orchid)
+  assert.equal(TUTORIAL_STEPS[tp.stepIndex].id, 'flowers_seasons');
+  game = selectMahjongTile(game, 'tut-fl-plum').state;
+  const m5 = selectMahjongTile(game, 'tut-fl-orchid');
+  assert.equal(m5.event, 'matched');
+  game = m5.state;
+  tp = evaluateTutorialEvent(tp, {
+    type: 'tile_tapped',
+    tileId: 'tut-fl-orchid',
+    isFree: true,
+    matchedPairIds: ['tut-fl-plum', 'tut-fl-orchid'],
+  });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+
+  // Steps 6, 7, 8: hints, undo, shuffle
+  assert.equal(TUTORIAL_STEPS[tp.stepIndex].id, 'hints');
+  tp = evaluateTutorialEvent(tp, { type: 'hint' });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+
+  assert.equal(TUTORIAL_STEPS[tp.stepIndex].id, 'undo');
+  tp = evaluateTutorialEvent(tp, { type: 'undo' });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+
+  assert.equal(TUTORIAL_STEPS[tp.stepIndex].id, 'shuffle');
+  tp = evaluateTutorialEvent(tp, { type: 'shuffle' });
+  assert.equal(tp.actionCompleted, true);
+  tp = advanceTutorialStep(tp);
+  assert.equal(tp.completedAll, true);
+});
+
+test('Mahjong practice mode is guaranteed solvable, diagnoses blocked/mismatch tiles, and isolates rewards', () => {
+  for (const seed of [11, 202, 777]) {
+    let state = createPracticeGameState(seed);
+    assert.equal(state.tiles.length, 20);
+    assert.equal(state.status, 'playing');
+
+    // Diagnose a blocked tile in layer 0 covered by layer 1/2
+    const blockedTile = state.tiles.find((t) => !isTileFree(t, state.tiles));
+    assert.ok(blockedTile);
+    const issue = diagnosePracticeSelectionIssue(state.tiles, null, blockedTile.id);
+    assert.ok(issue === 'blocked_above' || issue === 'blocked_sides');
+
+    // Play through all pairs cleanly to victory
+    let guard = 0;
+    while (state.status === 'playing' && guard < 20) {
+      const pairs = getAvailablePairs(state.tiles);
+      assert.ok(pairs.length > 0, `Expected solvable pairs at step ${guard}`);
+      state = selectMahjongTile(state, pairs[0].tileA.id).state;
+      state = selectMahjongTile(state, pairs[0].tileB.id).state;
+      guard += 1;
+    }
+    assert.equal(state.status, 'won');
+  }
+
+  // Verify reward & stats isolation in MahjongScreen and tutorial migration presence
+  const screenSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/play/mahjong.tsx'), 'utf8');
+  assert.match(screenSrc, /if \(playMode !== 'standard' \|\| game\.status !== 'won'\)/);
+  assert.match(screenSrc, /howToPlay/);
+
+  const tutorialSql = fs.readFileSync(
+    path.join(REPO_ROOT, 'supabase/migrations/20261201000500_mahjong_tutorial_completion.sql'),
+    'utf8',
+  );
+  assert.match(tutorialSql, /tutorial_completed/);
+  assert.match(tutorialSql, /set_mahjong_tutorial_completed/);
+
+  assert.equal(en.mahjong.welcome.objective.includes('clear the entire board'), true);
+  assert.equal(zhCN.mahjong.controls.howToPlay, '玩法说明');
 });

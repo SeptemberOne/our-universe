@@ -756,3 +756,196 @@ export function chooseHintPairForDifficulty(
 ): MahjongPair | null {
   return selectGardenSpiritMove(tiles, difficulty === 'gentle' ? 'clever' : difficulty);
 }
+
+interface PracticeSlot {
+  readonly col2: number;
+  readonly row2: number;
+  readonly layer: number;
+}
+
+const PRACTICE_SLOTS: readonly PracticeSlot[] = [
+  // Layer 0 (12 tiles: 3 rows x 4 cols)
+  { col2: 2, row2: 0, layer: 0 },
+  { col2: 4, row2: 0, layer: 0 },
+  { col2: 6, row2: 0, layer: 0 },
+  { col2: 8, row2: 0, layer: 0 },
+  { col2: 2, row2: 2, layer: 0 },
+  { col2: 4, row2: 2, layer: 0 },
+  { col2: 6, row2: 2, layer: 0 },
+  { col2: 8, row2: 2, layer: 0 },
+  { col2: 2, row2: 4, layer: 0 },
+  { col2: 4, row2: 4, layer: 0 },
+  { col2: 6, row2: 4, layer: 0 },
+  { col2: 8, row2: 4, layer: 0 },
+  // Layer 1 (6 tiles: central 3x2)
+  { col2: 3, row2: 1, layer: 1 },
+  { col2: 5, row2: 1, layer: 1 },
+  { col2: 7, row2: 1, layer: 1 },
+  { col2: 3, row2: 3, layer: 1 },
+  { col2: 5, row2: 3, layer: 1 },
+  { col2: 7, row2: 3, layer: 1 },
+  // Layer 2 (2 crown tiles)
+  { col2: 4, row2: 2, layer: 2 },
+  { col2: 6, row2: 2, layer: 2 },
+];
+
+function makePracticeKind(
+  partial: Omit<MahjongTileKind, 'matchGroup'> & { matchGroup?: string },
+): MahjongTileKind {
+  return {
+    ...partial,
+    matchGroup: partial.matchGroup ?? partial.kindId,
+  };
+}
+
+const PRACTICE_PAIR_KINDS: readonly [MahjongTileKind, MahjongTileKind][] = [
+  [
+    makePracticeKind({ kindId: 'circle-1', suit: 'circle', rank: 1 }),
+    makePracticeKind({ kindId: 'circle-1', suit: 'circle', rank: 1 }),
+  ],
+  [
+    makePracticeKind({ kindId: 'bamboo-2', suit: 'bamboo', rank: 2 }),
+    makePracticeKind({ kindId: 'bamboo-2', suit: 'bamboo', rank: 2 }),
+  ],
+  [
+    makePracticeKind({ kindId: 'character-3', suit: 'character', rank: 3 }),
+    makePracticeKind({ kindId: 'character-3', suit: 'character', rank: 3 }),
+  ],
+  [
+    makePracticeKind({ kindId: 'dragon-red', suit: 'dragon', dragon: 'red' }),
+    makePracticeKind({ kindId: 'dragon-red', suit: 'dragon', dragon: 'red' }),
+  ],
+  [
+    makePracticeKind({ kindId: 'dragon-green', suit: 'dragon', dragon: 'green' }),
+    makePracticeKind({ kindId: 'dragon-green', suit: 'dragon', dragon: 'green' }),
+  ],
+  [
+    makePracticeKind({ kindId: 'wind-east', suit: 'wind', wind: 'east' }),
+    makePracticeKind({ kindId: 'wind-east', suit: 'wind', wind: 'east' }),
+  ],
+  [
+    makePracticeKind({ kindId: 'circle-5', suit: 'circle', rank: 5 }),
+    makePracticeKind({ kindId: 'circle-5', suit: 'circle', rank: 5 }),
+  ],
+  [
+    makePracticeKind({ kindId: 'bamboo-7', suit: 'bamboo', rank: 7 }),
+    makePracticeKind({ kindId: 'bamboo-7', suit: 'bamboo', rank: 7 }),
+  ],
+  [
+    makePracticeKind({
+      kindId: 'flower-plum',
+      suit: 'flower',
+      flower: 'plum',
+      matchGroup: 'flower',
+    }),
+    makePracticeKind({
+      kindId: 'flower-orchid',
+      suit: 'flower',
+      flower: 'orchid',
+      matchGroup: 'flower',
+    }),
+  ],
+  [
+    makePracticeKind({
+      kindId: 'season-spring',
+      suit: 'season',
+      season: 'spring',
+      matchGroup: 'season',
+    }),
+    makePracticeKind({
+      kindId: 'season-autumn',
+      suit: 'season',
+      season: 'autumn',
+      matchGroup: 'season',
+    }),
+  ],
+];
+
+/**
+ * Generates a guaranteed-solvable 20-tile practice board by reverse-removing
+ * free pairs from the practice layout and assigning matching pairs in reverse.
+ */
+export function dealPracticeBoardTiles(seed: number): MahjongBoardTile[] {
+  const rng = createSeededRng(seed);
+  const shuffledPairs = shuffleWithRng(PRACTICE_PAIR_KINDS, rng);
+
+  const slots: MahjongBoardTile[] = PRACTICE_SLOTS.map((slot, idx) => ({
+    id: `prac-${idx}`,
+    kind: PRACTICE_PAIR_KINDS[0]![0],
+    col2: slot.col2,
+    row2: slot.row2,
+    layer: slot.layer,
+    removed: false,
+  }));
+
+  const removalOrder: [number, number][] = [];
+  const remaining = new Set<number>(slots.map((_, idx) => idx));
+
+  while (remaining.size >= 2) {
+    const activeTiles = slots.filter((_, idx) => remaining.has(idx));
+    const freeIndices: number[] = [];
+    for (const idx of remaining) {
+      if (isTileFree(slots[idx]!, activeTiles)) {
+        freeIndices.push(idx);
+      }
+    }
+    const picked = shuffleWithRng(freeIndices, rng);
+    const a = picked[0]!;
+    const b = picked[1]!;
+    removalOrder.push([a, b]);
+    remaining.delete(a);
+    remaining.delete(b);
+  }
+
+  for (let i = 0; i < removalOrder.length; i += 1) {
+    const [idxA, idxB] = removalOrder[i]!;
+    const [kindA, kindB] = shuffledPairs[i]!;
+    slots[idxA] = { ...slots[idxA]!, kind: kindA };
+    slots[idxB] = { ...slots[idxB]!, kind: kindB };
+  }
+
+  return slots;
+}
+
+export function createPracticeGameState(seed = 202): MahjongGameState {
+  const tiles = dealPracticeBoardTiles(seed);
+  return {
+    seed,
+    difficulty: 'gentle',
+    tiles,
+    selectedTileId: null,
+    score: 0,
+    moves: 0,
+    comboStreak: 0,
+    status: getAvailablePairs(tiles).length > 0 ? 'playing' : 'stuck',
+    undoStack: [],
+    hintPairIds: null,
+    hintsUsed: 0,
+    shufflesUsed: 0,
+  };
+}
+
+/**
+ * Explains in plain language why a tapped tile in Practice Mode was blocked or mismatched.
+ */
+export function diagnosePracticeSelectionIssue(
+  tiles: readonly MahjongBoardTile[],
+  selectedTileId: string | null,
+  tappedTileId: string,
+): 'blocked_above' | 'blocked_sides' | 'mismatch' | null {
+  const target = tiles.find((t) => t.id === tappedTileId);
+  if (!target || target.removed) {
+    return null;
+  }
+  const active = tiles.filter((t) => !t.removed);
+  if (!isTileFree(target, active)) {
+    return isTileBlockedAbove(target, active) ? 'blocked_above' : 'blocked_sides';
+  }
+  if (selectedTileId && selectedTileId !== tappedTileId) {
+    const first = active.find((t) => t.id === selectedTileId);
+    if (first && !canTilesMatch(first.kind, target.kind)) {
+      return 'mismatch';
+    }
+  }
+  return null;
+}

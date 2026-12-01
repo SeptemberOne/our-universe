@@ -389,6 +389,7 @@ export interface Database {
           last_difficulty: 'gentle' | 'clever' | 'master';
           last_bot_score: number;
           last_bot_completed: boolean;
+          tutorial_completed: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -403,6 +404,7 @@ export interface Database {
           last_difficulty?: 'gentle' | 'clever' | 'master';
           last_bot_score?: number;
           last_bot_completed?: boolean;
+          tutorial_completed?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -415,6 +417,7 @@ export interface Database {
           last_difficulty?: 'gentle' | 'clever' | 'master';
           last_bot_score?: number;
           last_bot_completed?: boolean;
+          tutorial_completed?: boolean;
           updated_at?: string;
         };
         Relationships: [
@@ -541,6 +544,12 @@ export interface Database {
           p_bot_completed: boolean;
         };
         Returns: Record<string, unknown>;
+      };
+      set_mahjong_tutorial_completed: {
+        Args: {
+          p_completed?: boolean;
+        };
+        Returns: boolean;
       };
       claim_letter_star_reward: {
         Args: {

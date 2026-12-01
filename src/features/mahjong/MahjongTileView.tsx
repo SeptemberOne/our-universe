@@ -15,6 +15,8 @@ export interface MahjongTileViewProps {
   readonly isSelected: boolean;
   readonly isHinted: boolean;
   readonly isSpiritMatched: boolean;
+  readonly isTutorialHighlighted?: boolean;
+  readonly allowBlockedPress?: boolean;
   readonly disabled: boolean;
   readonly accessibilityLabel: string;
   readonly onPress: (tileId: string) => void;
@@ -363,6 +365,8 @@ export const MahjongTileView = memo(function MahjongTileView({
   isSelected,
   isHinted,
   isSpiritMatched,
+  isTutorialHighlighted = false,
+  allowBlockedPress = false,
   disabled,
   accessibilityLabel,
   onPress,
@@ -370,11 +374,12 @@ export const MahjongTileView = memo(function MahjongTileView({
   const bevel = Math.max(3, Math.round(tileWidth * 0.13));
   const faceWidth = tileWidth - bevel;
   const faceHeight = tileHeight - bevel;
+  const pressDisabled = disabled || (!isFree && !allowBlockedPress);
 
   return (
     <Pressable
       onPress={() => onPress(tile.id)}
-      disabled={disabled || !isFree}
+      disabled={pressDisabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: isSelected, disabled: disabled || !isFree }}
@@ -401,6 +406,7 @@ export const MahjongTileView = memo(function MahjongTileView({
           },
           isSelected && styles.tileBevelSelected,
           isHinted && styles.tileBevelHinted,
+          isTutorialHighlighted && styles.tileBevelTutorial,
         ]}
       />
 
@@ -416,6 +422,7 @@ export const MahjongTileView = memo(function MahjongTileView({
           isSelected && styles.tileFaceSelected,
           isHinted && styles.tileFaceHinted,
           isSpiritMatched && styles.tileFaceSpirit,
+          isTutorialHighlighted && styles.tileFaceTutorial,
         ]}
       >
         <View style={styles.tileInnerHairline} pointerEvents="none" />
@@ -424,6 +431,47 @@ export const MahjongTileView = memo(function MahjongTileView({
         {!isFree ? <View style={styles.blockedShade} pointerEvents="none" /> : null}
       </View>
     </Pressable>
+  );
+});
+
+export const MahjongTilePreview = memo(function MahjongTilePreview({
+  kind,
+  width = 38,
+}: {
+  readonly kind: MahjongTileKind;
+  readonly width?: number;
+}) {
+  const height = Math.round(width * 1.28);
+  const bevel = Math.max(3, Math.round(width * 0.13));
+  const faceWidth = width - bevel;
+  const faceHeight = height - bevel;
+
+  return (
+    <View style={{ width, height, position: 'relative' }}>
+      <View
+        style={[
+          styles.tileBevel,
+          {
+            width,
+            height,
+            borderRadius: Math.max(4, Math.round(width * 0.16)),
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.tileFace,
+          {
+            width: faceWidth,
+            height: faceHeight,
+            borderRadius: Math.max(4, Math.round(width * 0.15)),
+          },
+        ]}
+      >
+        <View style={styles.tileInnerHairline} pointerEvents="none" />
+        <View style={styles.artArea}>{renderTileArtwork(kind, faceWidth)}</View>
+      </View>
+    </View>
   );
 });
 
@@ -461,6 +509,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#4BA886',
     borderColor: '#98F5D0',
   },
+  tileBevelTutorial: {
+    backgroundColor: '#D89E36',
+    borderColor: '#FFE8A3',
+  },
   tileFace: {
     position: 'absolute',
     top: 0,
@@ -483,6 +535,11 @@ const styles = StyleSheet.create({
   },
   tileFaceSpirit: {
     borderColor: '#7ADEC2',
+  },
+  tileFaceTutorial: {
+    backgroundColor: '#FFFDF2',
+    borderColor: '#F7D08A',
+    borderWidth: 2,
   },
   tileInnerHairline: {
     ...StyleSheet.absoluteFill,
