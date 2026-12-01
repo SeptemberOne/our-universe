@@ -28,6 +28,7 @@ import {
 } from '../src/features/mahjong/mahjongEngine.ts';
 import {
   MAHJONG_COMPANION_SIZE,
+  computeMahjongBubbleLayout,
   computeMahjongCompanionZones,
   createMahjongAnchoredActor,
   planMahjongCompanionStep,
@@ -398,4 +399,48 @@ test('Mahjong companion positioning keeps Luna at top, Sol at bottom, and never 
   assert.equal(afterMatch.speaker, 'sol');
   assert.equal(en.mahjong.companions.lunaName, 'Luna');
   assert.equal(zhCN.mahjong.companions.solName, '索尔');
+});
+
+test('Mahjong speech bubbles position cleanly for both Luna and Sol without clipping or covering controls', () => {
+  const anchors = {
+    hudBottomY: 112,
+    boardTopY: 185,
+    boardBottomY: 560,
+    controlsTopY: 640,
+  };
+
+  for (const bounds of [
+    { width: 390, height: 844, topInset: 47, bottomInset: 34 },
+    { width: 1280, height: 800, topInset: 0, bottomInset: 0 },
+  ]) {
+    const luna = createMahjongAnchoredActor('luna', bounds, anchors);
+    const sol = createMahjongAnchoredActor('sol', bounds, anchors);
+
+    const lunaBubble = computeMahjongBubbleLayout({
+      speaker: 'luna',
+      speakerPos: { x: luna.x, y: luna.y },
+      bounds,
+      anchors,
+    });
+    const solBubble = computeMahjongBubbleLayout({
+      speaker: 'sol',
+      speakerPos: { x: sol.x, y: sol.y },
+      bounds,
+      anchors,
+    });
+
+    assert.ok(lunaBubble.left >= 10 && lunaBubble.left + lunaBubble.maxWidth <= bounds.width - 10);
+    assert.ok(lunaBubble.top >= anchors.hudBottomY + 2 && lunaBubble.top <= anchors.boardTopY - 56);
+
+    assert.ok(solBubble.left >= 10 && solBubble.left + solBubble.maxWidth <= bounds.width - 10);
+    assert.ok(solBubble.top >= anchors.boardBottomY - 6 && solBubble.top <= anchors.controlsTopY - 58);
+  }
+
+  // Verify Sol owns dialogue for matches, layers, mismatch, hints, undo, and win/loss
+  const screenSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/play/mahjong.tsx'), 'utf8');
+  assert.match(screenSrc, /speakCompanion\(\s*'sol',\s*'mahjong\.reactions\.mismatch'/);
+  assert.match(screenSrc, /speakCompanion\(\s*'sol',\s*uncoveredLayer/);
+  assert.match(screenSrc, /speakCompanion\('sol', 'mahjong\.reactions\.hintUsed'/);
+  assert.match(screenSrc, /speakCompanion\('sol', 'mahjong\.reactions\.undoUsed'/);
+  assert.match(screenSrc, /speakCompanion\(\s*'sol',\s*beatSpirit \? 'mahjong\.reactions\.beatSpirit' : 'mahjong\.reactions\.lostToSpirit'/);
 });

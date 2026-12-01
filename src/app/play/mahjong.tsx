@@ -90,7 +90,12 @@ export default function MahjongScreen() {
   const claimedRoundRef = useRef<number | null>(null);
   const recordedStatsRoundRef = useRef<number | null>(null);
   const elapsedRef = useRef(0);
+  const gameRef = useRef(game);
   const dialogueSeqRef = useRef(0);
+
+  useEffect(() => {
+    gameRef.current = game;
+  }, [game]);
   const dialogueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layoutMetricsRef = useRef({
     safeY: 0,
@@ -284,7 +289,7 @@ export default function MahjongScreen() {
 
     const beatSpirit = !spirit.completed || game.score >= spirit.score;
     speakCompanion(
-      beatSpirit ? 'sol' : 'luna',
+      'sol',
       beatSpirit ? 'mahjong.reactions.beatSpirit' : 'mahjong.reactions.lostToSpirit',
       beatSpirit ? 'happy' : 'looking_at_partner',
     );
@@ -382,60 +387,59 @@ export default function MahjongScreen() {
 
   const handleSelectTile = useCallback(
     (tileId: string) => {
+      const prev = gameRef.current;
+
       if (playMode === 'tutorial') {
-        setGame((prev) => {
-          const target = prev.tiles.find((t) => t.id === tileId);
-          const tileIsFree = target ? isTileFree(target, prev.tiles) : false;
-          const outcome = selectMahjongTile(prev, tileId);
-          setTutorialProgress((tp) =>
-            evaluateTutorialEvent(tp, {
-              type: 'tile_tapped',
-              tileId,
-              isFree: tileIsFree,
-              matchedPairIds: outcome.matchedPair
-                ? [outcome.matchedPair[0].id, outcome.matchedPair[1].id]
-                : undefined,
-            }),
-          );
-          return outcome.state;
-        });
+        const target = prev.tiles.find((t) => t.id === tileId);
+        const tileIsFree = target ? isTileFree(target, prev.tiles) : false;
+        const outcome = selectMahjongTile(prev, tileId);
+        setGame(outcome.state);
+        setTutorialProgress((tp) =>
+          evaluateTutorialEvent(tp, {
+            type: 'tile_tapped',
+            tileId,
+            isFree: tileIsFree,
+            matchedPairIds: outcome.matchedPair
+              ? [outcome.matchedPair[0].id, outcome.matchedPair[1].id]
+              : undefined,
+          }),
+        );
         return;
       }
 
-      setGame((prev) => {
-        const issue = diagnosePracticeSelectionIssue(prev.tiles, prev.selectedTileId, tileId);
-        if (issue === 'blocked_above') {
-          speakCompanion('luna', 'mahjong.reactions.blockedAbove', 'surprised');
-          return prev;
-        }
-        if (issue === 'blocked_sides') {
-          speakCompanion('luna', 'mahjong.reactions.blockedSides', 'looking_around');
-          return prev;
-        }
+      const issue = diagnosePracticeSelectionIssue(prev.tiles, prev.selectedTileId, tileId);
+      if (issue === 'blocked_above') {
+        speakCompanion('luna', 'mahjong.reactions.blockedAbove', 'surprised');
+        return;
+      }
+      if (issue === 'blocked_sides') {
+        speakCompanion('luna', 'mahjong.reactions.blockedSides', 'looking_around');
+        return;
+      }
 
-        const outcome = selectMahjongTile(prev, tileId);
-        if (outcome.event === 'selected' && prev.moves === 0) {
-          speakCompanion('luna', 'mahjong.reactions.tileSelected', 'looking_at_partner');
-        } else if (outcome.event === 'mismatch') {
-          speakCompanion('sol', 'mahjong.reactions.mismatch', 'surprised');
-        } else if (outcome.event === 'matched') {
-          const uncoveredLayer =
-            outcome.matchedPair &&
-            (outcome.matchedPair[0].layer > 0 || outcome.matchedPair[1].layer > 0);
-          speakCompanion(
-            uncoveredLayer ? 'luna' : 'sol',
-            uncoveredLayer
-              ? 'mahjong.reactions.layerUncovered'
-              : 'mahjong.reactions.pairMatched',
-            'happy',
-          );
-        } else if (outcome.event === 'won' && playMode === 'practice') {
-          speakCompanion('sol', 'mahjong.reactions.boardCompleted', 'happy');
-        } else if (outcome.event === 'stuck' && playMode === 'practice') {
-          speakCompanion('sol', 'mahjong.reactions.outOfMoves', 'surprised');
-        }
-        return outcome.state;
-      });
+      const outcome = selectMahjongTile(prev, tileId);
+      setGame(outcome.state);
+
+      if (outcome.event === 'selected' && prev.moves === 0) {
+        speakCompanion('luna', 'mahjong.reactions.tileSelected', 'looking_at_partner');
+      } else if (outcome.event === 'mismatch') {
+        speakCompanion('sol', 'mahjong.reactions.mismatch', 'surprised');
+      } else if (outcome.event === 'matched') {
+        const uncoveredLayer =
+          outcome.matchedPair &&
+          (outcome.matchedPair[0].layer > 0 || outcome.matchedPair[1].layer > 0);
+        speakCompanion(
+          'sol',
+          uncoveredLayer
+            ? 'mahjong.reactions.layerUncovered'
+            : 'mahjong.reactions.pairMatched',
+          'happy',
+        );
+      } else if (outcome.event === 'won' && playMode === 'practice') {
+        speakCompanion('sol', 'mahjong.reactions.boardCompleted', 'happy');
+      } else if (outcome.event === 'stuck' && playMode === 'practice') {
+        speakCompanion('sol', 'mahjong.reactions.outOfMoves', 'surprised');
+      }
     },
     [playMode, speakCompanion],
   );

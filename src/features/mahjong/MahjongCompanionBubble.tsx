@@ -6,7 +6,7 @@ import { fonts, radius, spacing } from '@/theme/tokens';
 
 import type { CompanionPoint, ScreenBounds } from '../companions/types';
 import {
-  MAHJONG_COMPANION_SIZE,
+  computeMahjongBubbleLayout,
   type MahjongCompanionAnchors,
   type MahjongDialogueMessage,
 } from './mahjongCompanion';
@@ -30,29 +30,13 @@ export const MahjongCompanionBubble = memo(function MahjongCompanionBubble({
 }: MahjongCompanionBubbleProps) {
   const { t } = useTranslation();
   const isLuna = dialogue.speaker === 'luna';
-
-  const maxBubbleWidth = Math.min(248, Math.max(176, bounds.width - MAHJONG_COMPANION_SIZE - 44));
-  const speakerCenterX = speakerPos.x + MAHJONG_COMPANION_SIZE / 2;
-  const placeOnRight = speakerCenterX < bounds.width * 0.52;
-
-  const rawLeft = placeOnRight
-    ? speakerPos.x + MAHJONG_COMPANION_SIZE + 8
-    : speakerPos.x - maxBubbleWidth - 8;
-  const bubbleLeft = Math.max(10, Math.min(bounds.width - maxBubbleWidth - 10, rawLeft));
-  const rawTop = speakerPos.y + 2;
-  const minTop = isLuna
-    ? Math.max(bounds.topInset + 40, anchors ? anchors.hudBottomY + 2 : 0)
-    : anchors
-      ? anchors.boardBottomY + 2
-      : bounds.topInset + 40;
-  const maxTop = isLuna
-    ? anchors
-      ? Math.max(minTop, anchors.boardTopY - 56)
-      : bounds.height - bounds.bottomInset - 110
-    : anchors
-      ? Math.max(minTop, anchors.controlsTopY - 56)
-      : bounds.height - bounds.bottomInset - 110;
-  const bubbleTop = Math.max(minTop, Math.min(maxTop, rawTop));
+  const { left: bubbleLeft, top: bubbleTop, maxWidth: maxBubbleWidth, placeOnRight } =
+    computeMahjongBubbleLayout({
+      speaker: dialogue.speaker,
+      speakerPos,
+      bounds,
+      anchors,
+    });
 
   return (
     <View
@@ -89,7 +73,7 @@ export const MahjongCompanionBubble = memo(function MahjongCompanionBubble({
 const styles = StyleSheet.create({
   bubbleWrap: {
     position: 'absolute',
-    zIndex: 20,
+    zIndex: 30,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 7,
@@ -98,7 +82,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.55,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    elevation: 8,
   },
   lunaBubble: {
     backgroundColor: 'rgba(14, 24, 46, 0.94)',

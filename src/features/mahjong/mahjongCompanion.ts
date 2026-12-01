@@ -1,6 +1,7 @@
 import type {
   CompanionAnimationState,
   CompanionId,
+  CompanionPoint,
   CompanionRuntimeState,
   ScreenBounds,
 } from '../companions/types';
@@ -225,4 +226,51 @@ export function planMahjongCompanionStep(input: {
     holdDurationMs,
     isInteractingWithPartner: animation === 'looking_at_partner',
   };
+}
+
+export interface MahjongBubbleLayout {
+  readonly left: number;
+  readonly top: number;
+  readonly maxWidth: number;
+  readonly placeOnRight: boolean;
+}
+
+/**
+ * Computes non-overlapping coordinates for Luna's upper bubble and Sol's lower bubble
+ * so neither is hidden behind the board, clipped by screen edges, or covered by controls.
+ */
+export function computeMahjongBubbleLayout(input: {
+  readonly speaker: CompanionId;
+  readonly speakerPos: CompanionPoint;
+  readonly bounds: ScreenBounds;
+  readonly anchors: MahjongCompanionAnchors | null;
+}): MahjongBubbleLayout {
+  const { speaker, speakerPos, bounds, anchors } = input;
+  const isLuna = speaker === 'luna';
+
+  const maxWidth = Math.min(248, Math.max(176, bounds.width - MAHJONG_COMPANION_SIZE - 44));
+  const speakerCenterX = speakerPos.x + MAHJONG_COMPANION_SIZE / 2;
+  const placeOnRight = speakerCenterX < bounds.width * 0.52;
+
+  const rawLeft = placeOnRight
+    ? speakerPos.x + MAHJONG_COMPANION_SIZE + 8
+    : speakerPos.x - maxWidth - 8;
+  const left = Math.max(10, Math.min(bounds.width - maxWidth - 10, rawLeft));
+
+  const rawTop = speakerPos.y + 2;
+  const minTop = isLuna
+    ? Math.max(bounds.topInset + 40, anchors ? anchors.hudBottomY + 2 : 0)
+    : anchors
+      ? Math.max(bounds.topInset + 40, anchors.boardBottomY - 6)
+      : bounds.topInset + 40;
+  const maxTop = isLuna
+    ? anchors
+      ? Math.max(minTop, anchors.boardTopY - 56)
+      : bounds.height - bounds.bottomInset - 110
+    : anchors
+      ? Math.max(minTop, anchors.controlsTopY - 58)
+      : bounds.height - bounds.bottomInset - 110;
+  const top = Math.max(minTop, Math.min(maxTop, rawTop));
+
+  return { left, top, maxWidth, placeOnRight };
 }

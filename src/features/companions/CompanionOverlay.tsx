@@ -394,11 +394,22 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
 
   const activeMahjongDialogue =
     profile.atmosphere === 'mahjong' ? mahjongDialogue : null;
-  const activeSpeakerPos = activeMahjongDialogue
+  const activeActor = activeMahjongDialogue
+    ? activeMahjongDialogue.speaker === 'luna'
+      ? companions.luna
+      : companions.sol
+    : null;
+  const liveSpeakerHit = activeMahjongDialogue
     ? activeMahjongDialogue.speaker === 'luna'
       ? hitPositions.luna
       : hitPositions.sol
     : null;
+  const activeSpeakerPos =
+    activeActor && liveSpeakerHit
+      ? Math.abs(liveSpeakerHit.y - activeActor.y) <= 24
+        ? liveSpeakerHit
+        : { x: activeActor.targetX, y: activeActor.targetY }
+      : null;
 
   return (
     <View style={styles.overlay} pointerEvents="box-none" accessible={false}>
