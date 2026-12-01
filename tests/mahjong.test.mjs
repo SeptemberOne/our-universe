@@ -27,6 +27,12 @@ import {
   undoMahjongMove,
 } from '../src/features/mahjong/mahjongEngine.ts';
 import {
+  MAHJONG_COMPANION_SIZE,
+  computeMahjongCompanionZones,
+  createMahjongAnchoredActor,
+  planMahjongCompanionStep,
+} from '../src/features/mahjong/mahjongCompanion.ts';
+import {
   TUTORIAL_STEPS,
   advanceTutorialStep,
   createInitialTutorialProgress,
@@ -334,7 +340,8 @@ test('Mahjong practice mode is guaranteed solvable, diagnoses blocked/mismatch t
 
   // Verify reward & stats isolation in MahjongScreen and tutorial migration presence
   const screenSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/play/mahjong.tsx'), 'utf8');
-  assert.match(screenSrc, /if \(playMode !== 'standard' \|\| game\.status !== 'won'\)/);
+  assert.match(screenSrc, /if \(playMode !== 'standard'\)/);
+  assert.match(screenSrc, /if \(game\.status !== 'won'\)/);
   assert.match(screenSrc, /howToPlay/);
 
   const tutorialSql = fs.readFileSync(
@@ -346,4 +353,49 @@ test('Mahjong practice mode is guaranteed solvable, diagnoses blocked/mismatch t
 
   assert.equal(en.mahjong.welcome.objective.includes('clear the entire board'), true);
   assert.equal(zhCN.mahjong.controls.howToPlay, '玩法说明');
+});
+
+test('Mahjong companion positioning keeps Luna at top, Sol at bottom, and never crosses the board', () => {
+  const anchors = {
+    hudBottomY: 112,
+    boardTopY: 185,
+    boardBottomY: 560,
+    controlsTopY: 640,
+  };
+  for (const bounds of [
+    { width: 390, height: 844, topInset: 47, bottomInset: 34 },
+    { width: 1280, height: 800, topInset: 0, bottomInset: 0 },
+  ]) {
+    const zones = computeMahjongCompanionZones(bounds, anchors);
+    assert.ok(zones.luna.y + MAHJONG_COMPANION_SIZE <= anchors.boardTopY);
+    assert.ok(zones.sol.y >= anchors.boardBottomY);
+    assert.ok(zones.sol.y + MAHJONG_COMPANION_SIZE <= anchors.controlsTopY);
+
+    let luna = createMahjongAnchoredActor('luna', bounds, anchors);
+    let sol = createMahjongAnchoredActor('sol', bounds, anchors);
+
+    for (let i = 0; i < 12; i += 1) {
+      luna = planMahjongCompanionStep({ self: luna, bounds, anchors });
+      sol = planMahjongCompanionStep({ self: sol, bounds, anchors });
+      assert.equal(luna.flightPhase, 'normal');
+      assert.equal(sol.flightPhase, 'normal');
+      assert.ok(luna.targetX >= zones.luna.minX && luna.targetX <= zones.luna.maxX);
+      assert.ok(sol.targetX >= zones.sol.minX && sol.targetX <= zones.sol.maxX);
+      assert.equal(luna.targetY, zones.luna.y);
+      assert.equal(sol.targetY, zones.sol.y);
+    }
+  }
+
+  // Verify Luna & Sol speaker assignment in tutorial & reaction keys
+  const tp = createInitialTutorialProgress();
+  assert.equal(tp.speaker, 'luna');
+  const afterMatch = evaluateTutorialEvent(tp, {
+    type: 'tile_tapped',
+    tileId: 'tut-c1-b',
+    isFree: true,
+    matchedPairIds: ['tut-c1-a', 'tut-c1-b'],
+  });
+  assert.equal(afterMatch.speaker, 'sol');
+  assert.equal(en.mahjong.companions.lunaName, 'Luna');
+  assert.equal(zhCN.mahjong.companions.solName, '索尔');
 });

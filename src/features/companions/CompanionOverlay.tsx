@@ -21,6 +21,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  clampActorToMahjongZone,
+  createMahjongAnchoredActor,
+  planMahjongCompanionStep,
+} from '../mahjong/mahjongCompanion';
+import { MahjongCompanionBubble } from '../mahjong/MahjongCompanionBubble';
 import { useCompanionContext } from './CompanionContext';
 import {
   clampCompanionPoint,
@@ -70,7 +76,7 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
   const pathname = usePathname();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { exclusionZones } = useCompanionContext();
+  const { exclusionZones, mahjongAnchors, mahjongDialogue } = useCompanionContext();
 
   const [reduceMotion, setReduceMotion] = useState(false);
   const [isAppActive, setIsAppActive] = useState<boolean>(
@@ -103,6 +109,8 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
   const boundsRef = useRef(bounds);
   const profileRef = useRef(profile);
   const zonesRef = useRef(exclusionZones);
+  const mahjongAnchorsRef = useRef(mahjongAnchors);
+  const mahjongDialogueRef = useRef(mahjongDialogue);
 
   useEffect(() => {
     companionsRef.current = companions;
@@ -123,6 +131,14 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
   useEffect(() => {
     zonesRef.current = exclusionZones;
   }, [exclusionZones]);
+
+  useEffect(() => {
+    mahjongAnchorsRef.current = mahjongAnchors;
+  }, [mahjongAnchors]);
+
+  useEffect(() => {
+    mahjongDialogueRef.current = mahjongDialogue;
+  }, [mahjongDialogue]);
 
   useEffect(() => {
     let active = true;
@@ -154,9 +170,26 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
     };
   }, []);
 
-  // Re-clamp and re-orient normal-phase positions smoothly when viewport dimensions or orientation change.
+  // Re-clamp and re-orient positions smoothly when viewport dimensions, orientation, or Mahjong anchors change.
   useEffect(() => {
     setCompanions((prev) => {
+      if (profile.atmosphere === 'mahjong') {
+        const nextLuna =
+          prev.luna.flightPhase !== 'normal' ||
+          Math.abs(prev.luna.y - prev.sol.y) < 80
+            ? createMahjongAnchoredActor('luna', bounds, mahjongAnchors)
+            : clampActorToMahjongZone(prev.luna, bounds, mahjongAnchors);
+        const nextSol =
+          prev.sol.flightPhase !== 'normal' ||
+          Math.abs(prev.luna.y - prev.sol.y) < 80
+            ? createMahjongAnchoredActor('sol', bounds, mahjongAnchors)
+            : clampActorToMahjongZone(prev.sol, bounds, mahjongAnchors);
+        if (nextLuna === prev.luna && nextSol === prev.sol) {
+          return prev;
+        }
+        return { luna: nextLuna, sol: nextSol };
+      }
+
       const clampActor = (actor: CompanionRuntimeState): CompanionRuntimeState => {
         if (actor.flightPhase !== 'normal') {
           return actor;
@@ -182,7 +215,25 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
       }
       return { luna: nextLuna, sol: nextSol };
     });
-  }, [bounds]);
+  }, [bounds, mahjongAnchors, profile.atmosphere]);
+
+  // Trigger subtle expressive reaction on the speaking companion when Mahjong dialogue changes.
+  useEffect(() => {
+    if (profile.atmosphere !== 'mahjong' || !mahjongDialogue) {
+      return;
+    }
+    setCompanions((prev) => {
+      const target = mahjongDialogue.speaker === 'luna' ? prev.luna : prev.sol;
+      const updated: CompanionRuntimeState = {
+        ...target,
+        animation: mahjongDialogue.animation,
+        moveDurationMs: 0,
+      };
+      return mahjongDialogue.speaker === 'luna'
+        ? { ...prev, luna: updated }
+        : { ...prev, sol: updated };
+    });
+  }, [mahjongDialogue, profile.atmosphere]);
 
   const isRunning = isAppActive && !reduceMotion && pathname !== '/auth';
 
@@ -199,6 +250,22 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
       const current = companionsRef.current;
       const self = actorId === 'luna' ? current.luna : current.sol;
       const partner = actorId === 'luna' ? current.sol : current.luna;
+
+      if (profileRef.current.atmosphere === 'mahjong') {
+        const activeDialogue = mahjongDialogueRef.current;
+        const nextSelf = planMahjongCompanionStep({
+          self,
+          bounds: boundsRef.current,
+          anchors: mahjongAnchorsRef.current,
+          activeSpeaker: activeDialogue?.speaker ?? null,
+          speakerAnimation: activeDialogue?.animation ?? null,
+        });
+        setCompanions((prev) =>
+          actorId === 'luna' ? { ...prev, luna: nextSelf } : { ...prev, sol: nextSelf },
+        );
+        scheduleActorStep(actorId, nextSelf.holdDurationMs);
+        return;
+      }
 
       const decision = planNextCompanionStep({
         self,
@@ -325,6 +392,14 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
   const canTapSol =
     !profile.disableCompanionTouch && !reduceMotion && companions.sol.flightPhase === 'normal';
 
+  const activeMahjongDialogue =
+    profile.atmosphere === 'mahjong' ? mahjongDialogue : null;
+  const activeSpeakerPos = activeMahjongDialogue
+    ? activeMahjongDialogue.speaker === 'luna'
+      ? hitPositions.luna
+      : hitPositions.sol
+    : null;
+
   return (
     <View style={styles.overlay} pointerEvents="box-none" accessible={false}>
       <CompanionSceneErrorBoundary>
@@ -346,6 +421,14 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
           onLivePositions={handleLivePositions}
         />
       </CompanionSceneErrorBoundary>
+
+      {activeMahjongDialogue && activeSpeakerPos ? (
+        <MahjongCompanionBubble
+          dialogue={activeMahjongDialogue}
+          speakerPos={activeSpeakerPos}
+          bounds={bounds}
+        />
+      ) : null}
 
       {canTapLuna ? (
         <Pressable

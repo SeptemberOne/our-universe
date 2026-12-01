@@ -8,18 +8,30 @@ import {
   type ReactNode,
 } from 'react';
 
+import type {
+  MahjongCompanionAnchors,
+  MahjongDialogueMessage,
+} from '../mahjong/mahjongCompanion';
 import type { ExclusionZone } from './types';
 
 interface CompanionContextValue {
   readonly exclusionZones: readonly ExclusionZone[];
   readonly registerExclusionZone: (zone: ExclusionZone) => void;
   readonly unregisterExclusionZone: (id: string) => void;
+  readonly mahjongAnchors: MahjongCompanionAnchors | null;
+  readonly setMahjongAnchors: (anchors: MahjongCompanionAnchors | null) => void;
+  readonly mahjongDialogue: MahjongDialogueMessage | null;
+  readonly setMahjongDialogue: (dialogue: MahjongDialogueMessage | null) => void;
 }
 
 const CompanionContext = createContext<CompanionContextValue>({
   exclusionZones: [],
   registerExclusionZone: () => {},
   unregisterExclusionZone: () => {},
+  mahjongAnchors: null,
+  setMahjongAnchors: () => {},
+  mahjongDialogue: null,
+  setMahjongDialogue: () => {},
 });
 
 /**
@@ -28,6 +40,27 @@ const CompanionContext = createContext<CompanionContextValue>({
  */
 export function CompanionProvider({ children }: { readonly children: ReactNode }) {
   const [zonesById, setZonesById] = useState<Readonly<Record<string, ExclusionZone>>>({});
+  const [mahjongAnchors, setMahjongAnchorsState] = useState<MahjongCompanionAnchors | null>(null);
+  const [mahjongDialogue, setMahjongDialogue] = useState<MahjongDialogueMessage | null>(null);
+
+  const setMahjongAnchors = useCallback((anchors: MahjongCompanionAnchors | null) => {
+    setMahjongAnchorsState((prev) => {
+      if (
+        prev &&
+        anchors &&
+        Math.abs(prev.boardTopY - anchors.boardTopY) < 2 &&
+        Math.abs(prev.boardBottomY - anchors.boardBottomY) < 2 &&
+        Math.abs(prev.hudBottomY - anchors.hudBottomY) < 2 &&
+        Math.abs(prev.controlsTopY - anchors.controlsTopY) < 2
+      ) {
+        return prev;
+      }
+      if (!prev && !anchors) {
+        return prev;
+      }
+      return anchors;
+    });
+  }, []);
 
   const registerExclusionZone = useCallback((zone: ExclusionZone) => {
     setZonesById((prev) => {
@@ -63,8 +96,19 @@ export function CompanionProvider({ children }: { readonly children: ReactNode }
       exclusionZones,
       registerExclusionZone,
       unregisterExclusionZone,
+      mahjongAnchors,
+      setMahjongAnchors,
+      mahjongDialogue,
+      setMahjongDialogue,
     }),
-    [exclusionZones, registerExclusionZone, unregisterExclusionZone],
+    [
+      exclusionZones,
+      mahjongAnchors,
+      mahjongDialogue,
+      registerExclusionZone,
+      setMahjongAnchors,
+      unregisterExclusionZone,
+    ],
   );
 
   return <CompanionContext.Provider value={value}>{children}</CompanionContext.Provider>;

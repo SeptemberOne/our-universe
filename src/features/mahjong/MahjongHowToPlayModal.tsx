@@ -101,21 +101,27 @@ export function MahjongHowToPlayModal({
             showsVerticalScrollIndicator={false}
           >
             <Animated.View style={[styles.spiritEmblem, spiritAnimStyle]}>
-              <Svg width={54} height={54} viewBox="0 0 64 64">
-                <Circle
-                  cx={32}
-                  cy={32}
-                  r={28}
-                  fill="rgba(99, 212, 158, 0.16)"
-                  stroke="#7ADEC2"
-                  strokeWidth={2}
-                />
-                <Path
-                  d="M32 14 C36 24, 42 28, 50 32 C42 36, 36 40, 32 50 C28 40, 22 36, 14 32 C22 28, 28 24, 32 14 Z"
-                  fill="#F7D08A"
-                />
-                <Circle cx={32} cy={32} r={5} fill="#FFFDF5" />
-              </Svg>
+              <View style={styles.companionPairRow}>
+                <View style={styles.lunaBadge}>
+                  <Svg width={28} height={28} viewBox="0 0 32 32">
+                    <Path
+                      d="M19 6a10 10 0 1 0 7 17A9 9 0 1 1 19 6Z"
+                      fill="#C6D8FF"
+                    />
+                  </Svg>
+                </View>
+                <View style={styles.solBadge}>
+                  <Svg width={28} height={28} viewBox="0 0 32 32">
+                    <Circle cx={16} cy={16} r={7} fill="#F7D08A" />
+                    <Path
+                      d="M16 4v4M16 24v4M4 16h4M24 16h4M7.5 7.5l2.8 2.8M21.7 21.7l2.8 2.8M24.5 7.5l-2.8 2.8M10.3 21.7l-2.8 2.8"
+                      stroke="#F7D08A"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                    />
+                  </Svg>
+                </View>
+              </View>
             </Animated.View>
 
             <Text style={styles.title} accessibilityRole="header">
@@ -235,6 +241,31 @@ const styles = StyleSheet.create({
   },
   spiritEmblem: {
     marginBottom: spacing.xs,
+  },
+  companionPairRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  lunaBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(182, 204, 255, 0.16)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(182, 204, 255, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  solBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(247, 208, 138, 0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontFamily: fonts.serif,

@@ -20,6 +20,8 @@ export interface TutorialStepDefinition {
   readonly id: TutorialStepId;
   readonly index: number;
   readonly requiresAction: boolean;
+  readonly promptSpeaker: 'luna' | 'sol';
+  readonly successSpeaker: 'luna' | 'sol';
   readonly highlightTileIds: readonly string[];
   readonly blockedTargetId?: string;
   readonly highlightControl?: 'hint' | 'undo' | 'shuffle';
@@ -30,18 +32,24 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
     id: 'matching_tiles',
     index: 0,
     requiresAction: true,
+    promptSpeaker: 'luna',
+    successSpeaker: 'sol',
     highlightTileIds: ['tut-c1-a', 'tut-c1-b'],
   },
   {
     id: 'free_tiles',
     index: 1,
     requiresAction: true,
+    promptSpeaker: 'luna',
+    successSpeaker: 'sol',
     highlightTileIds: ['tut-b2-a', 'tut-b2-b'],
   },
   {
     id: 'blocked_tiles',
     index: 2,
     requiresAction: true,
+    promptSpeaker: 'luna',
+    successSpeaker: 'luna',
     highlightTileIds: ['tut-under-a'],
     blockedTargetId: 'tut-under-a',
   },
@@ -49,18 +57,24 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
     id: 'hidden_layers',
     index: 3,
     requiresAction: true,
+    promptSpeaker: 'luna',
+    successSpeaker: 'luna',
     highlightTileIds: ['tut-top-a', 'tut-top-b'],
   },
   {
     id: 'flowers_seasons',
     index: 4,
     requiresAction: true,
+    promptSpeaker: 'luna',
+    successSpeaker: 'sol',
     highlightTileIds: ['tut-fl-plum', 'tut-fl-orchid'],
   },
   {
     id: 'hints',
     index: 5,
     requiresAction: true,
+    promptSpeaker: 'sol',
+    successSpeaker: 'sol',
     highlightTileIds: [],
     highlightControl: 'hint',
   },
@@ -68,6 +82,8 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
     id: 'undo',
     index: 6,
     requiresAction: true,
+    promptSpeaker: 'sol',
+    successSpeaker: 'sol',
     highlightTileIds: [],
     highlightControl: 'undo',
   },
@@ -75,6 +91,8 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
     id: 'shuffle',
     index: 7,
     requiresAction: true,
+    promptSpeaker: 'luna',
+    successSpeaker: 'sol',
     highlightTileIds: [],
     highlightControl: 'shuffle',
   },
@@ -84,6 +102,7 @@ export interface TutorialProgressState {
   readonly stepIndex: number;
   readonly actionCompleted: boolean;
   readonly completedAll: boolean;
+  readonly speaker: 'luna' | 'sol';
   readonly spiritMessageKey: string;
 }
 
@@ -164,6 +183,7 @@ export function createInitialTutorialProgress(): TutorialProgressState {
     stepIndex: 0,
     actionCompleted: false,
     completedAll: false,
+    speaker: 'luna',
     spiritMessageKey: 'mahjong.tutorial.steps.matching_tiles.spiritPrompt',
   };
 }
@@ -179,6 +199,7 @@ export function advanceTutorialStep(progress: TutorialProgressState): TutorialPr
       ...progress,
       actionCompleted: true,
       completedAll: true,
+      speaker: 'sol',
       spiritMessageKey: 'mahjong.tutorial.completedSpirit',
     };
   }
@@ -188,6 +209,7 @@ export function advanceTutorialStep(progress: TutorialProgressState): TutorialPr
     stepIndex: nextIndex,
     actionCompleted: false,
     completedAll: false,
+    speaker: nextStep.promptSpeaker,
     spiritMessageKey: `mahjong.tutorial.steps.${nextStep.id}.spiritPrompt`,
   };
 }
@@ -206,6 +228,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.matching_tiles.spiritSuccess',
     };
   }
@@ -214,6 +237,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.free_tiles.spiritSuccess',
     };
   }
@@ -222,6 +246,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.blocked_tiles.spiritSuccess',
     };
   }
@@ -230,6 +255,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.hidden_layers.spiritSuccess',
     };
   }
@@ -238,6 +264,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.flowers_seasons.spiritSuccess',
     };
   }
@@ -246,6 +273,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.hints.spiritSuccess',
     };
   }
@@ -254,6 +282,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.undo.spiritSuccess',
     };
   }
@@ -262,6 +291,7 @@ export function evaluateTutorialEvent(
     return {
       ...progress,
       actionCompleted: true,
+      speaker: step.successSpeaker,
       spiritMessageKey: 'mahjong.tutorial.steps.shuffle.spiritSuccess',
     };
   }
