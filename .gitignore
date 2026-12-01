@@ -40,3 +40,6 @@ Thumbs.db
 # Generated native folders
 /ios
 /android
+
+# Large untouched source 3D models (optimized web copies live in public/models/)
+assets/models/*.glb

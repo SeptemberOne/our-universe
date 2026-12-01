@@ -80,8 +80,20 @@ export const CompanionScene3D = memo(function CompanionScene3D({
     renderer.setPixelRatio(dpr);
     renderer.setSize(latestInputRef.current.width, latestInputRef.current.height, false);
     renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.22;
 
-    const controller = new CompanionSceneController(latestInputRef.current);
+    let controller: CompanionSceneController | null = null;
+    controller = new CompanionSceneController(latestInputRef.current, {
+      enableGlbModels: true,
+      onModelLoaded: () => {
+        if (controller && rendererRef.current === renderer) {
+          controller.step(latestInputRef.current, 0);
+          renderer.render(controller.scene, controller.camera);
+        }
+      },
+    });
     rendererRef.current = renderer;
     controllerRef.current = controller;
 

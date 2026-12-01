@@ -417,3 +417,48 @@ test('tap-directed flight launches companion directly away from exact tap coordi
   const tangentUpLeft = evaluateQuadraticBezierTangent(departUpLeft.flightCurve, 0);
   assert.ok(tangentUpLeft.x < 0 && tangentUpLeft.y < 0);
 });
+
+test('optimized web GLB models preserve rigged skeletons under 25 MiB while leaving originals untouched', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+  const originals = [
+    { file: 'assets/models/Luna.glb', expectedBytes: 51292200 },
+    { file: 'assets/models/Sol.glb', expectedBytes: 48736264 },
+  ];
+  for (const item of originals) {
+    const stat = fs.statSync(path.join(repoRoot, item.file));
+    assert.equal(stat.size, item.expectedBytes, `${item.file} must stay unmodified`);
+  }
+
+  const optimized = [
+    { file: 'public/models/luna.glb', expectedJoints: 34 },
+    { file: 'public/models/sol.glb', expectedJoints: 48 },
+  ];
+  for (const item of optimized) {
+    const fullPath = path.join(repoRoot, item.file);
+    const stat = fs.statSync(fullPath);
+    assert.ok(stat.size > 0 && stat.size < 25 * 1024 * 1024, `${item.file} must be < 25 MiB`);
+
+    const buf = fs.readFileSync(fullPath);
+    assert.equal(buf.subarray(0, 4).toString('utf8'), 'glTF', `${item.file} must be valid GLB`);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltfJson = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+    assert.equal(gltfJson.skins?.length, 1);
+    assert.equal(gltfJson.skins[0].joints.length, item.expectedJoints);
+  }
+
+  const controllerSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/features/companions/companionSceneController.ts'),
+    'utf8',
+  );
+  assert.match(controllerSrc, /loadCompanionGlbRig/);
+  assert.match(controllerSrc, /updateGlbCompanionRig/);
+
+  const glbRigSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/features/companions/companionGlbRig.ts'),
+    'utf8',
+  );
+  assert.match(glbRigSrc, /GLTFLoader/);
+  assert.match(glbRigSrc, /\/models\/luna\.glb/);
+  assert.match(glbRigSrc, /\/models\/sol\.glb/);
+});
