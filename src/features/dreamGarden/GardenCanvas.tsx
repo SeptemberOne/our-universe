@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Svg, { Line, Rect } from 'react-native-svg';
 
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
@@ -88,6 +89,56 @@ export const GardenCanvas = memo(function GardenCanvas({
       >
         {/* 6x5 Enchanted Garden Clearing */}
         <View style={[styles.grid, { width: gridWidth, height: gridHeight }]}>
+          {/* Dedicated 6x5 SVG grid overlay: 5 vertical lines, 4 horizontal lines, subtle outer frame */}
+          {isEditing ? (
+            <View
+              style={[styles.gridSvgOverlay, { width: gridWidth, height: gridHeight }]}
+              pointerEvents="none"
+            >
+              <Svg width={gridWidth} height={gridHeight} viewBox={`0 0 ${gridWidth} ${gridHeight}`}>
+                <Rect
+                  x={0.75}
+                  y={0.75}
+                  width={gridWidth - 1.5}
+                  height={gridHeight - 1.5}
+                  rx={12}
+                  ry={12}
+                  fill="rgba(10, 16, 38, 0.24)"
+                  stroke="rgba(247, 208, 138, 0.62)"
+                  strokeWidth={1.25}
+                />
+                {Array.from({ length: GARDEN_GRID_COLS - 1 }, (_, i) => {
+                  const x = (i + 1) * cellSize;
+                  return (
+                    <Line
+                      key={`v-${x}`}
+                      x1={x}
+                      y1={1}
+                      x2={x}
+                      y2={gridHeight - 1}
+                      stroke="rgba(247, 208, 138, 0.48)"
+                      strokeWidth={1}
+                    />
+                  );
+                })}
+                {Array.from({ length: GARDEN_GRID_ROWS - 1 }, (_, i) => {
+                  const y = (i + 1) * cellSize;
+                  return (
+                    <Line
+                      key={`h-${y}`}
+                      x1={1}
+                      y1={y}
+                      x2={gridWidth - 1}
+                      y2={y}
+                      stroke="rgba(247, 208, 138, 0.48)"
+                      strokeWidth={1}
+                    />
+                  );
+                })}
+              </Svg>
+            </View>
+          ) : null}
+
           {Array.from({ length: GARDEN_GRID_ROWS * GARDEN_GRID_COLS }, (_, idx) => {
             const row = Math.floor(idx / GARDEN_GRID_COLS);
             const col = idx % GARDEN_GRID_COLS;
@@ -204,26 +255,32 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    position: 'relative',
+  },
+  gridSvgOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    zIndex: 1,
   },
   cellSlot: {
-    padding: 2.5,
+    padding: 2,
+    zIndex: 2,
   },
   cellInner: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
   },
   cellEditing: {
-    borderWidth: 1,
-    borderColor: 'rgba(247, 208, 138, 0.42)',
-    backgroundColor: 'rgba(12, 18, 40, 0.24)',
+    backgroundColor: 'rgba(203, 185, 255, 0.05)',
   },
   cellOccupiedEditing: {
-    borderColor: 'rgba(203, 185, 255, 0.46)',
-    backgroundColor: 'rgba(18, 22, 48, 0.22)',
+    backgroundColor: 'rgba(203, 185, 255, 0.12)',
   },
   cellTargetable: {
+    borderWidth: 1,
     borderColor: 'rgba(247, 208, 138, 0.72)',
     backgroundColor: 'rgba(247, 208, 138, 0.14)',
   },
