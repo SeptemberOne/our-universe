@@ -110,8 +110,8 @@ export function AmbientMusicButton() {
       style={[
         styles.wrapper,
         {
-          top: Math.max(insets.top, 10) + 56,
-          right: spacing.md,
+          top: Math.max(insets.top, 10) + 3,
+          right: spacing.lg,
         },
       ]}
     >

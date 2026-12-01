@@ -787,6 +787,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
+    paddingRight: 46,
   },
   actionPill: {
     minHeight: layout.minTouchTarget,

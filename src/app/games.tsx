@@ -181,6 +181,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.md,
     gap: spacing.sm,
+    paddingRight: 46,
   },
   starPill: {
     flexDirection: 'row',

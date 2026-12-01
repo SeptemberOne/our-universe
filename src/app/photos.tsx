@@ -472,6 +472,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
+    paddingRight: 46,
     marginBottom: spacing.xl,
   },
   topActions: {
