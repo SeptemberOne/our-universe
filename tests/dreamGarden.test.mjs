@@ -20,6 +20,11 @@ import {
   placeOrMoveDecoration,
   removeDecorationFromGarden,
 } from '../src/features/dreamGarden/dreamGardenLogic.ts';
+import {
+  createGardenParticles,
+  evaluateGardenParticle,
+  GARDEN_PARTICLE_COLORS,
+} from '../src/features/dreamGarden/gardenParticleField.ts';
 import { en } from '../src/i18n/locales/en.ts';
 import { zhCN } from '../src/i18n/locales/zh-CN.ts';
 
@@ -319,5 +324,28 @@ test('Dream Garden English and Simplified Chinese translations have complete key
   for (const item of GARDEN_DECORATION_CATALOGUE) {
     assert.equal(typeof en.dreamGarden.decorations[item.id], 'string');
     assert.equal(typeof zhCN.dreamGarden.decorations[item.id], 'string');
+  }
+});
+
+test('Dream Garden particle field creates abundant layered multicolored fireflies with clean bounds', () => {
+  const particles = createGardenParticles();
+  assert.ok(particles.length >= 100);
+
+  const depths = new Set(particles.map((p) => p.depth));
+  assert.deepEqual([...depths].sort(), ['far', 'mid', 'near']);
+
+  const modes = new Set(particles.map((p) => p.motionMode));
+  assert.deepEqual([...modes].sort(), ['rise', 'wander']);
+
+  const palette = new Set(particles.map((p) => p.color));
+  for (const expectedColor of GARDEN_PARTICLE_COLORS) {
+    assert.ok(palette.has(expectedColor), `Missing color ${expectedColor}`);
+  }
+
+  for (const p of particles) {
+    assert.ok(p.radius > 0 && p.radius <= 4, `Unexpected radius ${p.radius}`);
+    const evaled = evaluateGardenParticle(p, 12.5, 390, 844);
+    assert.ok(Number.isFinite(evaled.x) && Number.isFinite(evaled.y));
+    assert.ok(evaled.alpha >= 0.08 && evaled.alpha <= 1);
   }
 });

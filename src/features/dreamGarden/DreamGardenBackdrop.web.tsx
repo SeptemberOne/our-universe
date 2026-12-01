@@ -4,6 +4,8 @@ import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
 import { colors } from '@/theme/tokens';
 
+import { DreamGardenParticles } from './DreamGardenParticles';
+
 const VIDEO_URL = '/videos/dream-garden-loop.mp4';
 const POSTER_URL = '/images/dream-garden-poster.jpg';
 const VIDEO_INTRINSIC_WIDTH = 540;
@@ -27,7 +29,11 @@ const MEDIA_BASE_STYLE = {
  * Locks viewport geometry immediately and reveals the <video> only once its pixel-identical
  * frame 0 is decoded so there is zero horizontal snap, poster jump, or flash.
  */
-export const DreamGardenBackdrop = memo(function DreamGardenBackdrop() {
+export const DreamGardenBackdrop = memo(function DreamGardenBackdrop({
+  isActive = true,
+}: {
+  readonly isActive?: boolean;
+}) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [isVideoReady, setIsVideoReady] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -81,14 +87,14 @@ export const DreamGardenBackdrop = memo(function DreamGardenBackdrop() {
       setIsVideoReady(true);
     }
 
-    if (reduceMotion) {
+    if (reduceMotion || !isActive) {
       video.pause();
     } else {
       void video.play().catch(() => {
         // Autoplay may wait for gesture in strict environments; poster remains visible seamlessly.
       });
     }
-  }, [reduceMotion]);
+  }, [isActive, reduceMotion]);
 
   return (
     <View
@@ -149,6 +155,8 @@ export const DreamGardenBackdrop = memo(function DreamGardenBackdrop() {
         locations={[0, 0.28, 0.68, 1]}
         style={StyleSheet.absoluteFill}
       />
+
+      <DreamGardenParticles isActive={isActive} reduceMotion={reduceMotion} />
     </View>
   );
 });

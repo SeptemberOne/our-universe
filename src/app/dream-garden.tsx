@@ -749,7 +749,7 @@ export default function DreamGardenScreen() {
 
   return (
     <View style={styles.root}>
-      <DreamGardenBackdrop />
+      <DreamGardenBackdrop isActive={isScreenFocused} />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}

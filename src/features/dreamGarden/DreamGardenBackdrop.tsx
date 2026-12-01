@@ -5,6 +5,8 @@ import { AccessibilityInfo, Image, StyleSheet, useWindowDimensions, View } from 
 
 import { colors } from '@/theme/tokens';
 
+import { DreamGardenParticles } from './DreamGardenParticles';
+
 const GARDEN_VIDEO_SOURCE = require('../../../assets/videos/dream-garden-loop.mp4') as number;
 const GARDEN_POSTER_SOURCE = require('../../../assets/images/dream-garden-poster.jpg') as number;
 
@@ -15,7 +17,11 @@ const SLOW_PLAYBACK_RATE = 0.85;
  * Reserves exact window dimensions on first render and reveals VideoView only on
  * onFirstFrameRender over a pixel-identical frame-0 poster to prevent any initial snap.
  */
-export const DreamGardenBackdrop = memo(function DreamGardenBackdrop() {
+export const DreamGardenBackdrop = memo(function DreamGardenBackdrop({
+  isActive = true,
+}: {
+  readonly isActive?: boolean;
+}) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [isFirstFrameReady, setIsFirstFrameReady] = useState(false);
@@ -55,7 +61,7 @@ export const DreamGardenBackdrop = memo(function DreamGardenBackdrop() {
   });
 
   useEffect(() => {
-    if (reduceMotion) {
+    if (reduceMotion || !isActive) {
       player.pause();
     } else {
       player.loop = true;
@@ -63,7 +69,7 @@ export const DreamGardenBackdrop = memo(function DreamGardenBackdrop() {
       player.playbackRate = SLOW_PLAYBACK_RATE;
       player.play();
     }
-  }, [player, reduceMotion]);
+  }, [isActive, player, reduceMotion]);
 
   const frameStyle = {
     width: windowWidth,
@@ -104,6 +110,13 @@ export const DreamGardenBackdrop = memo(function DreamGardenBackdrop() {
         ]}
         locations={[0, 0.28, 0.68, 1]}
         style={StyleSheet.absoluteFill}
+      />
+
+      <DreamGardenParticles
+        width={windowWidth}
+        height={windowHeight}
+        isActive={isActive}
+        reduceMotion={reduceMotion}
       />
     </View>
   );
