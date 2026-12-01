@@ -70,11 +70,19 @@ export const GardenCanvas = memo(function GardenCanvas({
       ]}
     >
       <LinearGradient
-        colors={[
-          'rgba(10, 16, 36, 0.05)',
-          'rgba(12, 22, 36, 0.03)',
-          'rgba(10, 22, 30, 0.16)',
-        ]}
+        colors={
+          isEditing
+            ? [
+                'rgba(10, 15, 34, 0.22)',
+                'rgba(12, 18, 38, 0.18)',
+                'rgba(10, 18, 32, 0.28)',
+              ]
+            : [
+                'rgba(10, 16, 36, 0.05)',
+                'rgba(12, 22, 36, 0.03)',
+                'rgba(10, 22, 30, 0.16)',
+              ]
+        }
         locations={[0, 0.5, 1]}
         style={[styles.clearingCanvas, { width: gridWidth + 12, height: gridHeight + 24 }]}
       >
@@ -130,7 +138,8 @@ export const GardenCanvas = memo(function GardenCanvas({
                   }
                   style={[
                     styles.cellInner,
-                    isEditing && !placement && styles.cellEditing,
+                    isEditing && styles.cellEditing,
+                    isEditing && Boolean(placement) && styles.cellOccupiedEditing,
                     canPlaceHere && styles.cellTargetable,
                     isSelected && styles.cellSelected,
                     isRecentlyPlaced && styles.cellRecentlyPlaced,
@@ -206,28 +215,33 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   cellEditing: {
-    borderWidth: 0.75,
-    borderColor: 'rgba(232, 214, 174, 0.16)',
-    backgroundColor: 'rgba(10, 16, 36, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.42)',
+    backgroundColor: 'rgba(12, 18, 40, 0.24)',
+  },
+  cellOccupiedEditing: {
+    borderColor: 'rgba(203, 185, 255, 0.46)',
+    backgroundColor: 'rgba(18, 22, 48, 0.22)',
   },
   cellTargetable: {
-    borderColor: 'rgba(247, 208, 138, 0.36)',
-    backgroundColor: 'rgba(247, 208, 138, 0.09)',
+    borderColor: 'rgba(247, 208, 138, 0.72)',
+    backgroundColor: 'rgba(247, 208, 138, 0.14)',
   },
   cellSelected: {
     borderWidth: 1.5,
     borderColor: colors.accent.starlight,
-    backgroundColor: 'rgba(247, 208, 138, 0.2)',
+    backgroundColor: 'rgba(247, 208, 138, 0.24)',
   },
   cellRecentlyPlaced: {
     borderWidth: 1.5,
-    borderColor: 'rgba(247, 208, 138, 0.72)',
-    backgroundColor: 'rgba(247, 208, 138, 0.18)',
+    borderColor: 'rgba(247, 208, 138, 0.8)',
+    backgroundColor: 'rgba(247, 208, 138, 0.2)',
   },
   decorationWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    zIndex: 2,
   },
   groundAura: {
     position: 'absolute',
@@ -241,13 +255,13 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(232, 214, 174, 0.34)',
+    backgroundColor: 'rgba(247, 208, 138, 0.48)',
   },
   groundMarkerTargetable: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(247, 208, 138, 0.78)',
+    backgroundColor: 'rgba(247, 208, 138, 0.88)',
   },
   emptyOverlay: {
     position: 'absolute',
