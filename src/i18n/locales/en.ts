@@ -34,6 +34,7 @@ export const en = {
     openGameHint: 'Opens Photo Memory Match',
     openPhotoJigsawHint: 'Opens Photo Jigsaw',
     openOurMemoriesHint: 'Opens Our Photobook nostalgic photo album',
+    openMahjongHint: 'Opens Enchanted Mahjong against the Garden Spirit',
     openPhotosHint: 'Opens your shared private Photo Library',
     openLettersHint: 'Opens your private Love Letters and Open When envelopes',
     openGardenHint: 'Opens your shared Dream Garden and star collection',
@@ -62,6 +63,10 @@ export const en = {
       ourMemories: {
         title: 'Our Photobook',
         subtitle: 'Open and flip through our nostalgic photobook',
+      },
+      mahjong: {
+        title: 'Mahjong',
+        subtitle: 'Match ivory tiles in the twilight Chinese garden alongside the Garden Spirit.',
       },
       memories: {
         title: 'Shared Memories',
@@ -708,6 +713,7 @@ export const en = {
       memory_match: 'Photo Memory Match',
       guess_the_memory: 'Guess the Memory',
       photo_jigsaw: 'Photo Jigsaw',
+      mahjong: 'Mahjong',
     },
     rewards: {
       claiming: 'Collecting starlight…',
@@ -747,6 +753,48 @@ export const en = {
     enableHint: 'Double tap to gently play Chinese instrumental background music',
     disableHint: 'Double tap to gently fade out and pause background music',
     resumeHint: 'Music was enabled previously. Double tap to start playback',
+  },
+  mahjong: {
+    difficulty: {
+      gentle: 'Gentle',
+      clever: 'Clever',
+      master: 'Master',
+    },
+    hud: {
+      yourScore: 'You',
+      spiritScore: 'Garden Spirit',
+      time: 'Time',
+      tilesLeft: 'Tiles Left',
+    },
+    controls: {
+      back: 'Back',
+      backAccessibility: 'Return to menu',
+      pause: 'Pause',
+      resume: 'Resume',
+      hint: 'Hint',
+      undo: 'Undo',
+      shuffle: 'Shuffle',
+      restart: 'Restart',
+    },
+    paused: {
+      title: 'Moonlit Pause',
+    },
+    victory: {
+      titleBeatSpirit: 'Garden Spirit Outshone!',
+      titleCompleted: 'Lantern Board Cleared!',
+      subtitleBeatSpirit: 'You cleared all 144 ivory tiles and outscored the Garden Spirit.',
+      subtitleCompleted: 'You completed all 144 tiles under the twilight pavilion.',
+      movesLabel: 'Moves (You / Spirit)',
+      playAgain: 'Play Again',
+      returnMenu: 'Return to Menu',
+    },
+    stuck: {
+      title: 'Pathways Covered',
+      subtitle: 'No legal tile pairs remain among the {{remaining}} tiles. Undo a step, gently shuffle, or begin anew.',
+    },
+    stats: {
+      summary: 'Played {{played}} · Win Rate {{winRate}}% · Best {{bestTime}} · High {{highScore}}',
+    },
   },
 } as const;
 

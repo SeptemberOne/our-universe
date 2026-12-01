@@ -131,6 +131,17 @@ export function getScreenBehaviorProfile(pathname: string): ScreenBehaviorProfil
     };
   }
 
+  if (normalized.startsWith('/play/mahjong')) {
+    return {
+      atmosphere: 'mahjong',
+      speedMultiplier: 0.78,
+      calmWeight: 0.75,
+      edgeOnly: true,
+      disableCompanionTouch: true,
+      preferredEdgeMargin: 6,
+    };
+  }
+
   if (normalized.startsWith('/play/memory-match')) {
     return {
       atmosphere: 'memory_match',

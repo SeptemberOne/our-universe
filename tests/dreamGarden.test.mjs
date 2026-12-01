@@ -34,9 +34,11 @@ import { zhCN } from '../src/i18n/locales/zh-CN.ts';
 test('repeatable game rewards award +5 stars per completion, retire guess_the_memory, and prevent duplicate claims', async () => {
   assert.equal(getRewardForGame('memory_match'), 5);
   assert.equal(getRewardForGame('photo_jigsaw'), 5);
+  assert.equal(getRewardForGame('mahjong'), 5);
   assert.deepEqual(GAME_STAR_REWARDS, {
     memory_match: 5,
     photo_jigsaw: 5,
+    mahjong: 5,
   });
   assert.equal(isValidRewardGameType('memory_match'), true);
   assert.equal(isValidRewardGameType('photo_jigsaw'), true);

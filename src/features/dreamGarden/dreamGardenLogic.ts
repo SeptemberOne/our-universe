@@ -17,6 +17,7 @@ export const GARDEN_GRID_ROWS = 5;
 export const GAME_STAR_REWARDS: Readonly<Record<RewardGameType, number>> = {
   memory_match: 5,
   photo_jigsaw: 5,
+  mahjong: 5,
 };
 
 export const DECORATION_CATEGORIES: readonly DecorationCategory[] = [
@@ -152,10 +153,11 @@ const DECORATION_BY_ID = new Map<string, GardenDecorationItem>(
   GARDEN_DECORATION_CATALOGUE.map((item) => [item.id, item]),
 );
 
-const VALID_GAME_TYPES = new Set<string>(['memory_match', 'photo_jigsaw']);
+const VALID_GAME_TYPES = new Set<string>(['memory_match', 'photo_jigsaw', 'mahjong']);
 const VALID_CLAIM_RECORD_GAME_TYPES = new Set<string>([
   'memory_match',
   'photo_jigsaw',
+  'mahjong',
   'guess_the_memory',
 ]);
 

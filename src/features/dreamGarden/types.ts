@@ -1,4 +1,4 @@
-export type RewardGameType = 'memory_match' | 'photo_jigsaw';
+export type RewardGameType = 'memory_match' | 'photo_jigsaw' | 'mahjong';
 export type LegacyRewardGameType = RewardGameType | 'guess_the_memory';
 
 export type DecorationCategory = 'nature' | 'celestial' | 'garden_features';

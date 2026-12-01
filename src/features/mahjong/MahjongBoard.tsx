@@ -1,0 +1,174 @@
+import { memo, useMemo } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+
+import { isTileFree } from './mahjongEngine';
+import { MahjongTileView } from './MahjongTileView';
+import type { MahjongBoardTile } from './types';
+
+export interface MahjongBoardProps {
+  readonly tiles: readonly MahjongBoardTile[];
+  readonly selectedTileId: string | null;
+  readonly hintPairIds: readonly [string, string] | null;
+  readonly spiritMatchedKindIds: readonly [string, string] | null;
+  readonly isPaused: boolean;
+  readonly onSelectTile: (tileId: string) => void;
+}
+
+const TURTLE_COLS_HALF = 30; // 15 tile widths across (col2: 0..28 + width 2)
+const TURTLE_ROWS_HALF = 16; // 8 tile heights tall (row2: 0..14 + height 2)
+
+/**
+ * 144-tile 4-layer Turtle Mahjong Solitaire board resting on a carved dark-jade
+ * stone playing surface, sized responsively for iPhone portrait and desktop.
+ */
+export const MahjongBoard = memo(function MahjongBoard({
+  tiles,
+  selectedTileId,
+  hintPairIds,
+  spiritMatchedKindIds,
+  isPaused,
+  onSelectTile,
+}: MahjongBoardProps) {
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
+
+  const layoutMetrics = useMemo(() => {
+    const isNarrow = viewportWidth < 520;
+    const maxBoardW = isNarrow
+      ? Math.max(304, Math.floor(viewportWidth - 14))
+      : Math.min(920, Math.floor(viewportWidth * 0.92));
+    const maxBoardH = isNarrow
+      ? Math.max(250, Math.floor(viewportHeight * 0.48))
+      : Math.min(620, Math.floor(viewportHeight * 0.62));
+
+    const padX = isNarrow ? 8 : 16;
+    const padY = isNarrow ? 10 : 16;
+    const innerW = maxBoardW - padX * 2;
+    const innerH = maxBoardH - padY * 2;
+
+    // 1 tile = 2 half-units wide, 2 half-units tall; tile aspect ratio ~1 : 1.28
+    const unitFromW = innerW / TURTLE_COLS_HALF;
+    const unitFromH = innerH / (TURTLE_ROWS_HALF * 1.28);
+    const halfUnitX = Math.max(9.5, Math.min(28, Math.min(unitFromW, unitFromH)));
+    const tileWidth = Math.floor(halfUnitX * 2);
+    const tileHeight = Math.floor(tileWidth * 1.28);
+    const halfStepX = tileWidth / 2;
+    const halfStepY = tileHeight / 2;
+
+    const layerShiftX = Math.max(2, Math.round(tileWidth * 0.08));
+    const layerShiftY = Math.max(2.5, Math.round(tileHeight * 0.09));
+
+    const contentW = Math.ceil(TURTLE_COLS_HALF * halfStepX + layerShiftX * 4);
+    const contentH = Math.ceil(TURTLE_ROWS_HALF * halfStepY + layerShiftY * 4);
+
+    return {
+      boardWidth: contentW + padX * 2,
+      boardHeight: contentH + padY * 2,
+      padX,
+      padY,
+      tileWidth,
+      tileHeight,
+      halfStepX,
+      halfStepY,
+      layerShiftX,
+      layerShiftY,
+    };
+  }, [viewportHeight, viewportWidth]);
+
+  const { activeSorted, freeIds } = useMemo(() => {
+    const active = tiles.filter((t) => !t.removed);
+    const freeSet = new Set<string>();
+    for (const tile of active) {
+      if (isTileFree(tile, active)) {
+        freeSet.add(tile.id);
+      }
+    }
+    const sorted = [...active].sort((a, b) => {
+      if (a.layer !== b.layer) {
+        return a.layer - b.layer;
+      }
+      if (a.row2 !== b.row2) {
+        return a.row2 - b.row2;
+      }
+      return a.col2 - b.col2;
+    });
+    return { activeSorted: sorted, freeIds: freeSet };
+  }, [tiles]);
+
+  const hintSet = useMemo(
+    () => (hintPairIds ? new Set(hintPairIds) : null),
+    [hintPairIds],
+  );
+  const spiritKindSet = useMemo(
+    () => (spiritMatchedKindIds ? new Set(spiritMatchedKindIds) : null),
+    [spiritMatchedKindIds],
+  );
+
+  return (
+    <View
+      style={[
+        styles.jadeBoardFrame,
+        {
+          width: layoutMetrics.boardWidth,
+          height: layoutMetrics.boardHeight,
+        },
+      ]}
+    >
+      <View style={styles.jadeInlayBorder} pointerEvents="none" />
+
+      {activeSorted.map((tile, index) => {
+        const left =
+          layoutMetrics.padX +
+          tile.col2 * layoutMetrics.halfStepX -
+          tile.layer * layoutMetrics.layerShiftX +
+          layoutMetrics.layerShiftX * 3;
+        const top =
+          layoutMetrics.padY +
+          tile.row2 * layoutMetrics.halfStepY -
+          tile.layer * layoutMetrics.layerShiftY +
+          layoutMetrics.layerShiftY * 3;
+
+        return (
+          <MahjongTileView
+            key={tile.id}
+            tile={tile}
+            tileWidth={layoutMetrics.tileWidth}
+            tileHeight={layoutMetrics.tileHeight}
+            left={left}
+            top={top}
+            zIndex={tile.layer * 200 + index}
+            isFree={freeIds.has(tile.id)}
+            isSelected={selectedTileId === tile.id}
+            isHinted={Boolean(hintSet?.has(tile.id))}
+            isSpiritMatched={Boolean(spiritKindSet?.has(tile.kind.kindId))}
+            disabled={isPaused}
+            accessibilityLabel={`${tile.kind.suit} ${tile.kind.rank ?? tile.kind.wind ?? tile.kind.dragon ?? tile.kind.flower ?? tile.kind.season ?? ''}`}
+            onPress={onSelectTile}
+          />
+        );
+      })}
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  jadeBoardFrame: {
+    position: 'relative',
+    backgroundColor: 'rgba(10, 30, 26, 0.86)',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(130, 198, 168, 0.34)',
+    shadowColor: '#02070F',
+    shadowOpacity: 0.68,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 12,
+    overflow: 'visible',
+  },
+  jadeInlayBorder: {
+    ...StyleSheet.absoluteFill,
+    margin: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(218, 186, 122, 0.2)',
+  },
+});

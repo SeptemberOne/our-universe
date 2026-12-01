@@ -1,0 +1,758 @@
+import type {
+  GardenSpiritState,
+  MahjongBoardTile,
+  MahjongDifficulty,
+  MahjongDragon,
+  MahjongFlower,
+  MahjongGameState,
+  MahjongPair,
+  MahjongSeason,
+  MahjongTileKind,
+  MahjongWind,
+} from './types';
+
+export interface TurtleSlot {
+  readonly col2: number;
+  readonly row2: number;
+  readonly layer: number;
+}
+
+/**
+ * Deterministic Mulberry32 PRNG for reproducible deals and unit testing.
+ */
+export function createSeededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = copy[i] as T;
+    copy[i] = copy[j] as T;
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+/**
+ * Builds the traditional 144-tile Mahjong Solitaire set:
+ * - 36 Circle tiles (1-9 x 4)
+ * - 36 Bamboo tiles (1-9 x 4)
+ * - 36 Character tiles (1-9 x 4)
+ * - 16 Wind tiles (4 winds x 4)
+ * - 12 Dragon tiles (3 dragons x 4)
+ * - 4 Flower tiles (Plum, Orchid, Chrysanthemum, Bamboo)
+ * - 4 Season tiles (Spring, Summer, Autumn, Winter)
+ */
+export function createTraditional144TileSet(): MahjongTileKind[] {
+  const tiles: MahjongTileKind[] = [];
+
+  for (const suit of ['circle', 'bamboo', 'character'] as const) {
+    for (let rank = 1; rank <= 9; rank += 1) {
+      const kindId = `${suit}_${rank}`;
+      for (let copy = 0; copy < 4; copy += 1) {
+        tiles.push({ kindId, suit, rank, matchGroup: kindId });
+      }
+    }
+  }
+
+  for (const wind of ['east', 'south', 'west', 'north'] as readonly MahjongWind[]) {
+    const kindId = `wind_${wind}`;
+    for (let copy = 0; copy < 4; copy += 1) {
+      tiles.push({ kindId, suit: 'wind', wind, matchGroup: kindId });
+    }
+  }
+
+  for (const dragon of ['red', 'green', 'white'] as readonly MahjongDragon[]) {
+    const kindId = `dragon_${dragon}`;
+    for (let copy = 0; copy < 4; copy += 1) {
+      tiles.push({ kindId, suit: 'dragon', dragon, matchGroup: kindId });
+    }
+  }
+
+  for (const flower of ['plum', 'orchid', 'chrysanthemum', 'bamboo_flower'] as readonly MahjongFlower[]) {
+    tiles.push({
+      kindId: `flower_${flower}`,
+      suit: 'flower',
+      flower,
+      matchGroup: 'flower',
+    });
+  }
+
+  for (const season of ['spring', 'summer', 'autumn', 'winter'] as readonly MahjongSeason[]) {
+    tiles.push({
+      kindId: `season_${season}`,
+      suit: 'season',
+      season,
+      matchGroup: 'season',
+    });
+  }
+
+  return tiles;
+}
+
+/**
+ * Traditional 4-layer Turtle formation (144 positions in half-grid units where 1 tile = 2x2):
+ * - Layer 0: 87 tiles (rows of 12, 8, 10, 12, 12, 10, 8, 12 + left/right wing ears)
+ * - Layer 1: 36 tiles (6x6)
+ * - Layer 2: 16 tiles (4x4)
+ * - Layer 3: 4 tiles (2x2)
+ * - Layer 4: 1 apex tile centered over Layer 3
+ */
+export function buildTurtleLayoutSlots(): TurtleSlot[] {
+  const slots: TurtleSlot[] = [];
+
+  // Layer 0 main rows (84 tiles)
+  const layer0Rows: readonly { row2: number; startCol2: number; count: number }[] = [
+    { row2: 0, startCol2: 2, count: 12 },
+    { row2: 2, startCol2: 6, count: 8 },
+    { row2: 4, startCol2: 4, count: 10 },
+    { row2: 6, startCol2: 2, count: 12 },
+    { row2: 8, startCol2: 2, count: 12 },
+    { row2: 10, startCol2: 4, count: 10 },
+    { row2: 12, startCol2: 6, count: 8 },
+    { row2: 14, startCol2: 2, count: 12 },
+  ];
+
+  for (const row of layer0Rows) {
+    for (let i = 0; i < row.count; i += 1) {
+      slots.push({ col2: row.startCol2 + i * 2, row2: row.row2, layer: 0 });
+    }
+  }
+
+  // Layer 0 wing ears (3 tiles -> 87 total on layer 0)
+  slots.push({ col2: 0, row2: 7, layer: 0 });
+  slots.push({ col2: 26, row2: 7, layer: 0 });
+  slots.push({ col2: 28, row2: 7, layer: 0 });
+
+  // Layer 1: 6x6 (36 tiles)
+  for (let r = 0; r < 6; r += 1) {
+    for (let c = 0; c < 6; c += 1) {
+      slots.push({ col2: 8 + c * 2, row2: 2 + r * 2, layer: 1 });
+    }
+  }
+
+  // Layer 2: 4x4 (16 tiles)
+  for (let r = 0; r < 4; r += 1) {
+    for (let c = 0; c < 4; c += 1) {
+      slots.push({ col2: 10 + c * 2, row2: 4 + r * 2, layer: 2 });
+    }
+  }
+
+  // Layer 3: 2x2 (4 tiles)
+  for (let r = 0; r < 2; r += 1) {
+    for (let c = 0; c < 2; c += 1) {
+      slots.push({ col2: 12 + c * 2, row2: 6 + r * 2, layer: 3 });
+    }
+  }
+
+  // Layer 4: 1 apex tile centered over Layer 3
+  slots.push({ col2: 13, row2: 7, layer: 4 });
+
+  return slots;
+}
+
+export function isTileBlockedAbove(
+  tile: MahjongBoardTile,
+  activeTiles: readonly MahjongBoardTile[],
+): boolean {
+  for (const other of activeTiles) {
+    if (other.removed || other.id === tile.id) {
+      continue;
+    }
+    if (
+      other.layer > tile.layer &&
+      Math.abs(other.col2 - tile.col2) < 2 &&
+      Math.abs(other.row2 - tile.row2) < 2
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isTileFree(
+  tile: MahjongBoardTile,
+  activeTiles: readonly MahjongBoardTile[],
+): boolean {
+  if (tile.removed) {
+    return false;
+  }
+  if (isTileBlockedAbove(tile, activeTiles)) {
+    return false;
+  }
+
+  let leftBlocked = false;
+  let rightBlocked = false;
+
+  for (const other of activeTiles) {
+    if (other.removed || other.id === tile.id || other.layer !== tile.layer) {
+      continue;
+    }
+    if (Math.abs(other.row2 - tile.row2) < 2) {
+      if (other.col2 === tile.col2 - 2) {
+        leftBlocked = true;
+      } else if (other.col2 === tile.col2 + 2) {
+        rightBlocked = true;
+      }
+      if (leftBlocked && rightBlocked) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+export function canTilesMatch(a: MahjongTileKind, b: MahjongTileKind): boolean {
+  return a.matchGroup === b.matchGroup;
+}
+
+export function getFreeTiles(tiles: readonly MahjongBoardTile[]): MahjongBoardTile[] {
+  const active = tiles.filter((t) => !t.removed);
+  return active.filter((t) => isTileFree(t, active));
+}
+
+export function getAvailablePairs(tiles: readonly MahjongBoardTile[]): MahjongPair[] {
+  const free = getFreeTiles(tiles);
+  const byGroup = new Map<string, MahjongBoardTile[]>();
+
+  for (const tile of free) {
+    const bucket = byGroup.get(tile.kind.matchGroup);
+    if (bucket) {
+      bucket.push(tile);
+    } else {
+      byGroup.set(tile.kind.matchGroup, [tile]);
+    }
+  }
+
+  const pairs: MahjongPair[] = [];
+  for (const groupTiles of byGroup.values()) {
+    for (let i = 0; i < groupTiles.length; i += 1) {
+      for (let j = i + 1; j < groupTiles.length; j += 1) {
+        const tileA = groupTiles[i];
+        const tileB = groupTiles[j];
+        if (tileA && tileB) {
+          pairs.push({ tileA, tileB });
+        }
+      }
+    }
+  }
+
+  return pairs;
+}
+
+function buildPairedKinds(rng: () => number): [MahjongTileKind, MahjongTileKind][] {
+  const all = createTraditional144TileSet();
+  const byGroup = new Map<string, MahjongTileKind[]>();
+  for (const kind of all) {
+    const list = byGroup.get(kind.matchGroup);
+    if (list) {
+      list.push(kind);
+    } else {
+      byGroup.set(kind.matchGroup, [kind]);
+    }
+  }
+
+  const pairs: [MahjongTileKind, MahjongTileKind][] = [];
+  for (const group of byGroup.values()) {
+    const shuffled = shuffleWithRng(group, rng);
+    for (let i = 0; i + 1 < shuffled.length; i += 2) {
+      const first = shuffled[i];
+      const second = shuffled[i + 1];
+      if (first && second) {
+        pairs.push([first, second]);
+      }
+    }
+  }
+
+  return shuffleWithRng(pairs, rng);
+}
+
+/**
+ * Generates a guaranteed-solvable 144-tile Turtle deal by reverse-peeling free pairs
+ * from the full Turtle geometry and assigning matched pairs to each peeled slot pair.
+ */
+export function dealSolvableTurtleBoard(seed: number): MahjongBoardTile[] {
+  const rng = createSeededRng(seed);
+  const slots = buildTurtleLayoutSlots();
+
+  // Build dummy active board of all 144 slots and peel free pairs in reverse.
+  const dummyKind: MahjongTileKind = { kindId: 'dummy', suit: 'circle', rank: 1, matchGroup: 'dummy' };
+
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const simBoard: MahjongBoardTile[] = slots.map((slot, idx) => ({
+      id: `t-${idx}`,
+      kind: dummyKind,
+      col2: slot.col2,
+      row2: slot.row2,
+      layer: slot.layer,
+      removed: false,
+    }));
+
+    const slotPairs: [number, number][] = [];
+    let failed = false;
+
+    while (slotPairs.length < 72) {
+      const free = getFreeTiles(simBoard);
+      if (free.length < 2) {
+        failed = true;
+        break;
+      }
+      const idxA = Math.floor(rng() * free.length);
+      let idxB = Math.floor(rng() * (free.length - 1));
+      if (idxB >= idxA) {
+        idxB += 1;
+      }
+      const pickA = free[idxA];
+      const pickB = free[idxB];
+      if (!pickA || !pickB) {
+        failed = true;
+        break;
+      }
+      const numA = Number(pickA.id.slice(2));
+      const numB = Number(pickB.id.slice(2));
+      simBoard[numA] = { ...pickA, removed: true };
+      simBoard[numB] = { ...pickB, removed: true };
+      slotPairs.push([numA, numB]);
+    }
+
+    if (!failed) {
+      const pairedKinds = buildPairedKinds(rng);
+      const assigned: MahjongBoardTile[] = slots.map((slot, idx) => ({
+        id: `tile-${idx}`,
+        kind: dummyKind,
+        col2: slot.col2,
+        row2: slot.row2,
+        layer: slot.layer,
+        removed: false,
+      }));
+
+      for (let i = 0; i < slotPairs.length; i += 1) {
+        const sp = slotPairs[i];
+        const kp = pairedKinds[i];
+        if (!sp || !kp) {
+          continue;
+        }
+        const [slotA, slotB] = sp;
+        const [kindA, kindB] = kp;
+        const baseA = assigned[slotA];
+        const baseB = assigned[slotB];
+        if (baseA && baseB) {
+          assigned[slotA] = { ...baseA, kind: kindA };
+          assigned[slotB] = { ...baseB, kind: kindB };
+        }
+      }
+
+      if (getAvailablePairs(assigned).length > 0) {
+        return assigned;
+      }
+    }
+  }
+
+  // Deterministic fallback shuffle if reverse-peeling hits a rare corner case
+  const kinds = shuffleWithRng(createTraditional144TileSet(), rng);
+  return slots.map((slot, idx) => ({
+    id: `tile-${idx}`,
+    kind: kinds[idx] ?? dummyKind,
+    col2: slot.col2,
+    row2: slot.row2,
+    layer: slot.layer,
+    removed: false,
+  }));
+}
+
+export function createMahjongGameState(input: {
+  readonly seed: number;
+  readonly difficulty: MahjongDifficulty;
+}): MahjongGameState {
+  const tiles = dealSolvableTurtleBoard(input.seed);
+  const available = getAvailablePairs(tiles);
+
+  return {
+    seed: input.seed,
+    difficulty: input.difficulty,
+    tiles,
+    selectedTileId: null,
+    score: 0,
+    moves: 0,
+    comboStreak: 0,
+    status: available.length > 0 ? 'playing' : 'stuck',
+    undoStack: [],
+    hintPairIds: null,
+    hintsUsed: 0,
+    shufflesUsed: 0,
+  };
+}
+
+export function computeMatchPoints(tileA: MahjongBoardTile, comboStreak: number): number {
+  const layerBonus = tileA.layer * 10;
+  const specialBonus = tileA.kind.suit === 'flower' || tileA.kind.suit === 'season' ? 20 : 0;
+  const comboBonus = Math.min(40, comboStreak * 5);
+  return 100 + layerBonus + specialBonus + comboBonus;
+}
+
+export interface TileSelectionOutcome {
+  readonly state: MahjongGameState;
+  readonly event: 'ignored' | 'selected' | 'deselected' | 'matched' | 'mismatch' | 'won' | 'stuck';
+  readonly matchedPair?: readonly [MahjongBoardTile, MahjongBoardTile];
+}
+
+export function selectMahjongTile(
+  state: MahjongGameState,
+  tileId: string,
+): TileSelectionOutcome {
+  if (state.status !== 'playing') {
+    return { state, event: 'ignored' };
+  }
+
+  const target = state.tiles.find((t) => t.id === tileId);
+  if (!target || target.removed || !isTileFree(target, state.tiles)) {
+    return { state, event: 'ignored' };
+  }
+
+  if (state.selectedTileId === tileId) {
+    return {
+      state: { ...state, selectedTileId: null },
+      event: 'deselected',
+    };
+  }
+
+  if (!state.selectedTileId) {
+    return {
+      state: { ...state, selectedTileId: tileId, hintPairIds: null },
+      event: 'selected',
+    };
+  }
+
+  const first = state.tiles.find((t) => t.id === state.selectedTileId);
+  if (!first || first.removed) {
+    return {
+      state: { ...state, selectedTileId: tileId, hintPairIds: null },
+      event: 'selected',
+    };
+  }
+
+  if (!canTilesMatch(first.kind, target.kind)) {
+    // Switch selection cleanly to the newly tapped free tile on mismatch
+    return {
+      state: { ...state, selectedTileId: tileId, comboStreak: 0, hintPairIds: null },
+      event: 'mismatch',
+    };
+  }
+
+  const points = computeMatchPoints(first, state.comboStreak);
+  const nextTiles = state.tiles.map((t) =>
+    t.id === first.id || t.id === target.id ? { ...t, removed: true } : t,
+  );
+  const remainingCount = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
+  const nextPairs = remainingCount > 0 ? getAvailablePairs(nextTiles) : [];
+
+  const nextStatus =
+    remainingCount === 0 ? 'won' : nextPairs.length === 0 ? 'stuck' : 'playing';
+
+  const nextState: MahjongGameState = {
+    ...state,
+    tiles: nextTiles,
+    selectedTileId: null,
+    score: state.score + points,
+    moves: state.moves + 1,
+    comboStreak: state.comboStreak + 1,
+    status: nextStatus,
+    hintPairIds: null,
+    undoStack: [
+      ...state.undoStack,
+      { tileAId: first.id, tileBId: target.id, pointsEarned: points },
+    ],
+  };
+
+  return {
+    state: nextState,
+    event: nextStatus === 'won' ? 'won' : nextStatus === 'stuck' ? 'stuck' : 'matched',
+    matchedPair: [first, target],
+  };
+}
+
+export function undoMahjongMove(state: MahjongGameState): MahjongGameState {
+  if (state.undoStack.length === 0 || state.status === 'won' || state.status === 'paused') {
+    return state;
+  }
+
+  const last = state.undoStack[state.undoStack.length - 1];
+  if (!last) {
+    return state;
+  }
+
+  const nextTiles = state.tiles.map((t) =>
+    t.id === last.tileAId || t.id === last.tileBId ? { ...t, removed: false } : t,
+  );
+
+  return {
+    ...state,
+    tiles: nextTiles,
+    selectedTileId: null,
+    score: Math.max(0, state.score - last.pointsEarned),
+    moves: Math.max(0, state.moves - 1),
+    comboStreak: 0,
+    status: 'playing',
+    hintPairIds: null,
+    undoStack: state.undoStack.slice(0, -1),
+  };
+}
+
+export function shuffleRemainingMahjongTiles(
+  state: MahjongGameState,
+  seedOffset = 1,
+): MahjongGameState {
+  if (state.status === 'won' || state.status === 'paused') {
+    return state;
+  }
+
+  const activeIndices: number[] = [];
+  const activeKinds: MahjongTileKind[] = [];
+  state.tiles.forEach((tile, idx) => {
+    if (!tile.removed) {
+      activeIndices.push(idx);
+      activeKinds.push(tile.kind);
+    }
+  });
+
+  if (activeIndices.length < 2) {
+    return state;
+  }
+
+  const rng = createSeededRng(state.seed + state.shufflesUsed * 97 + seedOffset * 13);
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const shuffled = shuffleWithRng(activeKinds, rng);
+    const candidate = [...state.tiles];
+    activeIndices.forEach((tileIdx, i) => {
+      const existing = candidate[tileIdx];
+      const nextKind = shuffled[i];
+      if (existing && nextKind) {
+        candidate[tileIdx] = { ...existing, kind: nextKind };
+      }
+    });
+
+    if (getAvailablePairs(candidate).length > 0) {
+      return {
+        ...state,
+        tiles: candidate,
+        selectedTileId: null,
+        comboStreak: 0,
+        status: 'playing',
+        hintPairIds: null,
+        shufflesUsed: state.shufflesUsed + 1,
+      };
+    }
+  }
+
+  return state;
+}
+
+export function requestMahjongHint(
+  state: MahjongGameState,
+  bestPairPicker?: (tiles: readonly MahjongBoardTile[]) => MahjongPair | null,
+): MahjongGameState {
+  if (state.status !== 'playing') {
+    return state;
+  }
+  const pair = bestPairPicker ? bestPairPicker(state.tiles) : getAvailablePairs(state.tiles)[0] ?? null;
+  if (!pair) {
+    return { ...state, status: 'stuck', hintPairIds: null };
+  }
+  return {
+    ...state,
+    selectedTileId: null,
+    hintPairIds: [pair.tileA.id, pair.tileB.id],
+    hintsUsed: state.hintsUsed + 1,
+  };
+}
+
+function applyPairRemoval(
+  tiles: readonly MahjongBoardTile[],
+  pair: MahjongPair,
+): MahjongBoardTile[] {
+  return tiles.map((t) =>
+    t.id === pair.tileA.id || t.id === pair.tileB.id ? { ...t, removed: true } : t,
+  );
+}
+
+function evaluateImmediateUnblock(
+  tiles: readonly MahjongBoardTile[],
+  nextTiles: readonly MahjongBoardTile[],
+  pair: MahjongPair,
+): { readonly newlyFreed: number; readonly nextPairCount: number; readonly layerWeight: number } {
+  const activeBefore = tiles.filter((t) => !t.removed);
+  const freeBeforeIds = new Set(getFreeTiles(activeBefore).map((t) => t.id));
+  const activeAfter = nextTiles.filter((t) => !t.removed);
+  const freeAfter = activeAfter.filter((t) => isTileFree(t, activeAfter));
+
+  let newlyFreed = 0;
+  for (const t of freeAfter) {
+    if (!freeBeforeIds.has(t.id)) {
+      newlyFreed += 1;
+    }
+  }
+
+  const nextPairs = getAvailablePairs(nextTiles);
+  const layerWeight = pair.tileA.layer * 2.2 + pair.tileB.layer * 2.2;
+
+  return {
+    newlyFreed,
+    nextPairCount: nextPairs.length,
+    layerWeight,
+  };
+}
+
+function scorePairMaster(tiles: readonly MahjongBoardTile[], pair: MahjongPair): number {
+  const afterMove1 = applyPairRemoval(tiles, pair);
+  const eval1 = evaluateImmediateUnblock(tiles, afterMove1, pair);
+  const nextPairs = getAvailablePairs(afterMove1);
+  const trappedPenalty =
+    nextPairs.length === 0 && afterMove1.some((t) => !t.removed) ? 500 : 0;
+
+  let bestFollowupScore = 0;
+  for (const followPair of nextPairs.slice(0, 6)) {
+    const afterMove2 = applyPairRemoval(afterMove1, followPair);
+    const eval2 = evaluateImmediateUnblock(afterMove1, afterMove2, followPair);
+    const s = eval2.nextPairCount * 2.4 + eval2.newlyFreed * 3.5 + eval2.layerWeight;
+    if (s > bestFollowupScore) {
+      bestFollowupScore = s;
+    }
+  }
+
+  return (
+    eval1.newlyFreed * 5.0 +
+    eval1.nextPairCount * 3.2 +
+    eval1.layerWeight * 1.4 +
+    bestFollowupScore * 0.45 -
+    trappedPenalty
+  );
+}
+
+function scorePairClever(tiles: readonly MahjongBoardTile[], pair: MahjongPair): number {
+  const afterMove = applyPairRemoval(tiles, pair);
+  const eval1 = evaluateImmediateUnblock(tiles, afterMove, pair);
+  const deadEndPenalty =
+    eval1.nextPairCount === 0 && afterMove.some((t) => !t.removed) ? 350 : 0;
+
+  return (
+    eval1.newlyFreed * 4.0 +
+    eval1.nextPairCount * 2.4 +
+    eval1.layerWeight -
+    deadEndPenalty
+  );
+}
+
+export function selectGardenSpiritMove(
+  tiles: readonly MahjongBoardTile[],
+  difficulty: MahjongDifficulty,
+  moveSeed = 0,
+): MahjongPair | null {
+  const available = getAvailablePairs(tiles);
+  if (available.length === 0) {
+    return null;
+  }
+
+  if (difficulty === 'gentle') {
+    const scored = available.map((pair) => {
+      const nextTiles = applyPairRemoval(tiles, pair);
+      const ev = evaluateImmediateUnblock(tiles, nextTiles, pair);
+      return { pair, score: ev.newlyFreed * 2 + ev.layerWeight * 0.5 };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    const topPool = scored.slice(0, Math.min(3, scored.length));
+    const idx = Math.abs(moveSeed) % topPool.length;
+    return topPool[idx]?.pair ?? available[0] ?? null;
+  }
+
+  let bestPair = available[0] ?? null;
+  let bestScore = -Infinity;
+
+  for (const pair of available) {
+    const score =
+      difficulty === 'master'
+        ? scorePairMaster(tiles, pair)
+        : scorePairClever(tiles, pair);
+    if (score > bestScore) {
+      bestScore = score;
+      bestPair = pair;
+    }
+  }
+
+  return bestPair;
+}
+
+export function createInitialGardenSpiritState(
+  initialTiles: readonly MahjongBoardTile[],
+  difficulty: MahjongDifficulty,
+): GardenSpiritState {
+  return {
+    difficulty,
+    tiles: initialTiles.map((t) => ({ ...t })),
+    score: 0,
+    moves: 0,
+    completed: false,
+    completionTimeSec: null,
+    stuck: false,
+    lastMatchedKindIds: null,
+    lastMatchedTileIds: null,
+  };
+}
+
+export function stepGardenSpiritAi(
+  spirit: GardenSpiritState,
+  elapsedSec: number,
+): GardenSpiritState {
+  if (spirit.completed || spirit.stuck) {
+    return spirit;
+  }
+
+  const chosen = selectGardenSpiritMove(spirit.tiles, spirit.difficulty, spirit.moves);
+  if (!chosen) {
+    return { ...spirit, stuck: true };
+  }
+
+  const nextTiles = applyPairRemoval(spirit.tiles, chosen);
+  const remaining = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
+  const points = computeMatchPoints(chosen.tileA, Math.min(4, spirit.moves));
+  const completed = remaining === 0;
+  const nextAvailable = completed ? [] : getAvailablePairs(nextTiles);
+
+  return {
+    ...spirit,
+    tiles: nextTiles,
+    score: spirit.score + points,
+    moves: spirit.moves + 1,
+    completed,
+    completionTimeSec: completed ? elapsedSec : null,
+    stuck: !completed && nextAvailable.length === 0,
+    lastMatchedKindIds: [chosen.tileA.kind.kindId, chosen.tileB.kind.kindId],
+    lastMatchedTileIds: [chosen.tileA.id, chosen.tileB.id],
+  };
+}
+
+export function getGardenSpiritMoveIntervalMs(difficulty: MahjongDifficulty): number {
+  switch (difficulty) {
+    case 'gentle':
+      return 4400;
+    case 'clever':
+      return 2800;
+    case 'master':
+      return 1850;
+  }
+}
+
+export function chooseHintPairForDifficulty(
+  tiles: readonly MahjongBoardTile[],
+  difficulty: MahjongDifficulty,
+): MahjongPair | null {
+  return selectGardenSpiritMove(tiles, difficulty === 'gentle' ? 'clever' : difficulty);
+}

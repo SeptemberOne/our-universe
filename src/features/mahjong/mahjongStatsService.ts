@@ -1,0 +1,159 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { getSupabaseClient } from '@/lib/supabase';
+
+import type { MahjongDifficulty, MahjongStatsRecord } from './types';
+
+const LOCAL_STATS_KEY = 'our_universe_mahjong_local_stats_v1';
+
+export const DEFAULT_MAHJONG_STATS: MahjongStatsRecord = {
+  gamesPlayed: 0,
+  gamesCompleted: 0,
+  winsVsSpirit: 0,
+  bestTimeSeconds: null,
+  highestScore: 0,
+  lastDifficulty: 'clever',
+  lastBotScore: 0,
+  lastBotCompleted: false,
+};
+
+function normalizeStatsRecord(raw: unknown): MahjongStatsRecord | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  const difficulty =
+    obj.lastDifficulty === 'gentle' ||
+    obj.lastDifficulty === 'clever' ||
+    obj.lastDifficulty === 'master'
+      ? obj.lastDifficulty
+      : 'clever';
+
+  if (
+    typeof obj.gamesPlayed !== 'number' ||
+    typeof obj.gamesCompleted !== 'number' ||
+    typeof obj.winsVsSpirit !== 'number' ||
+    typeof obj.highestScore !== 'number'
+  ) {
+    return null;
+  }
+
+  return {
+    gamesPlayed: obj.gamesPlayed,
+    gamesCompleted: obj.gamesCompleted,
+    winsVsSpirit: obj.winsVsSpirit,
+    bestTimeSeconds: typeof obj.bestTimeSeconds === 'number' ? obj.bestTimeSeconds : null,
+    highestScore: obj.highestScore,
+    lastDifficulty: difficulty,
+    lastBotScore: typeof obj.lastBotScore === 'number' ? obj.lastBotScore : 0,
+    lastBotCompleted: Boolean(obj.lastBotCompleted),
+  };
+}
+
+export async function fetchMahjongStats(userId: string | null): Promise<MahjongStatsRecord> {
+  const client = getSupabaseClient();
+  if (client && userId) {
+    try {
+      const { data, error } = await client
+        .from('mahjong_stats')
+        .select(
+          'games_played, games_completed, wins_vs_spirit, best_time_seconds, highest_score, last_difficulty, last_bot_score, last_bot_completed',
+        )
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (!error && data) {
+        const diff =
+          data.last_difficulty === 'gentle' ||
+          data.last_difficulty === 'clever' ||
+          data.last_difficulty === 'master'
+            ? data.last_difficulty
+            : 'clever';
+        return {
+          gamesPlayed: data.games_played ?? 0,
+          gamesCompleted: data.games_completed ?? 0,
+          winsVsSpirit: data.wins_vs_spirit ?? 0,
+          bestTimeSeconds:
+            typeof data.best_time_seconds === 'number' ? data.best_time_seconds : null,
+          highestScore: data.highest_score ?? 0,
+          lastDifficulty: diff,
+          lastBotScore: data.last_bot_score ?? 0,
+          lastBotCompleted: Boolean(data.last_bot_completed),
+        };
+      }
+    } catch {
+      // Fall through to local stats fallback if schema is not ready yet.
+    }
+  }
+
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_STATS_KEY);
+    if (raw) {
+      const parsed = normalizeStatsRecord(JSON.parse(raw));
+      if (parsed) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore storage read errors.
+  }
+
+  return DEFAULT_MAHJONG_STATS;
+}
+
+export async function recordMahjongStatsResult(input: {
+  readonly userId: string | null;
+  readonly completed: boolean;
+  readonly beatSpirit: boolean;
+  readonly timeSeconds: number;
+  readonly score: number;
+  readonly difficulty: MahjongDifficulty;
+  readonly botScore: number;
+  readonly botCompleted: boolean;
+}): Promise<MahjongStatsRecord> {
+  const client = getSupabaseClient();
+  if (client && input.userId) {
+    try {
+      const { data, error } = await client.rpc('record_mahjong_result', {
+        p_completed: input.completed,
+        p_beat_spirit: input.beatSpirit,
+        p_time_seconds: Math.max(0, Math.floor(input.timeSeconds)),
+        p_score: Math.max(0, Math.floor(input.score)),
+        p_difficulty: input.difficulty,
+        p_bot_score: Math.max(0, Math.floor(input.botScore)),
+        p_bot_completed: input.botCompleted,
+      });
+
+      const normalized = normalizeStatsRecord(data);
+      if (!error && normalized) {
+        return normalized;
+      }
+    } catch {
+      // Fall back cleanly to local persistence if RPC is unavailable.
+    }
+  }
+
+  const prev = await fetchMahjongStats(null);
+  const next: MahjongStatsRecord = {
+    gamesPlayed: prev.gamesPlayed + 1,
+    gamesCompleted: prev.gamesCompleted + (input.completed ? 1 : 0),
+    winsVsSpirit: prev.winsVsSpirit + (input.completed && input.beatSpirit ? 1 : 0),
+    bestTimeSeconds: !input.completed
+      ? prev.bestTimeSeconds
+      : prev.bestTimeSeconds === null
+        ? input.timeSeconds
+        : Math.min(prev.bestTimeSeconds, input.timeSeconds),
+    highestScore: Math.max(prev.highestScore, input.score),
+    lastDifficulty: input.difficulty,
+    lastBotScore: input.botScore,
+    lastBotCompleted: input.botCompleted,
+  };
+
+  try {
+    await AsyncStorage.setItem(LOCAL_STATS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage write errors.
+  }
+
+  return next;
+}

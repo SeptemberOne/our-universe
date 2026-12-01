@@ -13,9 +13,9 @@ import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 interface GameCatalogItem {
-  readonly id: 'play' | 'photoJigsaw';
+  readonly id: 'play' | 'photoJigsaw' | 'mahjong';
   readonly gameType: RewardGameType;
-  readonly route: '/play/memory-match' | '/play/photo-jigsaw';
+  readonly route: '/play/memory-match' | '/play/photo-jigsaw' | '/play/mahjong';
   readonly symbol: string;
   readonly accentColor: string;
 }
@@ -35,6 +35,13 @@ const GAMES: readonly GameCatalogItem[] = [
     symbol: '❖',
     accentColor: colors.accent.lavender,
   },
+  {
+    id: 'mahjong',
+    gameType: 'mahjong',
+    route: '/play/mahjong',
+    symbol: '發',
+    accentColor: '#63D49E',
+  },
 ] as const;
 
 export default function GamesHubScreen() {
@@ -45,7 +52,7 @@ export default function GamesHubScreen() {
   const starBalance = gardenSnapshot?.starBalance ?? 0;
 
   const handleOpenGame = useCallback(
-    (route: '/play/memory-match' | '/play/photo-jigsaw') => {
+    (route: '/play/memory-match' | '/play/photo-jigsaw' | '/play/mahjong') => {
       router.push(route);
     },
     [router],

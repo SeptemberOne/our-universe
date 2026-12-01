@@ -674,7 +674,7 @@ export default function DreamGardenScreen() {
             <Text style={styles.summaryCaption}>{t('dreamGarden.rewards.dailySubtitle')}</Text>
 
             <View style={styles.dailyGamesList}>
-              {(['memory_match', 'photo_jigsaw'] as const).map((gameType) => {
+              {(['memory_match', 'photo_jigsaw', 'mahjong'] as const).map((gameType) => {
                 return (
                   <View key={gameType} style={styles.dailyGameRow}>
                     <View style={styles.shopRowInfo}>

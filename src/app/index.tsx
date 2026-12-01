@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -159,7 +160,18 @@ export default function HomeScreen() {
   }, [authStatus, isConfigured, router]);
 
   const handleNavigate = useCallback(
-    (route: '/' | '/games' | '/photos' | '/memories' | '/letters' | '/dream-garden' | '/play/memory-match' | '/play/photo-jigsaw') => {
+    (
+      route:
+        | '/'
+        | '/games'
+        | '/photos'
+        | '/memories'
+        | '/letters'
+        | '/dream-garden'
+        | '/play/memory-match'
+        | '/play/photo-jigsaw'
+        | '/play/mahjong',
+    ) => {
       router.push(route);
     },
     [router],
@@ -400,6 +412,59 @@ export default function HomeScreen() {
                     </View>
                     <View style={styles.rewardChip}>
                       <Text style={styles.rewardChipText}>{t('home.statusOpen')} →</Text>
+                    </View>
+                  </View>
+                </CelestialCard>
+              </Pressable>
+
+              {/* Mahjong Card */}
+              <Pressable
+                onPress={() => handleNavigate('/play/mahjong')}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.destinations.mahjong.title')}. ${t('home.destinations.mahjong.subtitle')}`}
+                accessibilityHint={t('home.openMahjongHint')}
+                style={({ pressed }) => [pressed && styles.cardPressed]}
+              >
+                <CelestialCard highlighted style={styles.gameCard}>
+                  <View style={styles.gameRow}>
+                    <View
+                      style={[styles.symbolBadge, { borderColor: '#63D49E' }]}
+                      accessibilityElementsHidden
+                    >
+                      <Svg width={22} height={24} viewBox="0 0 22 24">
+                        <Rect
+                          x={2}
+                          y={1.5}
+                          width={18}
+                          height={21}
+                          rx={3}
+                          fill="#FCF6E6"
+                          stroke="#4BA886"
+                          strokeWidth={1.5}
+                        />
+                        <Line x1={5} y1={19.5} x2={17} y2={19.5} stroke="#7EA58D" strokeWidth={1.5} />
+                        <SvgText
+                          x={11}
+                          y={14}
+                          textAnchor="middle"
+                          fill="#1C7C54"
+                          fontSize={11}
+                          fontWeight="bold"
+                        >
+                          發
+                        </SvgText>
+                      </Svg>
+                    </View>
+                    <View style={styles.gameTextBlock}>
+                      <Text style={styles.cardTitle}>
+                        {t('home.destinations.mahjong.title')}
+                      </Text>
+                      <Text style={styles.cardSubtitle} numberOfLines={2}>
+                        {t('home.destinations.mahjong.subtitle')}
+                      </Text>
+                    </View>
+                    <View style={styles.rewardChip}>
+                      <Text style={styles.rewardChipText}>+{GAME_STAR_REWARDS.mahjong} ★</Text>
                     </View>
                   </View>
                 </CelestialCard>

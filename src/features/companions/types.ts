@@ -60,6 +60,7 @@ export type ScreenAtmosphere =
   | 'games'
   | 'memory_match'
   | 'photo_jigsaw'
+  | 'mahjong'
   | 'our_memories'
   | 'photos'
   | 'letters'

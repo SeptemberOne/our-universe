@@ -350,8 +350,9 @@ export interface Database {
           id: string;
           couple_id: string;
           user_id: string;
-          game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+          game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw' | 'mahjong';
           reward_date: string;
+          completion_id: string | null;
           stars_awarded: number;
           created_at: string;
         };
@@ -359,8 +360,9 @@ export interface Database {
           id?: string;
           couple_id: string;
           user_id: string;
-          game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+          game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw' | 'mahjong';
           reward_date?: string;
+          completion_id?: string | null;
           stars_awarded: number;
           created_at?: string;
         };
@@ -368,6 +370,56 @@ export interface Database {
         Relationships: [
           {
             foreignKeyName: 'star_reward_claims_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      mahjong_stats: {
+        Row: {
+          user_id: string;
+          couple_id: string;
+          games_played: number;
+          games_completed: number;
+          wins_vs_spirit: number;
+          best_time_seconds: number | null;
+          highest_score: number;
+          last_difficulty: 'gentle' | 'clever' | 'master';
+          last_bot_score: number;
+          last_bot_completed: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          couple_id: string;
+          games_played?: number;
+          games_completed?: number;
+          wins_vs_spirit?: number;
+          best_time_seconds?: number | null;
+          highest_score?: number;
+          last_difficulty?: 'gentle' | 'clever' | 'master';
+          last_bot_score?: number;
+          last_bot_completed?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          games_played?: number;
+          games_completed?: number;
+          wins_vs_spirit?: number;
+          best_time_seconds?: number | null;
+          highest_score?: number;
+          last_difficulty?: 'gentle' | 'clever' | 'master';
+          last_bot_score?: number;
+          last_bot_completed?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'mahjong_stats_couple_id_fkey';
             columns: ['couple_id'];
             isOneToOne: false;
             referencedRelation: 'couples';
@@ -473,7 +525,20 @@ export interface Database {
       };
       claim_game_star_reward: {
         Args: {
-          p_game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+          p_game_type: 'memory_match' | 'photo_jigsaw' | 'mahjong';
+          p_completion_id?: string;
+        };
+        Returns: Record<string, unknown>;
+      };
+      record_mahjong_result: {
+        Args: {
+          p_completed: boolean;
+          p_beat_spirit: boolean;
+          p_time_seconds: number;
+          p_score: number;
+          p_difficulty: 'gentle' | 'clever' | 'master';
+          p_bot_score: number;
+          p_bot_completed: boolean;
         };
         Returns: Record<string, unknown>;
       };

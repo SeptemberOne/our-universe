@@ -35,6 +35,7 @@ export const zhCN: TranslationSchema = {
     openGameHint: '进入照片记忆翻牌游戏',
     openPhotoJigsawHint: '进入照片拼图游戏',
     openOurMemoriesHint: '打开《我们的相册集》复古手作纪念相册',
+    openMahjongHint: '进入幽夜中式庭院麻将，与园灵对弈配对',
     openPhotosHint: '打开你们的私密共享相册',
     openLettersHint: '打开属于你们的私密情书与“当你……时打开”信封',
     openGardenHint: '打开你们的共享梦境花园与星光收藏',
@@ -63,6 +64,10 @@ export const zhCN: TranslationSchema = {
       ourMemories: {
         title: '我们的相册集',
         subtitle: '打开并翻阅我们的怀旧手工相册',
+      },
+      mahjong: {
+        title: '麻将',
+        subtitle: '在月影婆娑的中式庭院中与园灵同台配对 144 张玉石牌。',
       },
       memories: {
         title: '共同回忆',
@@ -709,6 +714,7 @@ export const zhCN: TranslationSchema = {
       memory_match: '照片记忆翻牌',
       guess_the_memory: '猜猜这段回忆',
       photo_jigsaw: '照片拼图',
+      mahjong: '庭院麻将',
     },
     rewards: {
       claiming: '正在收集星光…',
@@ -748,5 +754,47 @@ export const zhCN: TranslationSchema = {
     enableHint: '轻触开启舒缓的中国风纯音乐伴奏',
     disableHint: '轻触渐弱并暂停背景音乐',
     resumeHint: '已记住上次的音乐偏好，轻触即可开始播放',
+  },
+  mahjong: {
+    difficulty: {
+      gentle: '轻柔',
+      clever: '灵巧',
+      master: '宗师',
+    },
+    hud: {
+      yourScore: '我的得分',
+      spiritScore: '园灵',
+      time: '用时',
+      tilesLeft: '余牌',
+    },
+    controls: {
+      back: '返回',
+      backAccessibility: '返回菜单',
+      pause: '暂停',
+      resume: '继续',
+      hint: '提示',
+      undo: '撤销',
+      shuffle: '重洗',
+      restart: '重开',
+    },
+    paused: {
+      title: '月下小憩',
+    },
+    victory: {
+      titleBeatSpirit: '胜过园灵，清台成功！',
+      titleCompleted: '灯影庭院清台成功！',
+      subtitleBeatSpirit: '你顺利消除了全部 144 张玉石麻将牌，并以更高分数胜过园灵。',
+      subtitleCompleted: '你已在灯火阑珊的庭院中完成了全部 144 张牌。',
+      movesLabel: '步数（我 / 园灵）',
+      playAgain: '再来一局',
+      returnMenu: '返回菜单',
+    },
+    stuck: {
+      title: '暂已无路可配',
+      subtitle: '剩余 {{remaining}} 张牌中已没有可配对的明牌，可以撤销上一步、轻洗余牌或重新开局。',
+    },
+    stats: {
+      summary: '对局 {{played}} · 胜率 {{winRate}}% · 最快 {{bestTime}} · 最高 {{highScore}}',
+    },
   },
 };
