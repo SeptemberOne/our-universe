@@ -800,4 +800,12 @@ export const zhCN: TranslationSchema = {
       unknown: '操作失败，请稍后重试。',
     },
   },
+  ambientMusic: {
+    enableLabel: '播放背景音乐',
+    disableLabel: '静音背景音乐',
+    enableHint: '轻触开启舒缓的中国风纯音乐伴奏',
+    disableHint: '轻触渐弱并暂停背景音乐',
+    resumeHint: '已记住上次的音乐偏好，轻触即可开始播放',
+    assetPendingHint: '尚未放入纯音乐音频文件',
+  },
 };

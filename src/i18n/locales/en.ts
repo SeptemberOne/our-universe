@@ -799,6 +799,14 @@ export const en = {
       unknown: 'Something went wrong. Please try again.',
     },
   },
+  ambientMusic: {
+    enableLabel: 'Play ambient music',
+    disableLabel: 'Mute ambient music',
+    enableHint: 'Double tap to gently play Chinese instrumental background music',
+    disableHint: 'Double tap to gently fade out and pause background music',
+    resumeHint: 'Music was enabled previously. Double tap to start playback',
+    assetPendingHint: 'Instrumental audio file not added yet',
+  },
 } as const;
 
 type DeepString<T> = {

@@ -10,6 +10,8 @@ import { BottomNavBar } from '@/components/BottomNavBar';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
+import { AmbientMusicProvider } from '@/features/ambientMusic/AmbientMusicContext';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
 import { resolveProtectedRoute } from '@/features/auth/routeGuard';
 import { CompanionProvider } from '@/features/companions/CompanionContext';
@@ -57,6 +59,9 @@ function AuthNavigationShell() {
       />
       {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
         <CompanionOverlay />
+      ) : null}
+      {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
+        <AmbientMusicButton />
       ) : null}
       {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
         <BottomNavBar />
@@ -114,14 +119,16 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <I18nextProvider i18n={i18n}>
-        <AuthProvider>
-          <CoupleProvider>
-            <CompanionProvider>
-              <StatusBar style="light" />
-              <AuthNavigationShell />
-            </CompanionProvider>
-          </CoupleProvider>
-        </AuthProvider>
+        <AmbientMusicProvider>
+          <AuthProvider>
+            <CoupleProvider>
+              <CompanionProvider>
+                <StatusBar style="light" />
+                <AuthNavigationShell />
+              </CompanionProvider>
+            </CoupleProvider>
+          </AuthProvider>
+        </AmbientMusicProvider>
       </I18nextProvider>
     </SafeAreaProvider>
   );
