@@ -13,6 +13,7 @@ import {
   AccessibilityInfo,
   AppState,
   type AppStateStatus,
+  type GestureResponderEvent,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -310,9 +311,10 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
     [],
   );
 
-  // Tapping either companion triggers ONLY that companion's surprised -> curved fly-away -> return sequence.
+  // Tapping either companion triggers ONLY that companion's surprised -> curved fly-away -> return sequence,
+  // flying directly away from the exact point where the user tapped.
   const handleTapCompanion = useCallback(
-    (id: CompanionId) => {
+    (id: CompanionId, event?: GestureResponderEvent) => {
       if (reduceMotion) {
         return;
       }
@@ -323,7 +325,29 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
       }
 
       const livePos = id === 'luna' ? hitPositionsRef.current.luna : hitPositionsRef.current.sol;
-      const surprised = startTapFlyAway(actor, livePos);
+      const locX = event?.nativeEvent?.locationX;
+      const locY = event?.nativeEvent?.locationY;
+      const pageX = event?.nativeEvent?.pageX;
+      const pageY = event?.nativeEvent?.pageY;
+
+      let tapPoint: CompanionPoint | undefined;
+      if (
+        typeof locX === 'number' &&
+        Number.isFinite(locX) &&
+        typeof locY === 'number' &&
+        Number.isFinite(locY)
+      ) {
+        tapPoint = { x: livePos.x + locX, y: livePos.y + locY };
+      } else if (
+        typeof pageX === 'number' &&
+        Number.isFinite(pageX) &&
+        typeof pageY === 'number' &&
+        Number.isFinite(pageY)
+      ) {
+        tapPoint = { x: pageX, y: pageY };
+      }
+
+      const surprised = startTapFlyAway(actor, livePos, tapPoint);
 
       setCompanions((prev) =>
         id === 'luna' ? { ...prev, luna: surprised } : { ...prev, sol: surprised },
@@ -368,7 +392,7 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
 
       {canTapLuna ? (
         <Pressable
-          onPress={() => handleTapCompanion('luna')}
+          onPress={(event) => handleTapCompanion('luna', event)}
           accessibilityRole="imagebutton"
           accessibilityLabel={getCompanionName('luna')}
           style={[
@@ -383,7 +407,7 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
 
       {canTapSol ? (
         <Pressable
-          onPress={() => handleTapCompanion('sol')}
+          onPress={(event) => handleTapCompanion('sol', event)}
           accessibilityRole="imagebutton"
           accessibilityLabel={getCompanionName('sol')}
           style={[

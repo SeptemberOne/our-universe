@@ -276,12 +276,6 @@ export default function DreamGardenScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.header}>
-        <Text style={styles.title} accessibilityRole="header">
-          {t('dreamGarden.title')}
-        </Text>
-      </View>
-
       {card}
     </View>
   );
@@ -392,9 +386,6 @@ export default function DreamGardenScreen() {
         </View>
 
         <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header">
-            {t('dreamGarden.title')}
-          </Text>
           <Text style={styles.subtitle}>{t('dreamGarden.subtitle')}</Text>
         </View>
 
@@ -840,17 +831,7 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    gap: spacing.xs,
-  },
-  title: {
-    ...typography.heroTitle,
-    fontSize: 28,
-    lineHeight: 34,
-    color: colors.text.primary,
-    textAlign: 'center',
-    textShadowColor: 'rgba(6, 10, 24, 0.72)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 8,
+    marginTop: -spacing.xs,
   },
   subtitle: {
     ...typography.body,

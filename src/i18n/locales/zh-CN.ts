@@ -683,7 +683,7 @@ export const zhCN: TranslationSchema = {
   dreamGarden: {
     title: '梦境花园',
     badge: '双人共享花园',
-    subtitle: '一起玩游戏收集星光，在月色下装点只属于你们的静谧花园。',
+    subtitle: '玩游戏收集星光，装点你们的花园。',
     backLabel: '返回',
     backAccessibility: '返回我们的宇宙首页',
     backHome: '返回我们的宇宙',

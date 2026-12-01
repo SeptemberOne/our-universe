@@ -385,3 +385,35 @@ test('3D companion models have friendly expression groups and no enclosing bubbl
   assert.match(modelsSrc, /happyMouthGroup/);
   assert.match(modelsSrc, /surprisedMouthGroup/);
 });
+
+test('tap-directed flight launches companion directly away from exact tap coordinates without affecting partner', () => {
+  const { luna } = createInitialCompanions(IPHONE_390);
+  const pos = { x: 160, y: 380 }; // center is (189, 409)
+
+  // Tap on left side -> awayVector points strictly right (+x)
+  const tapLeft = startTapFlyAway(luna, pos, { x: 164, y: 409 });
+  assert.ok(tapLeft.tapAwayVector);
+  assert.ok(tapLeft.tapAwayVector.x > 0.95);
+  const departRight = buildFlyAwayDeparture({
+    self: tapLeft,
+    bounds: IPHONE_390,
+    random: () => 0.3,
+  });
+  assert.equal(departRight.lastExitEdge, 'right');
+  const tangentRight = evaluateQuadraticBezierTangent(departRight.flightCurve, 0);
+  assert.ok(tangentRight.x > 0);
+  assert.ok(departRight.targetX > IPHONE_390.width);
+
+  // Tap bottom-right of center -> awayVector points up-left (-x, -y)
+  const tapBottomRight = startTapFlyAway(luna, pos, { x: 210, y: 430 });
+  assert.ok(tapBottomRight.tapAwayVector);
+  assert.ok(tapBottomRight.tapAwayVector.x < 0);
+  assert.ok(tapBottomRight.tapAwayVector.y < 0);
+  const departUpLeft = buildFlyAwayDeparture({
+    self: tapBottomRight,
+    bounds: IPHONE_390,
+    random: () => 0.5,
+  });
+  const tangentUpLeft = evaluateQuadraticBezierTangent(departUpLeft.flightCurve, 0);
+  assert.ok(tangentUpLeft.x < 0 && tangentUpLeft.y < 0);
+});

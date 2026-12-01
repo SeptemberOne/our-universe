@@ -1,7 +1,16 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialCard } from '@/components/CelestialCard';
@@ -50,9 +59,62 @@ const GAME_HIGHLIGHTS: readonly GameHighlight[] = [
 ] as const;
 
 function CelestialEmblem() {
+  const reduceMotion = useReducedMotion() ?? false;
+  const floatY = useSharedValue(0);
+  const breathScale = useSharedValue(1);
+  const haloOpacity = useSharedValue(1);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      floatY.value = 0;
+      breathScale.value = 1;
+      haloOpacity.value = 1;
+      return;
+    }
+
+    floatY.value = withRepeat(
+      withSequence(
+        withTiming(-4, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(3, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      true,
+    );
+
+    breathScale.value = withRepeat(
+      withSequence(
+        withTiming(1.03, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      true,
+    );
+
+    haloOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.72, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      true,
+    );
+  }, [breathScale, floatY, haloOpacity, reduceMotion]);
+
+  const emblemAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: floatY.value }, { scale: breathScale.value }],
+  }));
+
+  const haloAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: haloOpacity.value,
+  }));
+
   return (
-    <View style={styles.emblemContainer} accessible={false} accessibilityElementsHidden>
-      <View style={styles.emblemHalo} />
+    <Animated.View
+      style={[styles.emblemContainer, emblemAnimatedStyle]}
+      accessible={false}
+      accessibilityElementsHidden
+    >
+      <Animated.View style={[styles.emblemHalo, haloAnimatedStyle]} />
       <View style={styles.outerOrbit}>
         <View style={[styles.orbitStar, styles.orbitStarTop]} />
         <View style={[styles.orbitStar, styles.orbitStarBottom]} />
@@ -61,7 +123,7 @@ function CelestialEmblem() {
           <View style={styles.twinHeartRight} />
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -313,36 +375,38 @@ export default function HomeScreen() {
                   </Pressable>
                 );
               })}
-            </View>
 
-            {/* Love Letters Card */}
-            <Pressable
-              onPress={() => handleNavigate('/letters')}
-              accessibilityRole="button"
-              accessibilityLabel={`${t('home.destinations.letters.title')}. ${t('home.destinations.letters.subtitle')}`}
-              accessibilityHint={t('home.openLettersHint')}
-              style={({ pressed }) => [styles.lettersCardPressable, pressed && styles.cardPressed]}
-            >
-              <CelestialCard highlighted style={styles.lettersCard}>
-                <View style={styles.gameRow}>
-                  <View
-                    style={[styles.symbolBadge, { borderColor: colors.accent.rose }]}
-                    accessibilityElementsHidden
-                  >
-                    <Text style={[styles.symbolText, { color: colors.accent.rose }]}>✧</Text>
+              {/* Love Letters Card */}
+              <Pressable
+                onPress={() => handleNavigate('/letters')}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.destinations.letters.title')}. ${t('home.destinations.letters.subtitle')}`}
+                accessibilityHint={t('home.openLettersHint')}
+                style={({ pressed }) => [pressed && styles.cardPressed]}
+              >
+                <CelestialCard highlighted style={styles.gameCard}>
+                  <View style={styles.gameRow}>
+                    <View
+                      style={[styles.symbolBadge, { borderColor: colors.accent.rose }]}
+                      accessibilityElementsHidden
+                    >
+                      <Text style={[styles.symbolText, { color: colors.accent.rose }]}>✧</Text>
+                    </View>
+                    <View style={styles.gameTextBlock}>
+                      <Text style={styles.cardTitle}>
+                        {t('home.destinations.letters.title')}
+                      </Text>
+                      <Text style={styles.cardSubtitle} numberOfLines={2}>
+                        {t('home.destinations.letters.subtitle')}
+                      </Text>
+                    </View>
+                    <View style={styles.rewardChip}>
+                      <Text style={styles.rewardChipText}>+3 ★</Text>
+                    </View>
                   </View>
-                  <View style={styles.gameTextBlock}>
-                    <Text style={styles.cardTitle}>
-                      {t('home.destinations.letters.title')}
-                    </Text>
-                    <Text style={styles.cardSubtitle}>
-                      {t('home.destinations.letters.subtitle')}
-                    </Text>
-                  </View>
-                  <OrbitBadge label={t('home.statusOpen')} tone="accent" />
-                </View>
-              </CelestialCard>
-            </Pressable>
+                </CelestialCard>
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -655,16 +719,6 @@ const styles = StyleSheet.create({
   memoriesTextBlock: {
     flex: 1,
     gap: 2,
-  },
-  lettersCardPressable: {
-    marginBottom: spacing.md,
-  },
-  lettersCard: {
-    paddingVertical: spacing.lg,
-    backgroundColor: 'rgba(20, 24, 52, 0.64)',
-    ...(Platform.OS === 'web'
-      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
-      : null),
   },
   cardPressed: {
     opacity: 0.88,

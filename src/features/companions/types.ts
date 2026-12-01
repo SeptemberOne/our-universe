@@ -26,7 +26,7 @@ export type CompanionFlightPhase =
   | 'away'
   | 'returning';
 
-export type ScreenEdge = 'left' | 'right' | 'top';
+export type ScreenEdge = 'left' | 'right' | 'top' | 'bottom';
 
 export interface CompanionPoint {
   readonly x: number;
@@ -87,6 +87,7 @@ export interface CompanionRuntimeState {
   readonly animation: CompanionAnimationState;
   readonly flightPhase: CompanionFlightPhase;
   readonly flightCurve: FlightBezierCurve | null;
+  readonly tapAwayVector?: CompanionPoint | null;
   readonly lastExitEdge: ScreenEdge | null;
   readonly speedPxPerSec: number;
   readonly moveDurationMs: number;

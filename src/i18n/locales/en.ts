@@ -682,7 +682,7 @@ export const en = {
   dreamGarden: {
     title: 'Dream Garden',
     badge: 'Shared sanctuary',
-    subtitle: 'Collect stars by playing games together and decorate your moonlit sanctuary.',
+    subtitle: 'Collect stars by playing games and decorate your garden.',
     backLabel: 'Back',
     backAccessibility: 'Back to Our Universe home',
     backHome: 'Back to Our Universe',

@@ -375,31 +375,48 @@ function resolveFacing(fromX: number, toX: number, fallback: CompanionFacing): C
 }
 
 /**
- * Step 1 of tap fly-away: surprised reaction before accelerating into curved flight.
+ * Step 1 of tap fly-away: surprised reaction before accelerating into curved flight
+ * directly away from the tap position.
  */
 export function startTapFlyAway(
   self: CompanionRuntimeState,
   currentPos: CompanionPoint,
+  tapPoint?: CompanionPoint,
 ): CompanionRuntimeState {
+  const centerX = currentPos.x + COMPANION_HALF;
+  const centerY = currentPos.y + COMPANION_HALF;
+
+  let awayVector: CompanionPoint | null = null;
+  if (tapPoint) {
+    const dx = centerX - tapPoint.x;
+    const dy = centerY - tapPoint.y;
+    const mag = Math.hypot(dx, dy);
+    awayVector = mag >= 2 ? { x: dx / mag, y: dy / mag } : { x: 0, y: -1 };
+  }
+
   return {
     ...self,
     x: currentPos.x,
     y: currentPos.y,
     targetX: currentPos.x,
     targetY: currentPos.y,
-    targetYawRad: 0, // turns briefly toward viewer in surprise
+    targetYawRad: awayVector
+      ? computeYawForVector(awayVector.x, awayVector.y, self.targetYawRad)
+      : 0,
     animation: 'surprised',
     flightPhase: 'surprised_takeoff',
     flightCurve: null,
+    tapAwayVector: awayVector,
     moveDurationMs: 0,
-    holdDurationMs: self.id === 'sol' ? 360 : 440,
+    holdDurationMs: self.id === 'sol' ? 140 : 180,
     isInteractingWithPartner: false,
   };
 }
 
 /**
  * Step 2 of tap fly-away: build a varied curved quadratic Bézier trajectory off-screen.
- * Luna flies gracefully; Sol swoops faster along a more adventurous arc.
+ * When triggered by a tap, the initial flight tangent points directly away from the tap
+ * position and curves smoothly off-screen.
  */
 export function buildFlyAwayDeparture(input: {
   readonly self: CompanionRuntimeState;
@@ -411,35 +428,84 @@ export function buildFlyAwayDeparture(input: {
   const isSol = self.id === 'sol';
   const p0: CompanionPoint = { x: self.x, y: self.y };
 
-  const edges: readonly ScreenEdge[] = ['left', 'right', 'top'];
-  const exitEdge = edges[Math.floor(rand() * edges.length)] ?? 'top';
-
+  let exitEdge: ScreenEdge;
   let p2: CompanionPoint;
-  if (exitEdge === 'left') {
-    p2 = {
-      x: -OFFSCREEN_MARGIN,
-      y: Math.max(40, Math.min(bounds.height * 0.72, p0.y - 80 + (rand() - 0.5) * 180)),
+  let control: CompanionPoint;
+
+  if (self.tapAwayVector) {
+    const { x: dirX, y: dirY } = self.tapAwayVector;
+    const minX = -OFFSCREEN_MARGIN;
+    const maxX = bounds.width + OFFSCREEN_MARGIN;
+    const minY = -OFFSCREEN_MARGIN;
+    const maxY = bounds.height + OFFSCREEN_MARGIN;
+
+    const candidates: { readonly edge: ScreenEdge; readonly t: number }[] = [];
+    if (dirX < -1e-4) {
+      candidates.push({ edge: 'left', t: Math.max(40, (minX - p0.x) / dirX) });
+    } else if (dirX > 1e-4) {
+      candidates.push({ edge: 'right', t: Math.max(40, (maxX - p0.x) / dirX) });
+    }
+    if (dirY < -1e-4) {
+      candidates.push({ edge: 'top', t: Math.max(40, (minY - p0.y) / dirY) });
+    } else if (dirY > 1e-4) {
+      candidates.push({ edge: 'bottom', t: Math.max(40, (maxY - p0.y) / dirY) });
+    }
+
+    candidates.sort((a, b) => a.t - b.t);
+    const chosen = candidates[0] ?? { edge: 'top' as ScreenEdge, t: 320 };
+    exitEdge = chosen.edge;
+
+    const rayEndX = p0.x + dirX * chosen.t;
+    const rayEndY = p0.y + dirY * chosen.t;
+
+    // Subtle playful arc on the exit endpoint while control strictly follows tapAwayVector,
+    // so initial velocity tangent is strictly away from the tap position.
+    const perpX = -dirY;
+    const perpY = dirX;
+    const arcAmount = (rand() < 0.5 ? -1 : 1) * (isSol ? 52 : 34);
+    const controlDist = Math.max(90, chosen.t * 0.45);
+    control = {
+      x: p0.x + dirX * controlDist,
+      y: p0.y + dirY * controlDist,
     };
-  } else if (exitEdge === 'right') {
-    p2 = {
-      x: bounds.width + OFFSCREEN_MARGIN,
-      y: Math.max(40, Math.min(bounds.height * 0.72, p0.y - 80 + (rand() - 0.5) * 180)),
-    };
+
+    let endX = rayEndX + perpX * arcAmount;
+    let endY = rayEndY + perpY * arcAmount;
+    if (exitEdge === 'left') endX = Math.min(minX, endX);
+    if (exitEdge === 'right') endX = Math.max(maxX, endX);
+    if (exitEdge === 'top') endY = Math.min(minY, endY);
+    if (exitEdge === 'bottom') endY = Math.max(maxY, endY);
+    p2 = { x: endX, y: endY };
   } else {
-    p2 = {
-      x: Math.max(24, Math.min(bounds.width - 24, p0.x + (rand() - 0.5) * 260)),
-      y: -OFFSCREEN_MARGIN,
+    const edges: readonly ScreenEdge[] = ['left', 'right', 'top'];
+    exitEdge = edges[Math.floor(rand() * edges.length)] ?? 'top';
+
+    if (exitEdge === 'left') {
+      p2 = {
+        x: -OFFSCREEN_MARGIN,
+        y: Math.max(40, Math.min(bounds.height * 0.72, p0.y - 80 + (rand() - 0.5) * 180)),
+      };
+    } else if (exitEdge === 'right') {
+      p2 = {
+        x: bounds.width + OFFSCREEN_MARGIN,
+        y: Math.max(40, Math.min(bounds.height * 0.72, p0.y - 80 + (rand() - 0.5) * 180)),
+      };
+    } else {
+      p2 = {
+        x: Math.max(24, Math.min(bounds.width - 24, p0.x + (rand() - 0.5) * 260)),
+        y: -OFFSCREEN_MARGIN,
+      };
+    }
+
+    const midX = (p0.x + p2.x) * 0.5;
+    const midY = (p0.y + p2.y) * 0.5;
+    const arcScale = isSol ? 125 : 78;
+    const curveSign = rand() < 0.5 ? -1 : 1;
+    control = {
+      x: midX + curveSign * (32 + rand() * arcScale * 0.65),
+      y: midY - (36 + rand() * arcScale * 0.75),
     };
   }
-
-  const midX = (p0.x + p2.x) * 0.5;
-  const midY = (p0.y + p2.y) * 0.5;
-  const arcScale = isSol ? 125 : 78;
-  const curveSign = rand() < 0.5 ? -1 : 1;
-  const control: CompanionPoint = {
-    x: midX + curveSign * (32 + rand() * arcScale * 0.65),
-    y: midY - (36 + rand() * arcScale * 0.75),
-  };
 
   const curve: FlightBezierCurve = { p0, control, p2, exitEdge };
   const initialTangent = evaluateQuadraticBezierTangent(curve, 0.15);
@@ -456,6 +522,7 @@ export function buildFlyAwayDeparture(input: {
     animation: 'flying',
     flightPhase: 'flying_away',
     flightCurve: curve,
+    tapAwayVector: null,
     lastExitEdge: exitEdge,
     moveDurationMs: flightDurationMs,
     holdDurationMs: flightDurationMs,
