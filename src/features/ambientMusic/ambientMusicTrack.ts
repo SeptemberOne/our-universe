@@ -6,7 +6,7 @@ export const AMBIENT_TRACK_REQUIREMENTS = {
   instruments: ['guzheng', 'bamboo flute (dizi)', 'soft strings', 'subtle atmospheric pads'],
   vocals: false,
   seamlessLoop: true,
-  recommendedVolume: 0.28,
+  recommendedVolume: 0.5,
   webDropInPath: `public${AMBIENT_WEB_TRACK_PATH}`,
   nativeDropInPath: AMBIENT_NATIVE_ASSET_DOC_PATH,
 } as const;

@@ -188,7 +188,7 @@ export function AmbientMusicProvider({ children }: { children: ReactNode }) {
     if (!nextPlaying) {
       isPlayingRef.current = false;
       setIsPlaying(false);
-      const startVolume = audio.volume;
+      const startVolume = Math.min(audio.volume, AMBIENT_MUSIC_TARGET_VOLUME);
       animateVolume(audio, startVolume, 0, AMBIENT_MUSIC_FADE_OUT_MS, () => {
         if (operationIdRef.current === operationId) {
           audio.pause();

@@ -1,5 +1,5 @@
 export const AMBIENT_MUSIC_STORAGE_KEY = 'our-universe:ambient-music-enabled';
-export const AMBIENT_MUSIC_TARGET_VOLUME = 0.28;
+export const AMBIENT_MUSIC_TARGET_VOLUME = 0.5;
 export const AMBIENT_MUSIC_FADE_IN_MS = 1400;
 export const AMBIENT_MUSIC_FADE_OUT_MS = 700;
 

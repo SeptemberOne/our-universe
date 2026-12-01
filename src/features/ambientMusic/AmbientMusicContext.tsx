@@ -224,7 +224,7 @@ export function AmbientMusicProvider({ children }: { children: ReactNode }) {
       setIsPlaying(false);
       const player = playerRef.current;
       if (player) {
-        const startVolume = player.volume;
+        const startVolume = Math.min(player.volume, AMBIENT_MUSIC_TARGET_VOLUME);
         animateVolume(player, startVolume, 0, AMBIENT_MUSIC_FADE_OUT_MS, () => {
           if (operationIdRef.current === operationId) {
             try {
