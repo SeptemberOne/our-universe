@@ -2,6 +2,7 @@ export type PreferredLanguage = 'en' | 'zh-CN';
 export type CoupleMemberRole = 'creator' | 'partner';
 export type CoupleInvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
 export type LoveLetterType = 'love_letter' | 'open_when' | 'love_note';
+export type LoveLetterRewardMode = 'legacy_open' | 'create';
 
 export interface Database {
   public: {
@@ -167,6 +168,7 @@ export interface Database {
           body: string;
           letter_type: LoveLetterType;
           open_when_category: string | null;
+          reward_mode: LoveLetterRewardMode;
           created_at: string;
           updated_at: string;
         };
@@ -306,6 +308,43 @@ export interface Database {
           },
         ];
       };
+      letter_star_reward_claims: {
+        Row: {
+          id: string;
+          couple_id: string;
+          letter_id: string;
+          user_id: string;
+          reward_type: 'legacy_open' | 'create';
+          stars_awarded: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          couple_id: string;
+          letter_id: string;
+          user_id: string;
+          reward_type: 'legacy_open' | 'create';
+          stars_awarded: number;
+          created_at?: string;
+        };
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'letter_star_reward_claims_couple_id_fkey';
+            columns: ['couple_id'];
+            isOneToOne: false;
+            referencedRelation: 'couples';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'letter_star_reward_claims_letter_id_fkey';
+            columns: ['letter_id'];
+            isOneToOne: false;
+            referencedRelation: 'love_letters';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       star_reward_claims: {
         Row: {
           id: string;
@@ -435,6 +474,13 @@ export interface Database {
       claim_game_star_reward: {
         Args: {
           p_game_type: 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+        };
+        Returns: Record<string, unknown>;
+      };
+      claim_letter_star_reward: {
+        Args: {
+          p_letter_id: string;
+          p_trigger: 'open' | 'create';
         };
         Returns: Record<string, unknown>;
       };

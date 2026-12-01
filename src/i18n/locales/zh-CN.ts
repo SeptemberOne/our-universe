@@ -460,7 +460,10 @@ export const zhCN: TranslationSchema = {
     backAccessibility: '返回我们的宇宙首页',
     refreshLabel: '刷新',
     refreshAccessibility: '刷新已保存的情书与便签',
-    writeButton: '✦ 写一封信',
+    writeButton: '写一封信',
+    starReward: {
+      earned: '+{{stars}} 颗星星',
+    },
     loading: '正在轻启你们的星光信封…',
     loadErrorTitle: '无法加载信件列表',
     retryLabel: '重试',

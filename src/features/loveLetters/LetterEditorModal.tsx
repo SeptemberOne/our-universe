@@ -18,11 +18,8 @@ import { CelestialInput } from '@/components/CelestialInput';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 import { decodeOpenWhenCategory, validateLoveLetterInput } from './loveLetterLogic';
 import {
-  LOVE_LETTER_TYPES,
   MAX_LETTER_BODY_LENGTH,
   MAX_LETTER_TITLE_LENGTH,
-  MAX_OPEN_WHEN_CUSTOM_LENGTH,
-  OPEN_WHEN_PRESETS,
   type LoveLetterRecord,
   type LoveLetterType,
   type OpenWhenPresetKey,
@@ -57,42 +54,34 @@ export function LetterEditorModal({
 
   const initialDecoded = decodeOpenWhenCategory(initialLetter?.openWhenCategory);
 
-  const [letterType, setLetterType] = useState<LoveLetterType>(
-    () => initialLetter?.letterType ?? 'love_letter',
-  );
-  const [openWhenSelection, setOpenWhenSelection] = useState<OpenWhenPresetKey | 'custom'>(() => {
-    if (initialDecoded.kind === 'preset') {
-      return initialDecoded.preset;
-    }
-    if (initialDecoded.kind === 'custom') {
-      return 'custom';
-    }
-    return 'miss_me';
-  });
-  const [customOccasion, setCustomOccasion] = useState<string>(() =>
-    initialDecoded.kind === 'custom' ? initialDecoded.label : '',
-  );
+  // Newly created letters always use the standard 'love_letter' type.
+  // Existing letters keep their original type & occasion metadata intact when edited.
+  const preservedLetterType: LoveLetterType =
+    mode === 'edit' && initialLetter ? initialLetter.letterType : 'love_letter';
+  const preservedOpenWhenSelection: OpenWhenPresetKey | 'custom' | null =
+    preservedLetterType === 'open_when'
+      ? initialDecoded.kind === 'preset'
+        ? initialDecoded.preset
+        : initialDecoded.kind === 'custom'
+          ? 'custom'
+          : 'miss_me'
+      : null;
+  const preservedCustomOccasion =
+    preservedLetterType === 'open_when' && initialDecoded.kind === 'custom'
+      ? initialDecoded.label
+      : '';
+
   const [title, setTitle] = useState<string>(() => initialLetter?.title ?? '');
   const [body, setBody] = useState<string>(() => initialLetter?.body ?? '');
   const [validationError, setValidationError] = useState<string | null>(null);
-
-  const handleSelectType = useCallback((nextType: LoveLetterType) => {
-    setLetterType(nextType);
-    setValidationError(null);
-  }, []);
-
-  const handleSelectPreset = useCallback((choice: OpenWhenPresetKey | 'custom') => {
-    setOpenWhenSelection(choice);
-    setValidationError(null);
-  }, []);
 
   const handleSave = useCallback(async () => {
     const validation = validateLoveLetterInput({
       title,
       body,
-      letterType,
-      openWhenSelection: letterType === 'open_when' ? openWhenSelection : null,
-      customOccasion,
+      letterType: preservedLetterType,
+      openWhenSelection: preservedOpenWhenSelection,
+      customOccasion: preservedCustomOccasion,
     });
 
     if (!validation.ok) {
@@ -104,10 +93,18 @@ export function LetterEditorModal({
       title: validation.value.title,
       body: validation.value.body,
       letterType: validation.value.letterType,
-      openWhenSelection: letterType === 'open_when' ? openWhenSelection : null,
-      customOccasion,
+      openWhenSelection: preservedOpenWhenSelection,
+      customOccasion: preservedCustomOccasion,
     });
-  }, [body, customOccasion, letterType, onSubmit, openWhenSelection, t, title]);
+  }, [
+    body,
+    onSubmit,
+    preservedCustomOccasion,
+    preservedLetterType,
+    preservedOpenWhenSelection,
+    t,
+    title,
+  ]);
 
   const activeError = validationError ?? serverError;
 
@@ -144,96 +141,6 @@ export function LetterEditorModal({
               {activeError ? (
                 <View style={styles.errorBanner} accessibilityLiveRegion="polite">
                   <Text style={styles.errorText}>{activeError}</Text>
-                </View>
-              ) : null}
-
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>{t('loveLetters.editor.typeLabel')}</Text>
-                <View style={styles.chipRow}>
-                  {LOVE_LETTER_TYPES.map((typeOption) => {
-                    const selected = letterType === typeOption;
-                    return (
-                      <Pressable
-                        key={typeOption}
-                        onPress={() => handleSelectType(typeOption)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        style={({ pressed }) => [
-                          styles.chip,
-                          selected && styles.chipSelected,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                          {t(`loveLetters.types.${typeOption}`)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {letterType === 'open_when' ? (
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>{t('loveLetters.editor.occasionLabel')}</Text>
-                  <View style={styles.chipRow}>
-                    {OPEN_WHEN_PRESETS.map((preset) => {
-                      const selected = openWhenSelection === preset;
-                      return (
-                        <Pressable
-                          key={preset}
-                          onPress={() => handleSelectPreset(preset)}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected }}
-                          style={({ pressed }) => [
-                            styles.chip,
-                            selected && styles.chipTealSelected,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <Text
-                            style={[styles.chipText, selected && styles.chipTealTextSelected]}
-                          >
-                            {t(`loveLetters.openWhenPresets.${preset}`)}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                    <Pressable
-                      onPress={() => handleSelectPreset('custom')}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: openWhenSelection === 'custom' }}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        openWhenSelection === 'custom' && styles.chipTealSelected,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          openWhenSelection === 'custom' && styles.chipTealTextSelected,
-                        ]}
-                      >
-                        {t('loveLetters.editor.customOccasionChip')}
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  {openWhenSelection === 'custom' ? (
-                    <View style={styles.customInputWrap}>
-                      <CelestialInput
-                        label={t('loveLetters.editor.customOccasionLabel')}
-                        placeholder={t('loveLetters.editor.customOccasionPlaceholder')}
-                        value={customOccasion}
-                        onChangeText={(text) => {
-                          setCustomOccasion(text);
-                          setValidationError(null);
-                        }}
-                        maxLength={MAX_OPEN_WHEN_CUSTOM_LENGTH}
-                      />
-                    </View>
-                  ) : null}
                 </View>
               ) : null}
 
@@ -371,46 +278,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.text.secondary,
     fontWeight: '600',
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs + 2,
-  },
-  chip: {
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    backgroundColor: colors.surface.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  chipSelected: {
-    backgroundColor: colors.surface.pillActive,
-    borderColor: colors.border.accent,
-  },
-  chipTealSelected: {
-    backgroundColor: 'rgba(114, 214, 201, 0.16)',
-    borderColor: 'rgba(114, 214, 201, 0.55)',
-  },
-  chipText: {
-    ...typography.caption,
-    color: colors.text.secondary,
-    fontWeight: '600',
-  },
-  chipTextSelected: {
-    color: colors.text.accent,
-    fontWeight: '700',
-  },
-  chipTealTextSelected: {
-    color: colors.accent.teal,
-    fontWeight: '700',
-  },
-  customInputWrap: {
-    marginTop: spacing.xs,
   },
   bodyInput: {
     minHeight: 168,

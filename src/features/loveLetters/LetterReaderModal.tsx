@@ -24,6 +24,10 @@ import { CelestialCard } from '@/components/CelestialCard';
 import { OrbitBadge } from '@/components/OrbitBadge';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 import { resolveReaderContentLanguage } from './letterTranslationLogic';
+import {
+  LetterStarRewardToast,
+  type LetterStarRewardToastEvent,
+} from './LetterStarRewardToast';
 import { decodeOpenWhenCategory } from './loveLetterLogic';
 import type { LetterLanguage, LoveLetterRecord } from './types';
 import { useLetterTranslation } from './useLetterTranslation';
@@ -36,6 +40,7 @@ interface LetterReaderModalProps {
   readonly authorLabel: string;
   readonly dateLabel: string;
   readonly isDeleting: boolean;
+  readonly starRewardEvent?: LetterStarRewardToastEvent | null;
   readonly onClose: () => void;
   readonly onEdit: (letter: LoveLetterRecord) => void;
   readonly onDelete: (letterId: string) => Promise<void>;
@@ -49,6 +54,7 @@ export function LetterReaderModal({
   authorLabel,
   dateLabel,
   isDeleting,
+  starRewardEvent = null,
   onClose,
   onEdit,
   onDelete,
@@ -183,6 +189,8 @@ export function LetterReaderModal({
                     <Text style={styles.closeText}>{t('loveLetters.reader.close')}</Text>
                   </Pressable>
                 </View>
+
+                {starRewardEvent ? <LetterStarRewardToast event={starRewardEvent} /> : null}
 
                 <View style={styles.languageToggleRow}>
                   <Pressable

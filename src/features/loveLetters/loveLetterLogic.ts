@@ -1,8 +1,11 @@
 import type { CoupleMemberWithProfile } from '../couple/types';
 import type {
   LetterFilter,
+  LetterStarRewardClaimOutcome,
   LoveLetterErrorKey,
   LoveLetterRecord,
+  LoveLetterRewardTrigger,
+  LoveLetterRewardType,
   LoveLetterRow,
   LoveLetterType,
   LoveLetterValidationErrorKey,
@@ -227,8 +230,90 @@ export function mapRowToLoveLetter(row: LoveLetterRow): LoveLetterRecord {
     body: row.body,
     letterType: row.letter_type,
     openWhenCategory: row.open_when_category,
+    ...(row.reward_mode ? { rewardMode: row.reward_mode } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+export const LOVE_LETTER_STAR_REWARD = 2;
+
+export function parseLetterStarRewardResponse(
+  raw: unknown,
+): LetterStarRewardClaimOutcome | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (
+    typeof record.awarded !== 'boolean' ||
+    typeof record.alreadyClaimed !== 'boolean' ||
+    typeof record.eligible !== 'boolean' ||
+    typeof record.starsAwarded !== 'number' ||
+    typeof record.starBalance !== 'number' ||
+    typeof record.lifetimeStars !== 'number' ||
+    typeof record.letterId !== 'string'
+  ) {
+    return null;
+  }
+
+  const rawRewardType = record.rewardType;
+  let rewardType: LoveLetterRewardType | null = null;
+  if (rawRewardType === 'legacy_open' || rawRewardType === 'create') {
+    rewardType = rawRewardType;
+  } else if (rawRewardType !== null && rawRewardType !== undefined) {
+    return null;
+  }
+
+  const expectedStars = record.awarded ? LOVE_LETTER_STAR_REWARD : 0;
+  if (record.starsAwarded !== expectedStars) {
+    return null;
+  }
+
+  return {
+    awarded: record.awarded,
+    alreadyClaimed: record.alreadyClaimed,
+    eligible: record.eligible,
+    starsAwarded: record.starsAwarded,
+    starBalance: record.starBalance,
+    lifetimeStars: record.lifetimeStars,
+    letterId: record.letterId,
+    rewardType,
+  };
+}
+
+export function createLetterStarRewardClaimer(
+  executeClaim: (
+    letterId: string,
+    trigger: LoveLetterRewardTrigger,
+  ) => Promise<LoveLetterResult<LetterStarRewardClaimOutcome>>,
+) {
+  const inFlight = new Map<string, Promise<LoveLetterResult<LetterStarRewardClaimOutcome>>>();
+
+  return function claim(
+    letterId: string,
+    trigger: LoveLetterRewardTrigger,
+  ): Promise<LoveLetterResult<LetterStarRewardClaimOutcome>> {
+    const cleanId = letterId.trim().toLowerCase();
+    if (!isValidLetterUuid(cleanId)) {
+      return Promise.resolve({ ok: false, errorKey: 'notFound' });
+    }
+
+    const key = `${cleanId}:${trigger}`;
+    const existing = inFlight.get(key);
+    if (existing) {
+      return existing;
+    }
+
+    const work = executeClaim(cleanId, trigger).finally(() => {
+      if (inFlight.get(key) === work) {
+        inFlight.delete(key);
+      }
+    });
+
+    inFlight.set(key, work);
+    return work;
   };
 }
 

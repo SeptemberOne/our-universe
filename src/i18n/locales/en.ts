@@ -459,7 +459,10 @@ export const en = {
     backAccessibility: 'Back to Our Universe home',
     refreshLabel: 'Refresh',
     refreshAccessibility: 'Refresh saved love letters',
-    writeButton: '✦ Write a Letter',
+    writeButton: 'Write a Letter',
+    starReward: {
+      earned: '+{{stars}} Stars',
+    },
     loading: 'Gathering your sealed starlight envelopes…',
     loadErrorTitle: 'Could not load your letters',
     retryLabel: 'Try Again',

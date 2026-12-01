@@ -1,17 +1,24 @@
 import { getSupabaseClient } from '@/lib/supabase';
 import {
+  createLetterStarRewardClaimer,
   executeCreateLoveLetter,
   executeDeleteLoveLetter,
   executeListLoveLetters,
   executeUpdateLoveLetter,
   mapLoveLetterErrorToKey,
+  parseLetterStarRewardResponse,
   type LoveLetterRepository,
   type LoveLetterResult,
 } from './loveLetterLogic';
-import type { LoveLetterRecord, OpenWhenPresetKey } from './types';
+import type {
+  LetterStarRewardClaimOutcome,
+  LoveLetterRecord,
+  LoveLetterRewardTrigger,
+  OpenWhenPresetKey,
+} from './types';
 
 const LOVE_LETTER_COLUMNS =
-  'id, couple_id, author_id, title, body, letter_type, open_when_category, created_at, updated_at';
+  'id, couple_id, author_id, title, body, letter_type, open_when_category, reward_mode, created_at, updated_at';
 
 function createSupabaseLoveLetterRepository(): LoveLetterRepository | null {
   const client = getSupabaseClient();
@@ -175,3 +182,43 @@ export async function deleteLoveLetter(input: {
   }
   return executeDeleteLoveLetter(repo, input);
 }
+
+/**
+ * Claim the 2-star Love Letter reward via atomic Supabase RPC.
+ * Coalesces simultaneous duplicate requests for the same (letterId, trigger).
+ */
+export const claimLetterStarReward = createLetterStarRewardClaimer(
+  async (
+    letterId: string,
+    trigger: LoveLetterRewardTrigger,
+  ): Promise<LoveLetterResult<LetterStarRewardClaimOutcome>> => {
+    const client = getSupabaseClient();
+    if (!client) {
+      return { ok: false, errorKey: 'notConfigured' };
+    }
+
+    try {
+      const { data, error } = await client.rpc('claim_letter_star_reward', {
+        p_letter_id: letterId,
+        p_trigger: trigger,
+      });
+
+      if (error) {
+        return {
+          ok: false,
+          errorKey: mapLoveLetterErrorToKey(error.message, error.code),
+        };
+      }
+
+      const parsed = parseLetterStarRewardResponse(data);
+      if (!parsed) {
+        return { ok: false, errorKey: 'unknown' };
+      }
+
+      return { ok: true, data: parsed };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : undefined;
+      return { ok: false, errorKey: mapLoveLetterErrorToKey(message) };
+    }
+  },
+);

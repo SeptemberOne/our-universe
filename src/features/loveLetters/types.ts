@@ -17,6 +17,21 @@ export type OpenWhenPresetKey = (typeof OPEN_WHEN_PRESETS)[number];
 
 export type LetterFilter = 'all' | 'open_when' | 'love_letter' | 'love_note';
 
+export type LoveLetterRewardMode = 'legacy_open' | 'create';
+export type LoveLetterRewardTrigger = 'open' | 'create';
+export type LoveLetterRewardType = 'legacy_open' | 'create';
+
+export interface LetterStarRewardClaimOutcome {
+  readonly awarded: boolean;
+  readonly alreadyClaimed: boolean;
+  readonly eligible: boolean;
+  readonly starsAwarded: number;
+  readonly starBalance: number;
+  readonly lifetimeStars: number;
+  readonly letterId: string;
+  readonly rewardType: LoveLetterRewardType | null;
+}
+
 export interface LoveLetterRecord {
   readonly id: string;
   readonly coupleId: string;
@@ -25,6 +40,7 @@ export interface LoveLetterRecord {
   readonly body: string;
   readonly letterType: LoveLetterType;
   readonly openWhenCategory: string | null;
+  readonly rewardMode?: LoveLetterRewardMode;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -37,6 +53,7 @@ export interface LoveLetterRow {
   readonly body: string;
   readonly letter_type: LoveLetterType;
   readonly open_when_category: string | null;
+  readonly reward_mode?: LoveLetterRewardMode;
   readonly created_at: string;
   readonly updated_at: string;
 }

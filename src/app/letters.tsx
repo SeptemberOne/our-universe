@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -14,21 +14,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { LetterEditorModal } from '@/features/loveLetters/LetterEditorModal';
 import { LetterEnvelopeCard } from '@/features/loveLetters/LetterEnvelopeCard';
 import { LetterReaderModal } from '@/features/loveLetters/LetterReaderModal';
 import {
+  LetterStarRewardToast,
+  type LetterStarRewardToastEvent,
+} from '@/features/loveLetters/LetterStarRewardToast';
+import {
   decodeOpenWhenCategory,
-  filterLoveLetters,
   formatLetterDate,
-  groupOpenWhenLetters,
   resolveAuthorName,
 } from '@/features/loveLetters/loveLetterLogic';
+import { claimLetterStarReward } from '@/features/loveLetters/loveLetterService';
 import type {
-  LetterFilter,
   LoveLetterRecord,
   LoveLetterType,
   OpenWhenPresetKey,
@@ -37,7 +38,7 @@ import { useLoveLetters } from '@/features/loveLetters/useLoveLetters';
 import { getAppLanguage } from '@/i18n';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
-const FILTER_OPTIONS: readonly LetterFilter[] = ['all', 'open_when', 'love_note', 'love_letter'];
+const STAR_REWARD_TOAST_MS = 3600;
 
 export default function LoveLettersScreen() {
   const { t } = useTranslation();
@@ -61,8 +62,6 @@ export default function LoveLettersScreen() {
     deleteLetter,
   } = useLoveLetters();
 
-  const [activeFilter, setActiveFilter] = useState<LetterFilter>('all');
-  const [selectedOpenWhenCategory, setSelectedOpenWhenCategory] = useState<string | null>(null);
   const [readingLetterId, setReadingLetterId] = useState<string | null>(null);
   const [editorState, setEditorState] = useState<{
     readonly mode: 'create' | 'edit';
@@ -72,6 +71,60 @@ export default function LoveLettersScreen() {
   const [editorError, setEditorError] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [listStarReward, setListStarReward] = useState<LetterStarRewardToastEvent | null>(null);
+  const [readerStarReward, setReaderStarReward] = useState<LetterStarRewardToastEvent | null>(null);
+
+  const mountedRef = useRef(true);
+  const readingLetterIdRef = useRef<string | null>(null);
+  const listRewardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const readerRewardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    readingLetterIdRef.current = readingLetterId;
+  }, [readingLetterId]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (listRewardTimerRef.current) {
+        clearTimeout(listRewardTimerRef.current);
+      }
+      if (readerRewardTimerRef.current) {
+        clearTimeout(readerRewardTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showListStarReward = useCallback((stars: number) => {
+    if (!mountedRef.current || stars <= 0) {
+      return;
+    }
+    if (listRewardTimerRef.current) {
+      clearTimeout(listRewardTimerRef.current);
+    }
+    setListStarReward({ id: Date.now(), stars });
+    listRewardTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) {
+        setListStarReward(null);
+      }
+    }, STAR_REWARD_TOAST_MS);
+  }, []);
+
+  const showReaderStarReward = useCallback((stars: number) => {
+    if (!mountedRef.current || stars <= 0) {
+      return;
+    }
+    if (readerRewardTimerRef.current) {
+      clearTimeout(readerRewardTimerRef.current);
+    }
+    setReaderStarReward({ id: Date.now(), stars });
+    readerRewardTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) {
+        setReaderStarReward(null);
+      }
+    }, STAR_REWARD_TOAST_MS);
+  }, []);
 
   const coupleId = snapshot?.couple?.id ?? null;
   const members = useMemo(() => snapshot?.members ?? [], [snapshot?.members]);
@@ -99,38 +152,9 @@ export default function LoveLettersScreen() {
     [members, t, user?.id],
   );
 
-  const openWhenGroups = useMemo(() => groupOpenWhenLetters(letters), [letters]);
-
-  const effectiveOpenWhenCategory = useMemo(() => {
-    if (!selectedOpenWhenCategory) {
-      return null;
-    }
-    return openWhenGroups.some((g) => g.categoryKey === selectedOpenWhenCategory)
-      ? selectedOpenWhenCategory
-      : null;
-  }, [openWhenGroups, selectedOpenWhenCategory]);
-
-  const filteredLetters = useMemo(() => {
-    const base = filterLoveLetters(letters, activeFilter);
-    if (activeFilter === 'open_when' && effectiveOpenWhenCategory) {
-      return base.filter((item) => item.openWhenCategory === effectiveOpenWhenCategory);
-    }
-    return base;
-  }, [activeFilter, effectiveOpenWhenCategory, letters]);
-
   const readingLetter = useMemo(
     () => (readingLetterId ? (letters.find((item) => item.id === readingLetterId) ?? null) : null),
     [letters, readingLetterId],
-  );
-
-  const filterCounts = useMemo(
-    () => ({
-      all: letters.length,
-      open_when: letters.filter((item) => item.letterType === 'open_when').length,
-      love_note: letters.filter((item) => item.letterType === 'love_note').length,
-      love_letter: letters.filter((item) => item.letterType === 'love_letter').length,
-    }),
-    [letters],
   );
 
   const handleBack = useCallback(() => {
@@ -140,6 +164,38 @@ export default function LoveLettersScreen() {
       router.replace('/');
     }
   }, [router]);
+
+  const handleOpenLetter = useCallback(
+    (selected: LoveLetterRecord) => {
+      setReaderStarReward(null);
+      setReadingLetterId(selected.id);
+      readingLetterIdRef.current = selected.id;
+
+      // Newly created letters are rewarded at creation time and never on open.
+      if (selected.rewardMode === 'create') {
+        return;
+      }
+
+      void claimLetterStarReward(selected.id, 'open').then((res) => {
+        if (!mountedRef.current) {
+          return;
+        }
+        if (res.ok && res.data.awarded && res.data.starsAwarded > 0) {
+          if (readingLetterIdRef.current === selected.id) {
+            showReaderStarReward(res.data.starsAwarded);
+          } else {
+            showListStarReward(res.data.starsAwarded);
+          }
+        }
+      });
+    },
+    [showListStarReward, showReaderStarReward],
+  );
+
+  const handleCloseReader = useCallback(() => {
+    setReadingLetterId(null);
+    setReaderStarReward(null);
+  }, []);
 
   const handleOpenCreateEditor = useCallback(() => {
     setEditorError(null);
@@ -154,6 +210,7 @@ export default function LoveLettersScreen() {
 
   const handleOpenEditEditor = useCallback((letter: LoveLetterRecord) => {
     setReadingLetterId(null);
+    setReaderStarReward(null);
     setEditorError(null);
     setBannerError(null);
     setBannerSuccess(null);
@@ -187,10 +244,26 @@ export default function LoveLettersScreen() {
       setEditorError(null);
 
       if (editorState.mode === 'create') {
-        const res = await createLetter(input);
+        const res = await createLetter({
+          title: input.title,
+          body: input.body,
+          letterType: 'love_letter',
+          openWhenSelection: null,
+          customOccasion: '',
+        });
         if (res.ok) {
           setEditorState(null);
           setBannerSuccess(t('loveLetters.feedback.created'));
+
+          const rewardRes = await claimLetterStarReward(res.data.id, 'create');
+          if (
+            mountedRef.current &&
+            rewardRes.ok &&
+            rewardRes.data.awarded &&
+            rewardRes.data.starsAwarded > 0
+          ) {
+            showListStarReward(rewardRes.data.starsAwarded);
+          }
         } else {
           setEditorError(t(`loveLetters.errors.${res.errorKey}`));
         }
@@ -202,6 +275,7 @@ export default function LoveLettersScreen() {
         return;
       }
 
+      // Editing an existing letter never grants additional stars.
       const res = await updateLetter({
         id: target.id,
         ...input,
@@ -214,7 +288,7 @@ export default function LoveLettersScreen() {
         setEditorError(t(`loveLetters.errors.${res.errorKey}`));
       }
     },
-    [createLetter, editorState, t, updateLetter],
+    [createLetter, editorState, showListStarReward, t, updateLetter],
   );
 
   const handleDeleteLetter = useCallback(
@@ -224,21 +298,16 @@ export default function LoveLettersScreen() {
       const res = await deleteLetter(letterId);
       if (res.ok) {
         setReadingLetterId(null);
+        setReaderStarReward(null);
         setBannerSuccess(t('loveLetters.feedback.deleted'));
       } else {
         setReadingLetterId(null);
+        setReaderStarReward(null);
         setBannerError(t(`loveLetters.errors.${res.errorKey}`));
       }
     },
     [deleteLetter, t],
   );
-
-  const handleSelectFilter = useCallback((nextFilter: LetterFilter) => {
-    setActiveFilter(nextFilter);
-    if (nextFilter !== 'open_when') {
-      setSelectedOpenWhenCategory(null);
-    }
-  }, []);
 
   const isCoupleInitialLoading =
     authStatus === 'loading' || coupleStatus === 'loading' || coupleStatus === 'idle';
@@ -334,6 +403,8 @@ export default function LoveLettersScreen() {
           variant="primary"
         />
 
+        {listStarReward ? <LetterStarRewardToast event={listStarReward} /> : null}
+
         {bannerError ? (
           <View style={styles.errorBanner} accessibilityLiveRegion="polite">
             <Text style={styles.errorBannerText}>{bannerError}</Text>
@@ -344,93 +415,6 @@ export default function LoveLettersScreen() {
           <View style={styles.successBanner} accessibilityLiveRegion="polite">
             <Text style={styles.successBannerText}>{bannerSuccess}</Text>
           </View>
-        ) : null}
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          {FILTER_OPTIONS.map((filter) => {
-            const selected = activeFilter === filter;
-            return (
-              <Pressable
-                key={filter}
-                onPress={() => handleSelectFilter(filter)}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                style={({ pressed }) => [
-                  styles.filterPill,
-                  selected && styles.filterPillActive,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text
-                  style={[styles.filterPillText, selected && styles.filterPillTextActive]}
-                >
-                  {t(`loveLetters.filters.${filter}`, { count: filterCounts[filter] })}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {activeFilter === 'open_when' && openWhenGroups.length > 0 ? (
-          <CelestialCard style={styles.openWhenBrowser}>
-            <Text style={styles.openWhenHeading} accessibilityRole="header">
-              {t('loveLetters.openWhenSection.heading')}
-            </Text>
-            <Text style={styles.openWhenSubtitle}>
-              {t('loveLetters.openWhenSection.subtitle')}
-            </Text>
-            <View style={styles.occasionChipRow}>
-              <Pressable
-                onPress={() => setSelectedOpenWhenCategory(null)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: effectiveOpenWhenCategory === null }}
-                style={({ pressed }) => [
-                  styles.occasionChip,
-                  effectiveOpenWhenCategory === null && styles.occasionChipActive,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.occasionChipText,
-                    effectiveOpenWhenCategory === null && styles.occasionChipTextActive,
-                  ]}
-                >
-                  {t('loveLetters.openWhenSection.allOccasions')}
-                </Text>
-              </Pressable>
-              {openWhenGroups.map((group) => {
-                const selected = effectiveOpenWhenCategory === group.categoryKey;
-                const label = formatOccasionLabel(group.categoryKey) ?? group.categoryKey;
-                return (
-                  <Pressable
-                    key={group.categoryKey}
-                    onPress={() => setSelectedOpenWhenCategory(group.categoryKey)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    style={({ pressed }) => [
-                      styles.occasionChip,
-                      selected && styles.occasionChipActive,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.occasionChipText,
-                        selected && styles.occasionChipTextActive,
-                      ]}
-                    >
-                      {label} ({group.letters.length})
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </CelestialCard>
         ) : null}
 
         {letters.length === 0 ? (
@@ -445,16 +429,9 @@ export default function LoveLettersScreen() {
               variant="secondary"
             />
           </CelestialCard>
-        ) : filteredLetters.length === 0 ? (
-          <CelestialCard style={styles.statusCard}>
-            <Text style={styles.statusTitle} accessibilityRole="header">
-              {t('loveLetters.filteredEmpty.title')}
-            </Text>
-            <Text style={styles.statusBody}>{t('loveLetters.filteredEmpty.body')}</Text>
-          </CelestialCard>
         ) : (
           <View style={styles.lettersList}>
-            {filteredLetters.map((letter) => {
+            {letters.map((letter) => {
               const typeLabel = t(`loveLetters.types.${letter.letterType}`);
               const openWhenLabel = formatOccasionLabel(letter.openWhenCategory);
               const authorLabel = formatAuthor(letter.authorId);
@@ -481,7 +458,7 @@ export default function LoveLettersScreen() {
                   dateLabel={dateLabel}
                   openHintLabel={t('loveLetters.card.openHint')}
                   accessibilityLabel={accessibilityLabel}
-                  onOpen={(selected) => setReadingLetterId(selected.id)}
+                  onOpen={handleOpenLetter}
                 />
               );
             })}
@@ -527,14 +504,6 @@ export default function LoveLettersScreen() {
               ) : null}
             </View>
 
-            <View style={styles.header}>
-              <OrbitBadge label={t('loveLetters.badge')} tone="subtle" />
-              <Text style={styles.title} accessibilityRole="header">
-                {t('loveLetters.title')}
-              </Text>
-              <Text style={styles.tagline}>{t('loveLetters.tagline')}</Text>
-            </View>
-
             {bodyContent}
           </View>
         </ScrollView>
@@ -550,7 +519,8 @@ export default function LoveLettersScreen() {
           authorLabel={formatAuthor(readingLetter.authorId)}
           dateLabel={formatLetterDate(readingLetter.createdAt, currentLanguage)}
           isDeleting={mutatingId === readingLetter.id}
-          onClose={() => setReadingLetterId(null)}
+          starRewardEvent={readerStarReward}
+          onClose={handleCloseReader}
           onEdit={handleOpenEditEditor}
           onDelete={handleDeleteLetter}
         />
@@ -619,20 +589,6 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.78,
   },
-  header: {
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    color: colors.text.primary,
-  },
-  tagline: {
-    ...typography.body,
-    color: colors.accent.starlight,
-  },
   contentStack: {
     gap: spacing.md,
   },
@@ -676,75 +632,6 @@ const styles = StyleSheet.create({
   successBannerText: {
     ...typography.caption,
     color: colors.accent.teal,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingVertical: 2,
-  },
-  filterPill: {
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    backgroundColor: colors.surface.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterPillActive: {
-    backgroundColor: colors.surface.pillActive,
-    borderColor: colors.border.accent,
-  },
-  filterPillText: {
-    ...typography.caption,
-    color: colors.text.secondary,
-    fontWeight: '600',
-  },
-  filterPillTextActive: {
-    color: colors.text.accent,
-    fontWeight: '700',
-  },
-  openWhenBrowser: {
-    gap: spacing.sm,
-  },
-  openWhenHeading: {
-    ...typography.cardTitle,
-    color: colors.accent.teal,
-  },
-  openWhenSubtitle: {
-    ...typography.caption,
-    color: colors.text.secondary,
-  },
-  occasionChipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs + 2,
-    marginTop: spacing.xs,
-  },
-  occasionChip: {
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    backgroundColor: 'rgba(7, 11, 26, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  occasionChipActive: {
-    backgroundColor: 'rgba(114, 214, 201, 0.16)',
-    borderColor: 'rgba(114, 214, 201, 0.55)',
-  },
-  occasionChipText: {
-    ...typography.caption,
-    color: colors.text.secondary,
-    fontWeight: '600',
-  },
-  occasionChipTextActive: {
-    color: colors.accent.teal,
-    fontWeight: '700',
   },
   lettersList: {
     gap: spacing.md,
