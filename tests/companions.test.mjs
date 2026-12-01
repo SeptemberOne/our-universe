@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 
 import {
@@ -369,4 +372,13 @@ test('native 3D companion renderer falls back to genuine OpenGL ES 2.0 3D on Web
     m.geometry.dispose();
     m.material.dispose();
   }
+});
+
+test('3D companion models have no enclosing bubble/haloGlow shell', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const modelsSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/features/companions/companionModels3D.ts'),
+    'utf8',
+  );
+  assert.doesNotMatch(modelsSrc, /haloGlow/);
 });

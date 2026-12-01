@@ -35,7 +35,7 @@ interface ActorMotionTrack {
   trailAccumSec: number;
 }
 
-const MODEL_WORLD_SCALE = 23.5;
+const MODEL_WORLD_SCALE = 25.5;
 
 function easeInOutSine(t: number): number {
   return -(Math.cos(Math.PI * t) - 1) / 2;

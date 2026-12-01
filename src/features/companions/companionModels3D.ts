@@ -13,12 +13,11 @@ export interface CompanionRig3D {
   readonly leftEar: THREE.Group;
   readonly rightEar: THREE.Group;
   readonly tailPivot: THREE.Group;
-  readonly leftFoot: THREE.Mesh;
-  readonly rightFoot: THREE.Mesh;
+  readonly leftFoot: THREE.Group;
+  readonly rightFoot: THREE.Group;
   readonly openEyesGroup: THREE.Group;
   readonly happyEyesGroup: THREE.Group;
   readonly sleepEyesGroup: THREE.Group;
-  readonly haloGlow: THREE.Mesh;
   currentYawRad: number;
   currentPitchRad: number;
   currentRollRad: number;
@@ -45,79 +44,279 @@ export interface ParticleTrail3D {
 }
 
 /**
- * Create soft three-point celestial lighting so both 3D companions have volume,
- * gentle shading, and rim glow from every 360-degree viewing angle.
+ * Animated-film-style four-point celestial lighting so both companions have plush volume,
+ * luminous eyes, soft satin shading, and rim highlights from every 360-degree viewing angle.
  */
 export function createCelestialLighting(scene: THREE.Scene): void {
-  const hemi = new THREE.HemisphereLight(0xebe4ff, 0x1a2244, 1.15);
+  const hemi = new THREE.HemisphereLight(0xf6f0ff, 0x222a54, 1.35);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xfff6e5, 1.3);
-  keyLight.position.set(140, 220, 260);
+  const keyLight = new THREE.DirectionalLight(0xfff9ee, 1.35);
+  keyLight.position.set(130, 210, 280);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x9ed8ff, 0.9);
-  rimLight.position.set(-180, 120, -180);
+  const rimLight = new THREE.DirectionalLight(0xb8e6ff, 1.05);
+  rimLight.position.set(-190, 140, -170);
   scene.add(rimLight);
 
-  const warmFill = new THREE.DirectionalLight(0xf7d08a, 0.45);
-  warmFill.position.set(80, -140, 160);
+  const warmFill = new THREE.DirectionalLight(0xffdfb0, 0.55);
+  warmFill.position.set(90, -110, 190);
   scene.add(warmFill);
 }
 
-function createExpressiveEyes(
-  eyeColorHex: number,
-  catchlightSecondaryHex: number,
-): {
+/**
+ * Create a smooth, tapered, gently curved 3D feather mesh using LatheGeometry
+ * scaled into a sleek anatomical feather blade (no crude cones or blocks).
+ */
+function createFeatherGeometry(
+  length: number,
+  width: number,
+  thickness: number,
+): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(width * 0.42, length * 0.14),
+    new THREE.Vector2(width * 0.62, length * 0.38),
+    new THREE.Vector2(width * 0.54, length * 0.68),
+    new THREE.Vector2(width * 0.28, length * 0.89),
+    new THREE.Vector2(0.001, length),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 14);
+  geo.scale(1, 1, thickness / Math.max(0.01, width));
+
+  // Subtle organic backward camber along feather length
+  const pos = geo.attributes.position;
+  if (pos) {
+    for (let i = 0; i < pos.count; i += 1) {
+      const y = pos.getY(i);
+      const t = y / Math.max(0.001, length);
+      const bendZ = -Math.sin(t * Math.PI) * length * 0.09;
+      const sweepX = t * t * length * 0.12;
+      pos.setZ(i, pos.getZ(i) + bendZ);
+      pos.setX(i, pos.getX(i) + sweepX);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+  return geo;
+}
+
+/**
+ * Create a smooth, plush tapered fur tuft / hair lock with organic curvature.
+ */
+function createPlushTuftGeometry(
+  length: number,
+  baseRadius: number,
+  bendX: number,
+  bendZ: number,
+): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(baseRadius * 0.82, length * 0.16),
+    new THREE.Vector2(baseRadius, length * 0.36),
+    new THREE.Vector2(baseRadius * 0.72, length * 0.66),
+    new THREE.Vector2(baseRadius * 0.3, length * 0.88),
+    new THREE.Vector2(0.001, length),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 14);
+  const pos = geo.attributes.position;
+  if (pos) {
+    for (let i = 0; i < pos.count; i += 1) {
+      const t = pos.getY(i) / Math.max(0.001, length);
+      pos.setX(i, pos.getX(i) + bendX * t * t);
+      pos.setZ(i, pos.getZ(i) + bendZ * t * t);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+  return geo;
+}
+
+/**
+ * Build a sweeping multi-feather articulated 3D wing inspired by animated-film celestial sprites.
+ */
+function buildFeatheredWing(
+  side: -1 | 1,
+  outerMat: THREE.Material,
+  innerGlowMat: THREE.Material,
+): THREE.Group {
+  const wingGroup = new THREE.Group();
+
+  const specs = [
+    { len: 0.96, w: 0.21, angleZ: -0.62, angleY: -0.18, ox: 0.08, oy: 0.16, oz: -0.02 },
+    { len: 0.88, w: 0.2, angleZ: -0.92, angleY: -0.15, ox: 0.1, oy: 0.08, oz: -0.04 },
+    { len: 0.74, w: 0.18, angleZ: -1.24, angleY: -0.12, ox: 0.1, oy: -0.02, oz: -0.05 },
+    { len: 0.58, w: 0.16, angleZ: -1.56, angleY: -0.09, ox: 0.08, oy: -0.12, oz: -0.06 },
+    { len: 0.44, w: 0.14, angleZ: -1.86, angleY: -0.06, ox: 0.05, oy: -0.2, oz: -0.06 },
+  ];
+
+  specs.forEach((f, idx) => {
+    const featherGeo = createFeatherGeometry(f.len, f.w, 0.055);
+    const mat = idx >= 2 ? innerGlowMat : outerMat;
+    const mesh = new THREE.Mesh(featherGeo, mat);
+    mesh.position.set(side * f.ox, f.oy, f.oz);
+    mesh.rotation.z = side * f.angleZ;
+    mesh.rotation.y = side * f.angleY;
+    if (side === -1) {
+      mesh.scale.x = -1;
+    }
+    wingGroup.add(mesh);
+  });
+
+  // Soft glowing wing-shoulder covert plume so the wing integrates seamlessly into the back
+  const covert = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 14), innerGlowMat);
+  covert.scale.set(1.1, 0.85, 0.5);
+  covert.position.set(side * 0.12, 0.04, 0.01);
+  wingGroup.add(covert);
+
+  return wingGroup;
+}
+
+/**
+ * Animated-film-quality large expressive eyes with sclera, luminous colored iris,
+ * glossy dark pupil, curved upper lash rim, delicate eyebrows, and triple specular catchlights.
+ */
+function createFilmQualityEyes(options: {
+  readonly irisHex: number;
+  readonly irisEmissiveHex: number;
+  readonly pupilHex: number;
+  readonly lashHex: number;
+  readonly catchSecondaryHex: number;
+  readonly eyeY: number;
+  readonly eyeSpacing: number;
+  readonly eyeZ: number;
+  readonly eyeRadius: number;
+}): {
   readonly openEyesGroup: THREE.Group;
   readonly happyEyesGroup: THREE.Group;
   readonly sleepEyesGroup: THREE.Group;
 } {
+  const {
+    irisHex,
+    irisEmissiveHex,
+    pupilHex,
+    lashHex,
+    catchSecondaryHex,
+    eyeY,
+    eyeSpacing,
+    eyeZ,
+    eyeRadius,
+  } = options;
+
   const openEyesGroup = new THREE.Group();
   const happyEyesGroup = new THREE.Group();
   const sleepEyesGroup = new THREE.Group();
 
-  const eyeGeo = new THREE.SphereGeometry(0.145, 14, 12);
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: eyeColorHex,
-    roughness: 0.12,
-    metalness: 0.15,
+  const scleraGeo = new THREE.SphereGeometry(eyeRadius, 22, 18);
+  const scleraMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xebe6ff,
+    emissiveIntensity: 0.16,
+    roughness: 0.14,
   });
 
-  const catchGeo = new THREE.SphereGeometry(0.052, 8, 8);
-  const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const catch2Geo = new THREE.SphereGeometry(0.032, 8, 8);
-  const catch2Mat = new THREE.MeshBasicMaterial({ color: catchlightSecondaryHex });
+  const irisGeo = new THREE.SphereGeometry(eyeRadius * 0.86, 22, 18);
+  const irisMat = new THREE.MeshStandardMaterial({
+    color: irisHex,
+    emissive: irisEmissiveHex,
+    emissiveIntensity: 0.52,
+    roughness: 0.12,
+    metalness: 0.08,
+  });
 
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(eyeGeo, eyeMat);
-    eye.position.set(side * 0.23, 0.04, 0.52);
-    eye.scale.set(0.95, 1.12, 0.72);
-    openEyesGroup.add(eye);
+  const pupilGeo = new THREE.SphereGeometry(eyeRadius * 0.62, 18, 14);
+  const pupilMat = new THREE.MeshStandardMaterial({
+    color: pupilHex,
+    roughness: 0.08,
+    metalness: 0.12,
+  });
 
-    const c1 = new THREE.Mesh(catchGeo, catchMat);
-    c1.position.set(side * 0.23 + 0.04, 0.09, 0.61);
-    openEyesGroup.add(c1);
+  const lashMat = new THREE.MeshStandardMaterial({
+    color: lashHex,
+    roughness: 0.35,
+  });
 
-    const c2 = new THREE.Mesh(catch2Geo, catch2Mat);
-    c2.position.set(side * 0.23 - 0.04, -0.02, 0.6);
-    openEyesGroup.add(c2);
+  const catchMainGeo = new THREE.SphereGeometry(eyeRadius * 0.28, 12, 10);
+  const catchSubGeo = new THREE.SphereGeometry(eyeRadius * 0.15, 10, 8);
+  const catchPinGeo = new THREE.SphereGeometry(eyeRadius * 0.09, 8, 8);
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const secondaryMat = new THREE.MeshBasicMaterial({ color: catchSecondaryHex });
+
+  // Upper lash rim curve
+  const lashGeo = new THREE.TorusGeometry(
+    eyeRadius * 0.96,
+    eyeRadius * 0.12,
+    10,
+    20,
+    Math.PI * 0.92,
+  );
+  // Delicate eyebrow arc
+  const browGeo = new THREE.TorusGeometry(
+    eyeRadius * 0.72,
+    eyeRadius * 0.055,
+    8,
+    16,
+    Math.PI * 0.62,
+  );
+
+  for (const side of [-1, 1] as const) {
+    const eyeRoot = new THREE.Group();
+    eyeRoot.position.set(side * eyeSpacing, eyeY, eyeZ);
+    eyeRoot.rotation.y = side * 0.18;
+
+    const sclera = new THREE.Mesh(scleraGeo, scleraMat);
+    sclera.scale.set(1.0, 1.08, 0.56);
+    eyeRoot.add(sclera);
+
+    const iris = new THREE.Mesh(irisGeo, irisMat);
+    iris.scale.set(1.0, 1.06, 0.52);
+    iris.position.set(0, -0.008, eyeRadius * 0.22);
+    eyeRoot.add(iris);
+
+    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+    pupil.scale.set(1.0, 1.06, 0.5);
+    pupil.position.set(0, 0.006, eyeRadius * 0.38);
+    eyeRoot.add(pupil);
+
+    // Triple anime/film-style catchlights
+    const c1 = new THREE.Mesh(catchMainGeo, whiteMat);
+    c1.position.set(-eyeRadius * 0.28, eyeRadius * 0.3, eyeRadius * 0.6);
+    eyeRoot.add(c1);
+
+    const c2 = new THREE.Mesh(catchSubGeo, secondaryMat);
+    c2.position.set(eyeRadius * 0.26, -eyeRadius * 0.24, eyeRadius * 0.58);
+    eyeRoot.add(c2);
+
+    const c3 = new THREE.Mesh(catchPinGeo, whiteMat);
+    c3.position.set(eyeRadius * 0.22, eyeRadius * 0.24, eyeRadius * 0.62);
+    eyeRoot.add(c3);
+
+    // Soft curved upper eyelash + flick
+    const lash = new THREE.Mesh(lashGeo, lashMat);
+    lash.position.set(0, eyeRadius * 0.08, eyeRadius * 0.36);
+    lash.rotation.z = 0.08 - side * 0.08;
+    eyeRoot.add(lash);
+
+    // Subtle expressive eyebrow above eye
+    const brow = new THREE.Mesh(browGeo, lashMat);
+    brow.position.set(side * 0.02, eyeRadius * 0.96, eyeRadius * 0.24);
+    brow.rotation.z = Math.PI * 0.19 - side * 0.14;
+    eyeRoot.add(brow);
+
+    openEyesGroup.add(eyeRoot);
   }
 
-  // Happy arched eyes (3D torus arcs)
-  const arcGeo = new THREE.TorusGeometry(0.11, 0.03, 8, 14, Math.PI);
-  const arcMat = new THREE.MeshStandardMaterial({
-    color: 0x1c1538,
-    roughness: 0.4,
-  });
-
-  for (const side of [-1, 1]) {
-    const happyArc = new THREE.Mesh(arcGeo, arcMat);
-    happyArc.position.set(side * 0.23, 0.02, 0.57);
+  // Happy arched smiling eyes & peaceful sleeping eyes
+  const exprArcGeo = new THREE.TorusGeometry(eyeRadius * 0.72, eyeRadius * 0.12, 10, 18, Math.PI);
+  for (const side of [-1, 1] as const) {
+    const happyArc = new THREE.Mesh(exprArcGeo, lashMat);
+    happyArc.position.set(side * eyeSpacing, eyeY - 0.02, eyeZ + eyeRadius * 0.36);
+    happyArc.rotation.y = side * 0.18;
     happyEyesGroup.add(happyArc);
 
-    const sleepArc = new THREE.Mesh(arcGeo, arcMat);
-    sleepArc.position.set(side * 0.23, 0.07, 0.57);
+    const sleepArc = new THREE.Mesh(exprArcGeo, lashMat);
+    sleepArc.position.set(side * eyeSpacing, eyeY + 0.06, eyeZ + eyeRadius * 0.36);
+    sleepArc.rotation.y = side * 0.18;
     sleepArc.rotation.z = Math.PI;
     sleepEyesGroup.add(sleepArc);
   }
@@ -128,22 +327,110 @@ function createExpressiveEyes(
   return { openEyesGroup, happyEyesGroup, sleepEyesGroup };
 }
 
+/**
+ * Delicate button nose, joyful open smile with pink tongue, and soft rosy cheeks.
+ */
+function addCharmingFaceDetails(
+  headGroup: THREE.Group,
+  options: {
+    readonly noseY: number;
+    readonly noseZ: number;
+    readonly cheekHex: number;
+    readonly cheekEmissiveHex: number;
+  },
+): void {
+  const { noseY, noseZ, cheekHex, cheekEmissiveHex } = options;
+
+  // Tiny rose-pink button nose
+  const noseMat = new THREE.MeshStandardMaterial({
+    color: 0xf48fb1,
+    emissive: 0xc95882,
+    emissiveIntensity: 0.24,
+    roughness: 0.35,
+  });
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), noseMat);
+  nose.scale.set(1.25, 0.82, 0.75);
+  nose.position.set(0, noseY, noseZ);
+  headGroup.add(nose);
+
+  // Cute joyful open smile cavity + soft pink tongue
+  const mouthDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x3b1b30,
+    roughness: 0.4,
+  });
+  const tongueMat = new THREE.MeshStandardMaterial({
+    color: 0xff9ec0,
+    emissive: 0xe26a96,
+    emissiveIntensity: 0.22,
+    roughness: 0.35,
+  });
+
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), mouthDarkMat);
+  mouth.scale.set(1.12, 1.05, 0.45);
+  mouth.position.set(0, noseY - 0.115, noseZ - 0.02);
+  headGroup.add(mouth);
+
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 10), tongueMat);
+  tongue.scale.set(1.1, 0.78, 0.48);
+  tongue.position.set(0, noseY - 0.145, noseZ + 0.005);
+  headGroup.add(tongue);
+
+  // Soft rosy cheeks
+  const cheekMat = new THREE.MeshStandardMaterial({
+    color: cheekHex,
+    emissive: cheekEmissiveHex,
+    emissiveIntensity: 0.28,
+    roughness: 0.65,
+  });
+  for (const side of [-1, 1] as const) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), cheekMat);
+    cheek.scale.set(1.3, 0.72, 0.42);
+    cheek.position.set(side * 0.4, noseY - 0.07, noseZ - 0.1);
+    cheek.rotation.y = side * 0.35;
+    headGroup.add(cheek);
+  }
+}
+
+function createPlushPaw(mat: THREE.Material, padMat: THREE.Material, radius = 0.13): THREE.Group {
+  const paw = new THREE.Group();
+  const main = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), mat);
+  main.scale.set(1.05, 0.78, 1.2);
+  paw.add(main);
+
+  // Three cute little sculpted toe bumps
+  const toeGeo = new THREE.SphereGeometry(radius * 0.36, 10, 8);
+  for (const offset of [-0.55, 0, 0.55]) {
+    const toe = new THREE.Mesh(toeGeo, padMat);
+    toe.position.set(offset * radius, -radius * 0.12, radius * 0.88);
+    paw.add(toe);
+  }
+  return paw;
+}
+
 function disposeObjectTree(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      obj.geometry.dispose();
+      geometries.add(obj.geometry);
       if (Array.isArray(obj.material)) {
-        for (const m of obj.material) m.dispose();
+        for (const m of obj.material) materials.add(m);
       } else {
-        obj.material.dispose();
+        materials.add(obj.material);
       }
     }
   });
+
+  for (const g of geometries) g.dispose();
+  for (const m of materials) m.dispose();
 }
 
 /**
- * Build Luna: genuine 3D lavender-and-violet pear-shaped moon-sprite with
- * drooping ears, butterfly/moth 3D wings, crescent brow emblem, and glowing moon-wisp tail.
+ * Build Luna: original high-craft lavender-and-violet celestial feline-angel companion.
+ * Features swept lavender-rose hair crest, large plush pointed ears, huge amethyst eyes,
+ * scalloped pearlescent chest ruff with golden crescent moon pendant, multi-feather
+ * articulated wings, plush paws, and a lush curling fluffy tail. Zero enclosing bubble.
  */
 export function buildLuna3D(): CompanionRig3D {
   const root = new THREE.Group();
@@ -151,179 +438,274 @@ export function buildLuna3D(): CompanionRig3D {
   const headGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const primaryMat = new THREE.MeshStandardMaterial({
-    color: 0xb69ef5,
-    emissive: 0x3b2678,
-    emissiveIntensity: 0.35,
-    roughness: 0.42,
-    metalness: 0.06,
+  const furPrimaryMat = new THREE.MeshStandardMaterial({
+    color: 0xc7b3ff,
+    emissive: 0x452d8a,
+    emissiveIntensity: 0.3,
+    roughness: 0.52,
+    metalness: 0.04,
   });
-  const bellyMat = new THREE.MeshStandardMaterial({
-    color: 0xf4eeff,
-    emissive: 0x5c4a9e,
-    emissiveIntensity: 0.18,
-    roughness: 0.5,
+  const furSoftWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xf4edff,
+    emissive: 0x6b56a8,
+    emissiveIntensity: 0.2,
+    roughness: 0.55,
   });
-  const earTipMat = new THREE.MeshStandardMaterial({
-    color: 0xfff2cc,
-    emissive: 0xf7d08a,
-    emissiveIntensity: 0.35,
-    roughness: 0.35,
+  const hairRoseMat = new THREE.MeshStandardMaterial({
+    color: 0xe6a8ff,
+    emissive: 0x7c3eb0,
+    emissiveIntensity: 0.32,
+    roughness: 0.44,
   });
-  const wingMat = new THREE.MeshStandardMaterial({
-    color: 0xd5c4ff,
-    emissive: 0x7b5ee0,
-    emissiveIntensity: 0.4,
-    roughness: 0.25,
+  const innerEarMat = new THREE.MeshStandardMaterial({
+    color: 0xffcfe4,
+    emissive: 0xb85c8a,
+    emissiveIntensity: 0.22,
+    roughness: 0.58,
+  });
+  const wingOuterMat = new THREE.MeshStandardMaterial({
+    color: 0xe3ccff,
+    emissive: 0x7a4ed4,
+    emissiveIntensity: 0.42,
+    roughness: 0.28,
     transparent: true,
-    opacity: 0.8,
+    opacity: 0.9,
     side: THREE.DoubleSide,
   });
-  const cheekMat = new THREE.MeshStandardMaterial({
-    color: 0xf8a8cc,
-    emissive: 0xd46a9c,
-    emissiveIntensity: 0.25,
-    roughness: 0.5,
+  const wingGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xf8e2ff,
+    emissive: 0xc97eff,
+    emissiveIntensity: 0.5,
+    roughness: 0.25,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
   });
-  const pawMat = new THREE.MeshStandardMaterial({
-    color: 0x866cd9,
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xffe09c,
+    emissive: 0xd99b38,
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
+    metalness: 0.45,
+  });
+  const collarMat = new THREE.MeshStandardMaterial({
+    color: 0x7856c2,
     roughness: 0.45,
   });
 
-  // Soft 3D ambient halo behind Luna
-  const haloGlow = new THREE.Mesh(
-    new THREE.SphereGeometry(1.18, 14, 12),
-    new THREE.MeshBasicMaterial({
-      color: 0xcbb9ff,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-    }),
-  );
-  haloGlow.position.set(0, 0.15, -0.2);
-  bodyGroup.add(haloGlow);
-
-  // Pear-shaped 3D torso
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 16), primaryMat);
-  torso.scale.set(0.92, 1.08, 0.88);
-  torso.position.set(0, -0.24, 0);
+  // Soft plush rounded torso
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.54, 28, 22), furPrimaryMat);
+  torso.scale.set(1.0, 0.96, 0.92);
+  torso.position.set(0, -0.34, -0.02);
   bodyGroup.add(torso);
 
-  // Pearl-cream belly
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), bellyMat);
-  belly.scale.set(0.88, 0.98, 0.6);
-  belly.position.set(0, -0.28, 0.34);
-  bodyGroup.add(belly);
+  // Scalloped plush lavender-white chest ruff (layered sculpted tufts around neck)
+  const ruffGroup = new THREE.Group();
+  ruffGroup.position.set(0, -0.08, 0.04);
+  const ruffAngles = [-1.1, -0.68, -0.3, 0, 0.3, 0.68, 1.1];
+  ruffAngles.forEach((ang, idx) => {
+    const isCenter = idx === 3;
+    const tuftGeo = createPlushTuftGeometry(
+      isCenter ? 0.42 : 0.34,
+      isCenter ? 0.16 : 0.13,
+      Math.sin(ang) * 0.08,
+      0.08,
+    );
+    const tuft = new THREE.Mesh(tuftGeo, furSoftWhiteMat);
+    tuft.position.set(Math.sin(ang) * 0.34, 0.06, Math.cos(ang) * 0.34);
+    tuft.rotation.x = Math.PI - 0.28;
+    tuft.rotation.z = -ang * 0.38;
+    ruffGroup.add(tuft);
+  });
+  bodyGroup.add(ruffGroup);
 
-  // Cute rear lavender starlight spot (makes rear 3/4 & back views charming)
-  const backMark = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), earTipMat);
-  backMark.scale.set(1, 1, 0.4);
-  backMark.position.set(0, -0.18, -0.52);
-  bodyGroup.add(backMark);
+  // Delicate collar + signature golden crescent moon pendant
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.035, 10, 24), collarMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 0.03, 0.04);
+  bodyGroup.add(collar);
 
-  // Sculpted 3D Head
-  headGroup.position.set(0, 0.44, 0.04);
+  const moonPendant = new THREE.Mesh(
+    new THREE.TorusGeometry(0.11, 0.036, 12, 20, Math.PI * 1.42),
+    goldMat,
+  );
+  moonPendant.position.set(0, -0.1, 0.46);
+  moonPendant.rotation.z = 0.72;
+  bodyGroup.add(moonPendant);
+
+  // Cute plush front paws + seated hind paws
+  const leftFoot = createPlushPaw(furSoftWhiteMat, furPrimaryMat, 0.15);
+  leftFoot.position.set(-0.22, -0.8, 0.16);
+  const rightFoot = createPlushPaw(furSoftWhiteMat, furPrimaryMat, 0.15);
+  rightFoot.position.set(0.22, -0.8, 0.16);
+  bodyGroup.add(leftFoot, rightFoot);
+
+  // Sculpted plush head with soft rounded cheeks
+  headGroup.position.set(0, 0.42, 0.05);
   bodyGroup.add(headGroup);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.58, 18, 16), primaryMat);
-  head.scale.set(1.04, 0.96, 0.96);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 30, 24), furSoftWhiteMat);
+  head.scale.set(1.12, 0.96, 0.96);
   headGroup.add(head);
 
-  // Golden 3D crescent emblem on brow
-  const crescent = new THREE.Mesh(
-    new THREE.TorusGeometry(0.11, 0.032, 8, 14, Math.PI * 1.35),
-    earTipMat,
-  );
-  crescent.position.set(0, 0.28, 0.5);
-  crescent.rotation.z = 0.6;
-  headGroup.add(crescent);
-
-  // Rosy 3D cheeks
-  for (const side of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), cheekMat);
-    cheek.scale.set(1.25, 0.72, 0.5);
-    cheek.position.set(side * 0.35, -0.1, 0.44);
-    headGroup.add(cheek);
+  // Soft cheek-fluff tufts on both sides of the face
+  for (const side of [-1, 1] as const) {
+    const cheekFluff = new THREE.Mesh(
+      createPlushTuftGeometry(0.28, 0.12, side * 0.08, -0.04),
+      furPrimaryMat,
+    );
+    cheekFluff.position.set(side * 0.56, -0.06, 0.12);
+    cheekFluff.rotation.z = side * -1.35;
+    headGroup.add(cheekFluff);
   }
 
-  // Expressive 3D eyes
-  const { openEyesGroup, happyEyesGroup, sleepEyesGroup } = createExpressiveEyes(
-    0x201548,
-    0xe5d8ff,
-  );
+  // Swept layered lavender-and-rose hair crest across crown & forehead
+  const hairSpecs = [
+    {
+      len: 0.56,
+      r: 0.18,
+      bx: -0.22,
+      bz: 0.12,
+      px: 0.06,
+      py: 0.52,
+      pz: 0.08,
+      rz: 0.25,
+      rx: 0.18,
+      mat: hairRoseMat,
+    },
+    {
+      len: 0.48,
+      r: 0.16,
+      bx: 0.18,
+      bz: 0.14,
+      px: -0.16,
+      py: 0.46,
+      pz: 0.14,
+      rz: -0.35,
+      rx: 0.24,
+      mat: furPrimaryMat,
+    },
+    {
+      len: 0.44,
+      r: 0.15,
+      bx: -0.16,
+      bz: 0.1,
+      px: 0.22,
+      py: 0.44,
+      pz: 0.1,
+      rz: 0.42,
+      rx: 0.15,
+      mat: furPrimaryMat,
+    },
+    {
+      len: 0.4,
+      r: 0.14,
+      bx: -0.12,
+      bz: 0.22,
+      px: -0.02,
+      py: 0.36,
+      pz: 0.36,
+      rz: 0.55,
+      rx: 0.72,
+      mat: hairRoseMat,
+    },
+    {
+      len: 0.38,
+      r: 0.14,
+      bx: 0.1,
+      bz: -0.14,
+      px: 0,
+      py: 0.44,
+      pz: -0.24,
+      rz: -0.1,
+      rx: -0.38,
+      mat: furPrimaryMat,
+    },
+  ];
+  for (const h of hairSpecs) {
+    const lock = new THREE.Mesh(createPlushTuftGeometry(h.len, h.r, h.bx, h.bz), h.mat);
+    lock.position.set(h.px, h.py, h.pz);
+    lock.rotation.set(h.rx, 0, h.rz);
+    headGroup.add(lock);
+  }
+
+  // Huge luminous amethyst-violet animated-film eyes
+  const { openEyesGroup, happyEyesGroup, sleepEyesGroup } = createFilmQualityEyes({
+    irisHex: 0x9b5cf6,
+    irisEmissiveHex: 0x6c2bd9,
+    pupilHex: 0x160a2e,
+    lashHex: 0x261447,
+    catchSecondaryHex: 0xf2d9ff,
+    eyeY: 0.02,
+    eyeSpacing: 0.27,
+    eyeZ: 0.47,
+    eyeRadius: 0.205,
+  });
   headGroup.add(openEyesGroup, happyEyesGroup, sleepEyesGroup);
 
-  // Articulated 3D drooping moon-sprite ears
+  addCharmingFaceDetails(headGroup, {
+    noseY: -0.1,
+    noseZ: 0.6,
+    cheekHex: 0xffa8cc,
+    cheekEmissiveHex: 0xd9689a,
+  });
+
+  // Large plush pointed feline-celestial ears with soft blush-pink inner hollows
   const leftEar = new THREE.Group();
-  leftEar.position.set(-0.36, 0.36, -0.02);
+  leftEar.position.set(-0.4, 0.38, -0.02);
   const rightEar = new THREE.Group();
-  rightEar.position.set(0.36, 0.36, -0.02);
+  rightEar.position.set(0.4, 0.38, -0.02);
 
   for (const [earGroup, side] of [
     [leftEar, -1],
     [rightEar, 1],
   ] as const) {
-    const earMesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), primaryMat);
-    earMesh.scale.set(0.58, 1.65, 0.55);
-    earMesh.position.set(side * 0.18, 0.16, -0.04);
-    earMesh.rotation.z = side * -0.52;
-    earGroup.add(earMesh);
+    const outerEar = new THREE.Mesh(
+      createPlushTuftGeometry(0.68, 0.24, side * 0.12, -0.04),
+      furPrimaryMat,
+    );
+    outerEar.scale.set(1.0, 1.0, 0.62);
+    outerEar.rotation.z = side * -0.44;
+    earGroup.add(outerEar);
 
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), earTipMat);
-    tip.position.set(side * 0.34, 0.44, -0.04);
-    earGroup.add(tip);
+    const innerEar = new THREE.Mesh(
+      createPlushTuftGeometry(0.48, 0.145, side * 0.08, 0),
+      innerEarMat,
+    );
+    innerEar.scale.set(0.95, 1.0, 0.42);
+    innerEar.position.set(side * 0.03, 0.06, 0.075);
+    innerEar.rotation.z = side * -0.44;
+    earGroup.add(innerEar);
+
     headGroup.add(earGroup);
   }
 
-  // Articulated 3D translucent butterfly/moth wings
-  const leftWing = new THREE.Group();
-  leftWing.position.set(-0.42, 0.04, -0.34);
-  const rightWing = new THREE.Group();
-  rightWing.position.set(0.42, 0.04, -0.34);
+  // Sweeping multi-feather articulated pearlescent-lavender wings
+  const leftWing = buildFeatheredWing(-1, wingOuterMat, wingGlowMat);
+  leftWing.position.set(-0.42, -0.1, -0.34);
+  const rightWing = buildFeatheredWing(1, wingOuterMat, wingGlowMat);
+  rightWing.position.set(0.42, -0.1, -0.34);
+  bodyGroup.add(leftWing, rightWing);
 
-  const upperWingGeo = new THREE.SphereGeometry(0.42, 12, 10);
-  const lowerWingGeo = new THREE.SphereGeometry(0.28, 10, 8);
-
-  for (const [wingGroup, side] of [
-    [leftWing, -1],
-    [rightWing, 1],
-  ] as const) {
-    const upper = new THREE.Mesh(upperWingGeo, wingMat);
-    upper.scale.set(1.25, 0.82, 0.12);
-    upper.position.set(side * 0.42, 0.18, -0.08);
-    upper.rotation.z = side * 0.35;
-    upper.rotation.y = side * -0.25;
-    wingGroup.add(upper);
-
-    const lower = new THREE.Mesh(lowerWingGeo, wingMat);
-    lower.scale.set(1.05, 0.78, 0.12);
-    lower.position.set(side * 0.3, -0.18, -0.08);
-    lower.rotation.z = side * -0.22;
-    wingGroup.add(lower);
-
-    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), earTipMat);
-    spot.position.set(side * 0.56, 0.24, -0.04);
-    wingGroup.add(spot);
-
-    bodyGroup.add(wingGroup);
-  }
-
-  // Little 3D paws
-  const footGeo = new THREE.SphereGeometry(0.14, 10, 8);
-  const leftFoot = new THREE.Mesh(footGeo, pawMat);
-  leftFoot.scale.set(1.0, 0.72, 1.25);
-  leftFoot.position.set(-0.24, -0.84, 0.12);
-  const rightFoot = new THREE.Mesh(footGeo, pawMat);
-  rightFoot.scale.set(1.0, 0.72, 1.25);
-  rightFoot.position.set(0.24, -0.84, 0.12);
-  bodyGroup.add(leftFoot, rightFoot);
-
-  // Delicate floating moon-wisp tail orb
+  // Lush curling fluffy lavender tail (makes side & rear 360-degree views charming)
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, -0.45, -0.5);
-  const tailOrb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), earTipMat);
-  tailOrb.position.set(0, 0.04, -0.18);
-  tailPivot.add(tailOrb);
+  tailPivot.position.set(0, -0.48, -0.44);
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(-0.18, -0.06, -0.26),
+    new THREE.Vector3(-0.34, 0.12, -0.42),
+    new THREE.Vector3(-0.22, 0.34, -0.36),
+  ]);
+  const tailTube = new THREE.Mesh(
+    new THREE.TubeGeometry(tailCurve, 18, 0.14, 12, false),
+    furPrimaryMat,
+  );
+  tailPivot.add(tailTube);
+
+  const tailPlume = new THREE.Mesh(createPlushTuftGeometry(0.36, 0.16, 0.06, 0.08), hairRoseMat);
+  tailPlume.position.set(-0.22, 0.34, -0.36);
+  tailPlume.rotation.z = -0.6;
+  tailPivot.add(tailPlume);
   bodyGroup.add(tailPivot);
 
   return {
@@ -341,8 +723,7 @@ export function buildLuna3D(): CompanionRig3D {
     openEyesGroup,
     happyEyesGroup,
     sleepEyesGroup,
-    haloGlow,
-    currentYawRad: 0.38,
+    currentYawRad: 0.34,
     currentPitchRad: 0,
     currentRollRad: 0,
     dispose: () => disposeObjectTree(root),
@@ -350,8 +731,11 @@ export function buildLuna3D(): CompanionRig3D {
 }
 
 /**
- * Build Sol: genuine 3D midnight-blue & cyan celestial fox/star-wisp with perky
- * pointed ears, golden star crest, feathered 3D wings, and curving 3D comet tail.
+ * Build Sol: original high-craft midnight-blue, cyan & champagne-gold celestial puff-sprite.
+ * Features fluffy ice-cyan crown with curling top cowlick, cute rounded sprite ears, huge
+ * luminous turquoise-cyan eyes, layered cyan feathery chest ruff, iridescent pearl-cyan &
+ * champagne-gold feathered wings, plush stubby arms & paws, and fluffy star-tipped tail.
+ * Zero enclosing bubble.
  */
 export function buildSol3D(): CompanionRig3D {
   const root = new THREE.Group();
@@ -359,170 +743,215 @@ export function buildSol3D(): CompanionRig3D {
   const headGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0x26529c,
-    emissive: 0x102858,
-    emissiveIntensity: 0.4,
-    roughness: 0.38,
-    metalness: 0.1,
+  const facePearlMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf6ff,
+    emissive: 0x3b6a9c,
+    emissiveIntensity: 0.22,
+    roughness: 0.52,
   });
-  const cyanMat = new THREE.MeshStandardMaterial({
-    color: 0x5cd8f0,
-    emissive: 0x1e88a8,
-    emissiveIntensity: 0.35,
-    roughness: 0.34,
+  const bodyMidnightMat = new THREE.MeshStandardMaterial({
+    color: 0x2a569e,
+    emissive: 0x122b5c,
+    emissiveIntensity: 0.36,
+    roughness: 0.46,
+    metalness: 0.06,
   });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xf7d08a,
+  const cyanFluffMat = new THREE.MeshStandardMaterial({
+    color: 0x76e0f5,
+    emissive: 0x1d8aa8,
+    emissiveIntensity: 0.32,
+    roughness: 0.46,
+  });
+  const champagneMat = new THREE.MeshStandardMaterial({
+    color: 0xffdfa0,
     emissive: 0xe6a84c,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.42,
     roughness: 0.28,
-    metalness: 0.2,
+    metalness: 0.22,
   });
-  const wingMat = new THREE.MeshStandardMaterial({
-    color: 0x6be2f5,
-    emissive: 0x2a8fb8,
-    emissiveIntensity: 0.38,
-    roughness: 0.25,
+  const wingOuterMat = new THREE.MeshStandardMaterial({
+    color: 0xdff7ff,
+    emissive: 0x4fb8db,
+    emissiveIntensity: 0.36,
+    roughness: 0.24,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.92,
     side: THREE.DoubleSide,
   });
-  const footMat = new THREE.MeshStandardMaterial({
-    color: 0x1a336b,
-    roughness: 0.45,
+  const wingGoldGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0cc,
+    emissive: 0xf7c56e,
+    emissiveIntensity: 0.45,
+    roughness: 0.26,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+  });
+  const earInnerMat = new THREE.MeshStandardMaterial({
+    color: 0xffd2e2,
+    emissive: 0xc27092,
+    emissiveIntensity: 0.22,
+    roughness: 0.55,
   });
 
-  // Soft 3D cyan-gold halo
-  const haloGlow = new THREE.Mesh(
-    new THREE.SphereGeometry(1.16, 14, 12),
-    new THREE.MeshBasicMaterial({
-      color: 0x66def2,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-    }),
-  );
-  haloGlow.position.set(0, 0.15, -0.2);
-  bodyGroup.add(haloGlow);
-
-  // Compact sprightly 3D body
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.58, 18, 16), bodyMat);
-  torso.scale.set(0.95, 1.0, 0.9);
-  torso.position.set(0, -0.24, 0);
+  // Compact chubby midnight-blue sprite body
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.52, 28, 22), bodyMidnightMat);
+  torso.scale.set(0.98, 0.96, 0.9);
+  torso.position.set(0, -0.35, -0.02);
   bodyGroup.add(torso);
 
-  // Cyan-champagne chest tuft
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), cyanMat);
-  chest.scale.set(0.86, 0.92, 0.56);
-  chest.position.set(0, -0.26, 0.34);
-  bodyGroup.add(chest);
+  // Soft pearl-blue tummy highlight
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.36, 20, 16), facePearlMat);
+  belly.scale.set(0.9, 0.88, 0.55);
+  belly.position.set(0, -0.44, 0.28);
+  bodyGroup.add(belly);
 
-  // Sculpted 3D Head
+  // Layered cyan feathery neck ruff
+  const ruffGroup = new THREE.Group();
+  ruffGroup.position.set(0, -0.06, 0.04);
+  const ruffAngles = [-1.15, -0.72, -0.32, 0, 0.32, 0.72, 1.15];
+  ruffAngles.forEach((ang, idx) => {
+    const isCenter = idx === 3;
+    const tuftGeo = createPlushTuftGeometry(
+      isCenter ? 0.4 : 0.33,
+      isCenter ? 0.14 : 0.12,
+      Math.sin(ang) * 0.06,
+      0.07,
+    );
+    const tuft = new THREE.Mesh(tuftGeo, cyanFluffMat);
+    tuft.position.set(Math.sin(ang) * 0.32, 0.05, Math.cos(ang) * 0.32);
+    tuft.rotation.x = Math.PI - 0.26;
+    tuft.rotation.z = -ang * 0.35;
+    ruffGroup.add(tuft);
+  });
+  bodyGroup.add(ruffGroup);
+
+  // Cute stubby plush front arms resting gently forward
+  for (const side of [-1, 1] as const) {
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), facePearlMat);
+    arm.scale.set(0.82, 1.28, 0.86);
+    arm.position.set(side * 0.36, -0.36, 0.24);
+    arm.rotation.z = side * 0.28;
+    arm.rotation.x = -0.25;
+    bodyGroup.add(arm);
+  }
+
+  // Cute plush feet
+  const leftFoot = createPlushPaw(facePearlMat, cyanFluffMat, 0.14);
+  leftFoot.position.set(-0.2, -0.8, 0.14);
+  const rightFoot = createPlushPaw(facePearlMat, cyanFluffMat, 0.14);
+  rightFoot.position.set(0.2, -0.8, 0.14);
+  bodyGroup.add(leftFoot, rightFoot);
+
+  // Big adorable plush puff-head
   headGroup.position.set(0, 0.42, 0.05);
   bodyGroup.add(headGroup);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 16), bodyMat);
-  head.scale.set(1.06, 0.94, 0.96);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 30, 24), facePearlMat);
+  head.scale.set(1.1, 0.96, 0.96);
   headGroup.add(head);
 
-  // Golden 3D star crest on forehead
-  const starCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), goldMat);
-  starCrest.scale.set(1.0, 1.25, 0.5);
-  starCrest.position.set(0, 0.27, 0.48);
-  headGroup.add(starCrest);
-
-  // Warm champagne cheeks
-  for (const side of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), goldMat);
-    cheek.scale.set(1.2, 0.68, 0.48);
-    cheek.position.set(side * 0.34, -0.09, 0.43);
-    headGroup.add(cheek);
+  // Playful layered ice-cyan crown fluff tufts
+  const crownSpecs = [
+    { len: 0.42, r: 0.16, bx: -0.14, bz: 0.12, px: 0, py: 0.48, pz: 0.16, rz: 0.1, rx: 0.42 },
+    { len: 0.4, r: 0.15, bx: -0.18, bz: 0.08, px: -0.22, py: 0.46, pz: 0.12, rz: 0.45, rx: 0.32 },
+    { len: 0.4, r: 0.15, bx: 0.18, bz: 0.08, px: 0.22, py: 0.46, pz: 0.12, rz: -0.45, rx: 0.32 },
+    { len: 0.38, r: 0.15, bx: -0.14, bz: -0.1, px: -0.16, py: 0.48, pz: -0.18, rz: 0.35, rx: -0.35 },
+    { len: 0.38, r: 0.15, bx: 0.14, bz: -0.1, px: 0.16, py: 0.48, pz: -0.18, rz: -0.35, rx: -0.35 },
+  ];
+  for (const c of crownSpecs) {
+    const tuft = new THREE.Mesh(createPlushTuftGeometry(c.len, c.r, c.bx, c.bz), cyanFluffMat);
+    tuft.position.set(c.px, c.py, c.pz);
+    tuft.rotation.set(c.rx, 0, c.rz);
+    headGroup.add(tuft);
   }
 
-  // Expressive 3D eyes
-  const { openEyesGroup, happyEyesGroup, sleepEyesGroup } = createExpressiveEyes(
-    0x0c1636,
-    0x8cf2ff,
+  // Signature playful curling top cowlick swirl
+  const swirlCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.56, 0.04),
+    new THREE.Vector3(0.05, 0.78, 0.08),
+    new THREE.Vector3(-0.02, 0.96, 0.06),
+    new THREE.Vector3(-0.18, 0.98, 0.02),
+  ]);
+  const swirlMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(swirlCurve, 16, 0.052, 10, false),
+    cyanFluffMat,
   );
+  headGroup.add(swirlMesh);
+
+  // Tiny champagne-gold star spark tucked near crown
+  const crownStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), champagneMat);
+  crownStar.position.set(0.18, 0.56, 0.36);
+  headGroup.add(crownStar);
+
+  // Huge luminous turquoise-cyan animated-film eyes
+  const { openEyesGroup, happyEyesGroup, sleepEyesGroup } = createFilmQualityEyes({
+    irisHex: 0x2ed8d8,
+    irisEmissiveHex: 0x0f8fa8,
+    pupilHex: 0x0b172e,
+    lashHex: 0x162447,
+    catchSecondaryHex: 0xb8fbff,
+    eyeY: 0.02,
+    eyeSpacing: 0.27,
+    eyeZ: 0.47,
+    eyeRadius: 0.205,
+  });
   headGroup.add(openEyesGroup, happyEyesGroup, sleepEyesGroup);
 
-  // Perky pointed 3D fox ears with golden inner cones
+  addCharmingFaceDetails(headGroup, {
+    noseY: -0.1,
+    noseZ: 0.6,
+    cheekHex: 0xffb3d1,
+    cheekEmissiveHex: 0xd9739c,
+  });
+
+  // Cute rounded plush sprite ears peeking from crown fluff
   const leftEar = new THREE.Group();
-  leftEar.position.set(-0.34, 0.38, 0);
+  leftEar.position.set(-0.46, 0.36, -0.02);
   const rightEar = new THREE.Group();
-  rightEar.position.set(0.34, 0.38, 0);
+  rightEar.position.set(0.46, 0.36, -0.02);
 
   for (const [earGroup, side] of [
     [leftEar, -1],
     [rightEar, 1],
   ] as const) {
-    const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.56, 12), cyanMat);
-    outerCone.position.set(side * 0.08, 0.24, -0.02);
-    outerCone.rotation.z = side * -0.26;
-    earGroup.add(outerCone);
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), facePearlMat);
+    outer.scale.set(1.05, 0.92, 0.65);
+    outer.position.set(side * 0.08, 0.06, 0);
+    earGroup.add(outer);
 
-    const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 10), goldMat);
-    innerCone.position.set(side * 0.08, 0.22, 0.06);
-    innerCone.rotation.z = side * -0.26;
-    earGroup.add(innerCone);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), earInnerMat);
+    inner.scale.set(1.0, 0.85, 0.45);
+    inner.position.set(side * 0.09, 0.05, 0.065);
+    earGroup.add(inner);
 
     headGroup.add(earGroup);
   }
 
-  // Feathered 3D cyan-and-champagne wings
-  const leftWing = new THREE.Group();
-  leftWing.position.set(-0.4, 0.04, -0.32);
-  const rightWing = new THREE.Group();
-  rightWing.position.set(0.4, 0.04, -0.32);
+  // Sweeping multi-feather iridescent pearl-cyan & champagne-gold wings
+  const leftWing = buildFeatheredWing(-1, wingOuterMat, wingGoldGlowMat);
+  leftWing.position.set(-0.42, -0.08, -0.32);
+  const rightWing = buildFeatheredWing(1, wingOuterMat, wingGoldGlowMat);
+  rightWing.position.set(0.42, -0.08, -0.32);
+  bodyGroup.add(leftWing, rightWing);
 
-  for (const [wingGroup, side] of [
-    [leftWing, -1],
-    [rightWing, 1],
-  ] as const) {
-    const mainFeather = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.82, 10), wingMat);
-    mainFeather.scale.set(1.0, 1.0, 0.28);
-    mainFeather.position.set(side * 0.4, 0.12, -0.08);
-    mainFeather.rotation.z = side * -1.2;
-    wingGroup.add(mainFeather);
-
-    const accentTip = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.52, 8), goldMat);
-    accentTip.scale.set(1.0, 1.0, 0.25);
-    accentTip.position.set(side * 0.34, -0.1, -0.08);
-    accentTip.rotation.z = side * -1.55;
-    wingGroup.add(accentTip);
-
-    bodyGroup.add(wingGroup);
-  }
-
-  // Little 3D feet
-  const footGeo = new THREE.SphereGeometry(0.135, 10, 8);
-  const leftFoot = new THREE.Mesh(footGeo, footMat);
-  leftFoot.scale.set(1.0, 0.72, 1.28);
-  leftFoot.position.set(-0.22, -0.8, 0.12);
-  const rightFoot = new THREE.Mesh(footGeo, footMat);
-  rightFoot.scale.set(1.0, 0.72, 1.28);
-  rightFoot.position.set(0.22, -0.8, 0.12);
-  bodyGroup.add(leftFoot, rightFoot);
-
-  // Articulated curving 3D comet tail tipped with glowing champagne orb
+  // Fluffy curving cyan-and-champagne tail with starlight orb tip
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, -0.38, -0.46);
+  tailPivot.position.set(0, -0.44, -0.42);
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.14, 0.02, -0.24),
+    new THREE.Vector3(0.22, 0.18, -0.42),
+  ]);
+  const tailStem = new THREE.Mesh(
+    new THREE.TubeGeometry(tailCurve, 14, 0.11, 10, false),
+    cyanFluffMat,
+  );
+  tailPivot.add(tailStem);
 
-  const seg1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), cyanMat);
-  seg1.scale.set(0.85, 0.85, 1.35);
-  seg1.position.set(0, 0.02, -0.18);
-  tailPivot.add(seg1);
-
-  const seg2 = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), cyanMat);
-  seg2.scale.set(0.8, 0.8, 1.3);
-  seg2.position.set(0, 0.16, -0.42);
-  tailPivot.add(seg2);
-
-  const cometTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), goldMat);
-  cometTip.position.set(0, 0.28, -0.62);
-  tailPivot.add(cometTip);
-
+  const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), champagneMat);
+  tailTip.position.set(0.22, 0.22, -0.46);
+  tailPivot.add(tailTip);
   bodyGroup.add(tailPivot);
 
   return {
@@ -540,8 +969,7 @@ export function buildSol3D(): CompanionRig3D {
     openEyesGroup,
     happyEyesGroup,
     sleepEyesGroup,
-    haloGlow,
-    currentYawRad: -0.42,
+    currentYawRad: -0.36,
     currentPitchRad: 0,
     currentRollRad: 0,
     dispose: () => disposeObjectTree(root),
@@ -555,8 +983,8 @@ export function createParticleTrail3D(id: CompanionId, poolSize = 28): ParticleT
   const group = new THREE.Group();
   const palette =
     id === 'luna'
-      ? [0xd5c4ff, 0xa88ef5, 0xfff2cc] // lavender, violet, starlight
-      : [0x66def2, 0xf7d08a, 0xb8eeff]; // cyan, champagne gold, ice blue
+      ? [0xe3ccff, 0xc7a3ff, 0xffe8b3] // lavender, violet, starlight
+      : [0x76e0f5, 0xffdfa0, 0xd4f7ff]; // cyan, champagne gold, ice blue
 
   const sharedGeo = new THREE.OctahedronGeometry(1, 0);
   const particles: TrailParticle[] = [];
@@ -665,7 +1093,7 @@ export function updateCompanionRig3D(input: {
   rig.happyEyesGroup.visible = isHappy;
   rig.sleepEyesGroup.visible = isSleeping;
 
-  const eyeScale = animation === 'surprised' ? 1.24 : 1.0;
+  const eyeScale = animation === 'surprised' ? 1.18 : 1.0;
   rig.openEyesGroup.scale.setScalar(eyeScale);
 
   if (reduceMotion) {
@@ -673,8 +1101,8 @@ export function updateCompanionRig3D(input: {
     rig.bodyGroup.scale.set(1, 1, 1);
     rig.bodyGroup.rotation.set(0, 0, 0);
     rig.headGroup.rotation.set(0, 0, 0);
-    rig.leftWing.rotation.set(0, 0.25, 0);
-    rig.rightWing.rotation.set(0, -0.25, 0);
+    rig.leftWing.rotation.set(0, 0.22, 0);
+    rig.rightWing.rotation.set(0, -0.22, 0);
     rig.tailPivot.rotation.set(0, 0, 0);
     return;
   }
@@ -686,113 +1114,113 @@ export function updateCompanionRig3D(input: {
   let roll = 0;
   let headYaw = 0;
   let headPitch = 0;
-  let wingAngle = 0.25 + Math.sin(elapsed * 2.2) * 0.14;
-  let earBounce = Math.sin(elapsed * 2.0) * 0.06;
+  let wingAngle = 0.22 + Math.sin(elapsed * 2.2) * 0.14;
+  let earBounce = Math.sin(elapsed * 2.0) * 0.05;
   let tailWag = Math.sin(elapsed * (isSol ? 4.2 : 2.2)) * 0.22;
   let footSwing = 0;
 
   if (flightPhase === 'surprised_takeoff') {
     bodyY = 0.18 + Math.sin(elapsed * 22) * 0.05;
-    scaleX = 1.08;
-    scaleY = 1.1;
-    wingAngle = -0.35; // wings spread wide for takeoff!
-    earBounce = 0.25;
+    scaleX = 1.06;
+    scaleY = 1.08;
+    wingAngle = -0.38;
+    earBounce = 0.22;
   } else if (flightPhase === 'flying_away' || flightPhase === 'returning') {
     const flapSpeed = isSol ? 20 : 15;
     wingAngle = Math.sin(elapsed * flapSpeed) * 0.72;
     bodyY = Math.sin(elapsed * 8) * 0.12;
-    pitch = 0.32; // leans forward into flight direction
+    pitch = 0.3;
     roll = Math.sin(elapsed * 5) * 0.14;
     tailWag = Math.sin(elapsed * 12) * 0.35;
   } else {
     switch (animation) {
       case 'idle_breathing': {
-        scaleY = 1 + Math.sin(elapsed * 2.1) * 0.04;
+        scaleY = 1 + Math.sin(elapsed * 2.1) * 0.035;
         scaleX = 1 - Math.sin(elapsed * 2.1) * 0.02;
-        wingAngle = 0.22 + Math.sin(elapsed * 2.1) * 0.1;
+        wingAngle = 0.2 + Math.sin(elapsed * 2.1) * 0.1;
         break;
       }
       case 'gentle_floating': {
         bodyY = Math.sin(elapsed * 2.3) * 0.16;
-        roll = Math.sin(elapsed * 1.6) * 0.08;
+        roll = Math.sin(elapsed * 1.6) * 0.07;
         wingAngle = Math.sin(elapsed * 6.5) * 0.42;
         break;
       }
       case 'walking': {
         const step = elapsed * (isSol ? 9.5 : 7.5);
-        bodyY = Math.abs(Math.sin(step)) * 0.16;
-        roll = Math.sin(step) * 0.1;
-        pitch = 0.12;
-        footSwing = Math.sin(step) * 0.12;
-        wingAngle = 0.28 + Math.sin(step) * 0.18;
+        bodyY = Math.abs(Math.sin(step)) * 0.15;
+        roll = Math.sin(step) * 0.09;
+        pitch = 0.1;
+        footSwing = Math.sin(step) * 0.11;
+        wingAngle = 0.24 + Math.sin(step) * 0.18;
         break;
       }
       case 'flying': {
         const flap = elapsed * (isSol ? 14 : 11);
         bodyY = 0.14 + Math.sin(elapsed * 4.5) * 0.12;
-        pitch = 0.24;
+        pitch = 0.22;
         wingAngle = Math.sin(flap) * 0.62;
         break;
       }
       case 'looking_around': {
-        headYaw = Math.sin(elapsed * 1.9) * 0.48;
-        headPitch = Math.sin(elapsed * 1.1) * 0.1;
-        earBounce = Math.sin(elapsed * 3.8) * 0.14;
+        headYaw = Math.sin(elapsed * 1.9) * 0.46;
+        headPitch = Math.sin(elapsed * 1.1) * 0.09;
+        earBounce = Math.sin(elapsed * 3.8) * 0.12;
         break;
       }
       case 'looking_at_partner': {
         headYaw = 0.18;
         headPitch = -0.06;
         bodyY = Math.sin(elapsed * 2.8) * 0.06;
-        wingAngle = 0.15 + Math.sin(elapsed * 4.2) * 0.2;
+        wingAngle = 0.14 + Math.sin(elapsed * 4.2) * 0.2;
         break;
       }
       case 'sitting': {
-        bodyY = -0.16;
-        scaleY = 0.92 + Math.sin(elapsed * 1.8) * 0.025;
-        scaleX = 1.06;
-        wingAngle = 0.55; // folded softly back
+        bodyY = -0.15;
+        scaleY = 0.93 + Math.sin(elapsed * 1.8) * 0.022;
+        scaleX = 1.05;
+        wingAngle = 0.5;
         break;
       }
       case 'sleeping': {
-        bodyY = -0.22;
-        scaleY = 0.88 + Math.sin(elapsed * 1.3) * 0.03;
-        scaleX = 1.08;
-        headPitch = 0.22;
-        roll = -0.08;
-        wingAngle = 0.65;
+        bodyY = -0.2;
+        scaleY = 0.89 + Math.sin(elapsed * 1.3) * 0.028;
+        scaleX = 1.07;
+        headPitch = 0.2;
+        roll = -0.07;
+        wingAngle = 0.58;
         tailWag = Math.sin(elapsed * 1.2) * 0.06;
         break;
       }
       case 'happy': {
-        bodyY = Math.abs(Math.sin(elapsed * 8.5)) * 0.24;
-        roll = Math.sin(elapsed * 8.5) * 0.12;
+        bodyY = Math.abs(Math.sin(elapsed * 8.5)) * 0.22;
+        roll = Math.sin(elapsed * 8.5) * 0.11;
         wingAngle = Math.sin(elapsed * 12) * 0.52;
         tailWag = Math.sin(elapsed * 10) * 0.42;
         break;
       }
       case 'surprised': {
         bodyY = 0.16;
-        scaleX = 1.08;
-        scaleY = 1.1;
-        wingAngle = -0.3;
-        earBounce = 0.24;
+        scaleX = 1.06;
+        scaleY = 1.08;
+        wingAngle = -0.32;
+        earBounce = 0.22;
         break;
       }
       case 'playful': {
-        bodyY = Math.abs(Math.sin(elapsed * 7.2)) * 0.22;
-        roll = Math.sin(elapsed * 6.4) * 0.2;
-        headYaw = Math.sin(elapsed * 5.2) * 0.25;
-        wingAngle = Math.sin(elapsed * 13) * 0.58;
-        tailWag = Math.sin(elapsed * 11) * 0.5;
+        bodyY = Math.abs(Math.sin(elapsed * 7.2)) * 0.2;
+        roll = Math.sin(elapsed * 6.4) * 0.18;
+        headYaw = Math.sin(elapsed * 5.2) * 0.24;
+        wingAngle = Math.sin(elapsed * 13) * 0.56;
+        tailWag = Math.sin(elapsed * 11) * 0.48;
         break;
       }
       case 'interacting': {
-        bodyY = Math.abs(Math.sin(elapsed * 5.6)) * 0.16;
+        bodyY = Math.abs(Math.sin(elapsed * 5.6)) * 0.15;
         headPitch = -0.08;
-        roll = Math.sin(elapsed * 4.5) * 0.1;
-        wingAngle = Math.sin(elapsed * 9) * 0.45;
-        tailWag = Math.sin(elapsed * 8) * 0.36;
+        roll = Math.sin(elapsed * 4.5) * 0.09;
+        wingAngle = Math.sin(elapsed * 9) * 0.44;
+        tailWag = Math.sin(elapsed * 8) * 0.34;
         break;
       }
     }
@@ -816,14 +1244,6 @@ export function updateCompanionRig3D(input: {
   rig.rightEar.rotation.z = -earBounce;
 
   rig.tailPivot.rotation.y = tailWag;
-  rig.leftFoot.position.z = 0.12 + footSwing;
-  rig.rightFoot.position.z = 0.12 - footSwing;
-
-  const haloMat = rig.haloGlow.material;
-  if (haloMat instanceof THREE.MeshBasicMaterial) {
-    haloMat.opacity =
-      animation === 'happy' || animation === 'interacting' || flightPhase === 'flying_away'
-        ? 0.24
-        : 0.13 + Math.sin(elapsed * 2.2) * 0.03;
-  }
+  rig.leftFoot.position.z = 0.15 + footSwing;
+  rig.rightFoot.position.z = 0.15 - footSwing;
 }
