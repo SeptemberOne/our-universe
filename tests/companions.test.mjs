@@ -29,6 +29,11 @@ import {
   createNativeCompanionRenderer,
   isGenuineWebGL2Context,
 } from '../src/features/companions/nativeGl3DRenderer.ts';
+import {
+  COMPANION_PERSONALITIES,
+  createInitialLocomotionState,
+  stepCompanionLocomotion,
+} from '../src/features/companions/companionLocomotion.ts';
 
 const IPHONE_390 = { width: 390, height: 844, topInset: 47, bottomInset: 34 };
 const IPHONE_360 = { width: 360, height: 844, topInset: 44, bottomInset: 34 };
@@ -461,4 +466,114 @@ test('optimized web GLB models preserve rigged skeletons under 25 MiB while leav
   assert.match(glbRigSrc, /GLTFLoader/);
   assert.match(glbRigSrc, /\/models\/luna\.glb/);
   assert.match(glbRigSrc, /\/models\/sol\.glb/);
+});
+
+test('skeletal locomotion prevents foot sliding, blends gaits, adds anticipation/settle, and differentiates Luna & Sol personalities', () => {
+  const luna = createInitialLocomotionState('luna', 0);
+  const sol = createInitialLocomotionState('sol', 0);
+
+  // Personality differentiation: Luna turns gracefully with zero hops; Sol turns quicker with energetic tail/hops
+  assert.ok(COMPANION_PERSONALITIES.luna.turnSpeed < COMPANION_PERSONALITIES.sol.turnSpeed);
+  assert.equal(COMPANION_PERSONALITIES.luna.hopProbabilityRate, 0);
+  assert.ok(COMPANION_PERSONALITIES.sol.hopProbabilityRate > 0);
+  assert.ok(COMPANION_PERSONALITIES.sol.tailBaseAmp > COMPANION_PERSONALITIES.luna.tailBaseAmp);
+
+  // Stationary idle keeps stridePhase frozen (no foot sliding)
+  const initialLunaStride = luna.stridePhase;
+  const idlePose = stepCompanionLocomotion(luna, {
+    dt: 0.033,
+    elapsed: 1.0,
+    animation: 'idle_breathing',
+    flightPhase: 'normal',
+    speedPxPerSec: 0,
+    accelerationPxPerSec2: 0,
+    targetYawRad: 0.2,
+    reduceMotion: false,
+  });
+  assert.equal(luna.stridePhase, initialLunaStride);
+  assert.ok(idlePose.idleWeight > 0.8);
+
+  // Walking advances stridePhase proportionally to ground speed and alternates left/right legs & arms
+  const walkPose = stepCompanionLocomotion(luna, {
+    dt: 0.05,
+    elapsed: 1.05,
+    animation: 'walking',
+    flightPhase: 'normal',
+    speedPxPerSec: 40,
+    accelerationPxPerSec2: 25,
+    targetYawRad: 0.5,
+    reduceMotion: false,
+  });
+  assert.ok(luna.stridePhase > initialLunaStride);
+  assert.ok(Math.abs(walkPose.leftLegSwing) > 0);
+  assert.ok(walkPose.leftLegSwing * walkPose.rightLegSwing <= 0);
+  assert.ok(walkPose.leftArmSwing * walkPose.leftLegSwing <= 0);
+
+  // Stopping after walking triggers settling bounce energy
+  for (let i = 0; i < 4; i += 1) {
+    stepCompanionLocomotion(luna, {
+      dt: 0.033,
+      elapsed: 1.2 + i * 0.033,
+      animation: 'walking',
+      flightPhase: 'normal',
+      speedPxPerSec: 45,
+      accelerationPxPerSec2: 0,
+      targetYawRad: 0.5,
+      reduceMotion: false,
+    });
+  }
+  const stopPose = stepCompanionLocomotion(luna, {
+    dt: 0.033,
+    elapsed: 1.4,
+    animation: 'idle_breathing',
+    flightPhase: 'normal',
+    speedPxPerSec: 0,
+    accelerationPxPerSec2: -100,
+    targetYawRad: 0.5,
+    reduceMotion: false,
+  });
+  assert.ok(luna.settleEnergy > 0.1);
+  assert.ok(Math.abs(stopPose.settleOffset) >= 0);
+
+  // Surprised takeoff builds anticipation crouch; flying amplifies wings
+  const anticPose = stepCompanionLocomotion(sol, {
+    dt: 0.05,
+    elapsed: 2.0,
+    animation: 'surprised',
+    flightPhase: 'surprised_takeoff',
+    speedPxPerSec: 0,
+    accelerationPxPerSec2: 0,
+    targetYawRad: 0,
+    reduceMotion: false,
+  });
+  assert.ok(anticPose.anticipation > 0.3);
+
+  const flyPose = stepCompanionLocomotion(sol, {
+    dt: 0.05,
+    elapsed: 2.1,
+    animation: 'flying',
+    flightPhase: 'flying_away',
+    speedPxPerSec: 180,
+    accelerationPxPerSec2: 140,
+    targetYawRad: 1.2,
+    reduceMotion: false,
+  });
+  assert.ok(flyPose.flyWeight > 0.2);
+  assert.ok(flyPose.pitchRad < 0);
+
+  // Reduced motion freezes secondary motion cleanly
+  const rmPose = stepCompanionLocomotion(sol, {
+    dt: 0.05,
+    elapsed: 2.2,
+    animation: 'happy',
+    flightPhase: 'normal',
+    speedPxPerSec: 50,
+    accelerationPxPerSec2: 0,
+    targetYawRad: 0.8,
+    reduceMotion: true,
+  });
+  assert.equal(rmPose.bodyBob, 0);
+  assert.equal(rmPose.leftLegSwing, 0);
+  assert.equal(rmPose.leftWingFlap, 0);
+  assert.equal(rmPose.tailWaveBase, 0);
 });

@@ -42,22 +42,25 @@ interface ActorMotionTrack {
   startY: number;
   currentX: number;
   currentY: number;
+  prevX: number;
+  prevY: number;
+  prevSpeedPxPerSec: number;
   elapsedMs: number;
   trailAccumSec: number;
 }
 
 const MODEL_WORLD_SCALE = 25.5;
 
-function easeInOutSine(t: number): number {
-  return -(Math.cos(Math.PI * t) - 1) / 2;
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function easeInQuad(t: number): number {
-  return t * t;
+function easeInCubic(t: number): number {
+  return t * t * t;
 }
 
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
+function easeOutQuint(t: number): number {
+  return 1 - Math.pow(1 - t, 5);
 }
 
 /**
@@ -121,6 +124,9 @@ export class CompanionSceneController {
         startY: initial.luna.y,
         currentX: initial.luna.x,
         currentY: initial.luna.y,
+        prevX: initial.luna.x,
+        prevY: initial.luna.y,
+        prevSpeedPxPerSec: 0,
         elapsedMs: 0,
         trailAccumSec: 0,
       },
@@ -130,6 +136,9 @@ export class CompanionSceneController {
         startY: initial.sol.y,
         currentX: initial.sol.x,
         currentY: initial.sol.y,
+        prevX: initial.sol.x,
+        prevY: initial.sol.y,
+        prevSpeedPxPerSec: 0,
         elapsedMs: 0,
         trailAccumSec: 0,
       },
@@ -243,6 +252,8 @@ export class CompanionSceneController {
         track.startY = state.flightCurve.p0.y;
         track.currentX = state.flightCurve.p0.x;
         track.currentY = state.flightCurve.p0.y;
+        track.prevX = state.flightCurve.p0.x;
+        track.prevY = state.flightCurve.p0.y;
       } else {
         track.startX = track.currentX;
         track.startY = track.currentY;
@@ -253,11 +264,16 @@ export class CompanionSceneController {
       activeRig.root.visible = false;
       track.currentX = state.targetX;
       track.currentY = state.targetY;
+      track.prevX = state.targetX;
+      track.prevY = state.targetY;
+      track.prevSpeedPxPerSec = 0;
       return;
     }
 
     activeRig.root.visible = isVisible;
     track.elapsedMs += dtSec * 1000;
+    track.prevX = track.currentX;
+    track.prevY = track.currentY;
 
     let dynamicYaw = state.targetYawRad;
 
@@ -268,9 +284,9 @@ export class CompanionSceneController {
       const rawT = Math.min(1, track.elapsedMs / Math.max(1, state.moveDurationMs));
 
       if (state.flightCurve) {
-        // Accelerating take-off for fly-away; smooth decelerating glide for return.
+        // Accelerating take-off for fly-away; feathered decelerating glide for return landing.
         const easedT =
-          state.flightPhase === 'flying_away' ? easeInQuad(rawT) : easeOutCubic(rawT);
+          state.flightPhase === 'flying_away' ? easeInCubic(rawT) : easeOutQuint(rawT);
         const pos = evaluateQuadraticBezier(state.flightCurve, easedT);
         track.currentX = pos.x;
         track.currentY = pos.y;
@@ -286,11 +302,19 @@ export class CompanionSceneController {
           trail.spawn(track.currentX + COMPANION_HALF, -(track.currentY + COMPANION_HALF), 0);
         }
       } else {
-        const easedT = easeInOutSine(rawT);
+        const easedT = easeInOutCubic(rawT);
         track.currentX = track.startX + (state.targetX - track.startX) * easedT;
         track.currentY = track.startY + (state.targetY - track.startY) * easedT;
       }
     }
+
+    const instantSpeed =
+      dtSec > 0.001
+        ? Math.hypot(track.currentX - track.prevX, track.currentY - track.prevY) / dtSec
+        : 0;
+    const acceleration =
+      dtSec > 0.001 ? (instantSpeed - track.prevSpeedPxPerSec) / dtSec : 0;
+    track.prevSpeedPxPerSec = instantSpeed;
 
     activeRig.root.position.set(
       track.currentX + COMPANION_HALF,
@@ -304,6 +328,8 @@ export class CompanionSceneController {
         animation: state.animation,
         flightPhase: state.flightPhase,
         targetYawRad: dynamicYaw,
+        speedPxPerSec: instantSpeed,
+        accelerationPxPerSec2: acceleration,
         dt: dtSec,
         elapsed: this.elapsedSec + (id === 'sol' ? 1.4 : 0),
         reduceMotion,

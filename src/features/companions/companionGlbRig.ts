@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-import { shortestAngleDelta } from './companionEngine';
+import {
+  createInitialLocomotionState,
+  type LocomotionRuntimeState,
+  stepCompanionLocomotion,
+} from './companionLocomotion';
 import type { CompanionAnimationState, CompanionFlightPhase, CompanionId } from './types';
 
 export const COMPANION_GLB_URLS: Record<CompanionId, string> = {
@@ -13,7 +17,7 @@ const TARGET_NORMALIZED_HEIGHT = 2.75;
 
 interface BoneRestPose {
   readonly bone: THREE.Bone;
-  readonly restRotation: THREE.Euler;
+  readonly restQuaternion: THREE.Quaternion;
 }
 
 export interface GlbCompanionRig {
@@ -23,6 +27,7 @@ export interface GlbCompanionRig {
   readonly modelScene: THREE.Group;
   readonly bones: ReadonlyMap<string, BoneRestPose>;
   readonly baseScale: number;
+  readonly locomotion: LocomotionRuntimeState;
   currentYawRad: number;
   currentPitchRad: number;
   currentRollRad: number;
@@ -30,6 +35,10 @@ export interface GlbCompanionRig {
 }
 
 const sharedLoader = new GLTFLoader();
+
+// Pre-allocated scratch math objects avoid per-frame GC churn on mobile GPUs/CPUs.
+const scratchEuler = new THREE.Euler();
+const scratchQuat = new THREE.Quaternion();
 
 function normalizeBoneName(name: string): string {
   return name.trim();
@@ -67,29 +76,26 @@ function disposeObjectSubtree(root: THREE.Object3D): void {
   });
 }
 
-function setBoneDelta(
+function applyBoneQuatDelta(
   bones: ReadonlyMap<string, BoneRestPose>,
   name: string,
-  dx: number,
-  dy: number,
-  dz: number,
+  rx: number,
+  ry: number,
+  rz: number,
 ): void {
   const entry = bones.get(name);
   if (!entry) {
     return;
   }
-  entry.bone.rotation.set(
-    entry.restRotation.x + dx,
-    entry.restRotation.y + dy,
-    entry.restRotation.z + dz,
-    entry.restRotation.order,
-  );
+  scratchEuler.set(rx, ry, rz, 'XYZ');
+  scratchQuat.setFromEuler(scratchEuler);
+  entry.bone.quaternion.copy(entry.restQuaternion).multiply(scratchQuat);
 }
 
 /**
  * Loads an optimized rigged GLB companion model via Three.js GLTFLoader,
  * centers and scales it to match the scene unit height, and indexes bones
- * relative to their Blender rest poses for non-drifting skeletal animation.
+ * relative to their Blender rest quaternions for smooth skeletal animation.
  */
 export function loadCompanionGlbRig(id: CompanionId, url: string): Promise<GlbCompanionRig> {
   return new Promise((resolve, reject) => {
@@ -125,13 +131,12 @@ export function loadCompanionGlbRig(id: CompanionId, url: string): Promise<GlbCo
             if (key && !boneMap.has(key)) {
               boneMap.set(key, {
                 bone: obj,
-                restRotation: obj.rotation.clone(),
+                restQuaternion: obj.quaternion.clone(),
               });
             }
           }
 
           if (obj instanceof THREE.SkinnedMesh || obj instanceof THREE.Mesh) {
-            // Skinned vertex animation can move limbs past static bounds; prevent edge culling.
             obj.frustumCulled = false;
             obj.castShadow = false;
             obj.receiveShadow = false;
@@ -148,6 +153,7 @@ export function loadCompanionGlbRig(id: CompanionId, url: string): Promise<GlbCo
           modelScene,
           bones: boneMap,
           baseScale,
+          locomotion: createInitialLocomotionState(id, 0),
           currentYawRad: 0,
           currentPitchRad: 0,
           currentRollRad: 0,
@@ -169,175 +175,115 @@ export function updateGlbCompanionRig(params: {
   readonly animation: CompanionAnimationState;
   readonly flightPhase: CompanionFlightPhase;
   readonly targetYawRad: number;
+  readonly speedPxPerSec?: number;
+  readonly accelerationPxPerSec2?: number;
   readonly dt: number;
   readonly elapsed: number;
   readonly reduceMotion: boolean;
 }): void {
   const { rig, animation, flightPhase, targetYawRad, dt, elapsed, reduceMotion } = params;
-  const smooth = reduceMotion ? 1 : Math.min(1, dt * 8);
+  rig.locomotion.prevYawRad = rig.currentYawRad;
 
-  const yawDelta = shortestAngleDelta(rig.currentYawRad, targetYawRad);
-  rig.currentYawRad += yawDelta * smooth;
+  const pose = stepCompanionLocomotion(rig.locomotion, {
+    dt,
+    elapsed,
+    animation,
+    flightPhase,
+    speedPxPerSec: params.speedPxPerSec ?? 0,
+    accelerationPxPerSec2: params.accelerationPxPerSec2 ?? 0,
+    targetYawRad,
+    reduceMotion,
+  });
 
-  let wingSpeed = 3.2;
-  let wingAmp = 0.18;
-  let bobAmp = 0.065;
-  let bobFreq = 2.0;
-  let headTiltZ = 0;
-  let headTurnY = Math.sin(elapsed * 0.75) * 0.08;
-  let headPitchX = 0;
-  let pitchTarget = 0;
-  let rollTarget = Math.max(-0.26, Math.min(0.26, -yawDelta * 0.45));
-  let tailSpeed = 2.8;
-  let tailAmp = 0.16;
-  let armWave = 0;
-  let squashY = 1;
+  rig.currentYawRad = pose.yawRad;
+  rig.currentPitchRad = pose.pitchRad;
+  rig.currentRollRad = pose.bankRollRad;
 
-  switch (animation) {
-    case 'idle_breathing':
-      wingSpeed = 2.6;
-      wingAmp = 0.13;
-      bobAmp = 0.045;
-      squashY = 1 + Math.sin(elapsed * 2.1) * 0.02;
-      break;
-    case 'gentle_floating':
-      wingSpeed = 3.8;
-      wingAmp = 0.22;
-      bobAmp = 0.095;
-      bobFreq = 2.4;
-      break;
-    case 'walking':
-      wingSpeed = 4.6;
-      wingAmp = 0.16;
-      bobAmp = 0.055;
-      bobFreq = 6.2;
-      headPitchX = 0.04;
-      break;
-    case 'flying':
-      wingSpeed = 9.5;
-      wingAmp = 0.36;
-      bobAmp = 0.08;
-      bobFreq = 4.2;
-      pitchTarget = -0.14;
-      tailSpeed = 5.0;
-      break;
-    case 'looking_around':
-      headTurnY = Math.sin(elapsed * 1.45) * 0.32;
-      headTiltZ = Math.cos(elapsed * 1.1) * 0.1;
-      break;
-    case 'looking_at_partner':
-      headTiltZ = 0.12;
-      headTurnY = Math.sin(elapsed * 0.9) * 0.12;
-      break;
-    case 'sitting':
-      wingSpeed = 1.8;
-      wingAmp = 0.08;
-      bobAmp = 0.02;
-      squashY = 0.95;
-      break;
-    case 'sleeping':
-      wingSpeed = 1.2;
-      wingAmp = 0.04;
-      bobAmp = 0.015;
-      headPitchX = 0.14;
-      tailAmp = 0.05;
-      squashY = 0.94 + Math.sin(elapsed * 1.2) * 0.025;
-      break;
-    case 'happy':
-      wingSpeed = 8.4;
-      wingAmp = 0.32;
-      bobAmp = 0.11;
-      bobFreq = 5.4;
-      tailSpeed = 6.5;
-      tailAmp = 0.28;
-      armWave = 0.24;
-      break;
-    case 'surprised':
-      wingSpeed = 10.2;
-      wingAmp = 0.34;
-      bobAmp = 0.07;
-      headPitchX = -0.12;
-      armWave = 0.28;
-      break;
-    case 'playful':
-      wingSpeed = 7.2;
-      wingAmp = 0.28;
-      bobAmp = 0.1;
-      bobFreq = 4.6;
-      headTiltZ = Math.sin(elapsed * 3.1) * 0.14;
-      tailSpeed = 6.0;
-      tailAmp = 0.26;
-      armWave = 0.2;
-      break;
-    case 'interacting':
-      wingSpeed = 6.2;
-      wingAmp = 0.24;
-      bobAmp = 0.08;
-      headTiltZ = 0.14;
-      armWave = 0.18;
-      break;
-  }
+  const totalY = pose.bodyBob + pose.hopOffset + pose.settleOffset;
+  const invSq = 1 + (1 - pose.squashY) * 0.36;
 
-  if (flightPhase === 'flying_away') {
-    wingSpeed = 13.0;
-    wingAmp = 0.42;
-    pitchTarget = -0.24;
-    rollTarget *= 1.3;
-    tailSpeed = 7.5;
-  } else if (flightPhase === 'returning') {
-    wingSpeed = 9.0;
-    wingAmp = 0.32;
-    pitchTarget = -0.08;
-  }
-
-  rig.currentPitchRad += (pitchTarget - rig.currentPitchRad) * smooth;
-  rig.currentRollRad += (rollTarget - rig.currentRollRad) * smooth;
-
-  const hoverY = reduceMotion ? 0 : Math.sin(elapsed * bobFreq) * bobAmp;
-  const flap = reduceMotion ? 0 : Math.sin(elapsed * wingSpeed) * wingAmp;
-  const secondaryFlap = reduceMotion ? 0 : Math.sin(elapsed * wingSpeed - 0.55) * (wingAmp * 0.7);
-  const tailSway = reduceMotion ? 0 : Math.sin(elapsed * tailSpeed) * tailAmp;
-  const earWiggle = reduceMotion ? 0 : Math.sin(elapsed * 2.2) * 0.06;
-  const breath = reduceMotion ? 1 : squashY;
-  const armDelta = reduceMotion ? 0 : Math.sin(elapsed * 5.2) * armWave;
-
-  rig.modelPivot.position.set(0, hoverY, 0);
-  rig.modelPivot.rotation.set(rig.currentPitchRad, rig.currentYawRad, rig.currentRollRad);
-  rig.modelPivot.scale.set(1 + (1 - breath) * 0.35, breath, 1 + (1 - breath) * 0.35);
+  rig.modelPivot.position.set(0, totalY, 0);
+  rig.modelPivot.rotation.set(pose.pitchRad, pose.yawRad, pose.bankRollRad);
+  rig.modelPivot.scale.set(invSq, pose.squashY, invSq);
 
   if (rig.id === 'luna') {
-    // Spine / head
-    setBoneDelta(rig.bones, 'Bone_003', headPitchX * 0.25, headTurnY * 0.25, headTiltZ * 0.25);
-    setBoneDelta(rig.bones, 'Bone_012', headPitchX * 0.75, headTurnY * 0.75, headTiltZ * 0.75);
-    // Feathered wings (left Bone_030->029->028, right Bone_033->032->031)
-    setBoneDelta(rig.bones, 'Bone_030', 0, -flap * 0.65, flap);
-    setBoneDelta(rig.bones, 'Bone_029', 0, -secondaryFlap * 0.45, secondaryFlap * 0.75);
-    setBoneDelta(rig.bones, 'Bone_033', 0, flap * 0.65, -flap);
-    setBoneDelta(rig.bones, 'Bone_032', 0, secondaryFlap * 0.45, -secondaryFlap * 0.75);
-    // Tail & ears
-    setBoneDelta(rig.bones, 'Bone_027', tailSway * 0.45, tailSway, 0);
-    setBoneDelta(rig.bones, 'Bone_023', earWiggle, 0, earWiggle * 0.5);
-    // Gentle arm motion
-    setBoneDelta(rig.bones, 'Bone_017', -armDelta, 0, armDelta * 0.45);
-    setBoneDelta(rig.bones, 'Bone_021', -armDelta, 0, -armDelta * 0.45);
+    // Pelvis / spine weight shift & subtle serpentine grace
+    applyBoneQuatDelta(rig.bones, 'Bone_000', pose.spineFlex * 0.35, pose.hipSway * 0.3, pose.hipRoll);
+    applyBoneQuatDelta(rig.bones, 'Bone_001', pose.spineFlex * 0.45, pose.hipSway * 0.35, -pose.hipRoll * 0.5);
+    applyBoneQuatDelta(rig.bones, 'Bone_003', pose.headPitch * 0.2, pose.headYaw * 0.25, pose.headTilt * 0.25);
+
+    // Stabilized, affectionate head & crest feather motion
+    applyBoneQuatDelta(rig.bones, 'Bone_012', pose.headPitch * 0.78, pose.headYaw * 0.75, pose.headTilt * 0.75);
+    applyBoneQuatDelta(rig.bones, 'Bone_023', pose.leftEarFlick * 0.65, 0, pose.leftEarFlick * 0.5);
+
+    // Alternating left & right legs with knee articulation (synced to ground speed)
+    applyBoneQuatDelta(rig.bones, 'Bone_007', pose.leftLegSwing, 0, pose.hipRoll * 0.35);
+    applyBoneQuatDelta(rig.bones, 'Bone_006', -pose.leftKneeBend * 0.72, 0, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_005', pose.leftKneeBend * 0.4, 0, 0);
+
+    applyBoneQuatDelta(rig.bones, 'Bone_011', pose.rightLegSwing, 0, pose.hipRoll * 0.35);
+    applyBoneQuatDelta(rig.bones, 'Bone_010', -pose.rightKneeBend * 0.72, 0, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_009', pose.rightKneeBend * 0.4, 0, 0);
+
+    // Delicate counter-swinging front arms / wing tips
+    applyBoneQuatDelta(rig.bones, 'Bone_021', pose.leftArmSwing, 0, -pose.leftArmSwing * 0.25);
+    applyBoneQuatDelta(rig.bones, 'Bone_020', -pose.leftArmSwing * 0.35, 0, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_017', pose.rightArmSwing, 0, pose.rightArmSwing * 0.25);
+    applyBoneQuatDelta(rig.bones, 'Bone_016', -pose.rightArmSwing * 0.35, 0, 0);
+
+    // Independent 3-segment left/right feathered wings with secondary tip lag
+    applyBoneQuatDelta(rig.bones, 'Bone_030', 0, -pose.leftWingFlap * 0.65, pose.leftWingFlap);
+    applyBoneQuatDelta(rig.bones, 'Bone_029', 0, -pose.leftWingTipLag * 0.4, pose.leftWingTipLag * 0.75);
+    applyBoneQuatDelta(rig.bones, 'Bone_028', 0, 0, pose.leftWingTipLag * 0.45);
+
+    applyBoneQuatDelta(rig.bones, 'Bone_033', 0, pose.rightWingFlap * 0.65, -pose.rightWingFlap);
+    applyBoneQuatDelta(rig.bones, 'Bone_032', 0, pose.rightWingTipLag * 0.4, -pose.rightWingTipLag * 0.75);
+    applyBoneQuatDelta(rig.bones, 'Bone_031', 0, 0, -pose.rightWingTipLag * 0.45);
+
+    // Graceful flowing tail follow-through
+    applyBoneQuatDelta(rig.bones, 'Bone_027', pose.tailWaveBase * 0.45, pose.tailWaveBase, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_026', pose.tailWaveTip * 0.35, pose.tailWaveMid, 0);
   } else {
-    // Spine / head
-    setBoneDelta(rig.bones, 'Bone_003', headPitchX * 0.22, headTurnY * 0.22, headTiltZ * 0.22);
-    setBoneDelta(rig.bones, 'Bone_022', headPitchX * 0.35, headTurnY * 0.35, headTiltZ * 0.35);
-    setBoneDelta(rig.bones, 'Bone_023', headPitchX * 0.5, headTurnY * 0.5, headTiltZ * 0.5);
-    // Wings (left Bone_047->046, right Bone_042->041)
-    setBoneDelta(rig.bones, 'Bone_047', 0, -flap * 0.65, flap);
-    setBoneDelta(rig.bones, 'Bone_046', 0, -secondaryFlap * 0.45, secondaryFlap * 0.7);
-    setBoneDelta(rig.bones, 'Bone_042', 0, flap * 0.65, -flap);
-    setBoneDelta(rig.bones, 'Bone_041', 0, secondaryFlap * 0.45, -secondaryFlap * 0.7);
-    // Tail chain (Bone_009->008->007)
-    setBoneDelta(rig.bones, 'Bone_009', tailSway * 0.3, tailSway * 0.8, 0);
-    setBoneDelta(rig.bones, 'Bone_008', tailSway * 0.25, tailSway * 0.9, 0);
-    setBoneDelta(rig.bones, 'Bone_007', 0, tailSway * 0.65, 0);
-    // Ears & paws
-    setBoneDelta(rig.bones, 'Bone_034', 0, 0, -earWiggle);
-    setBoneDelta(rig.bones, 'Bone_037', 0, 0, earWiggle);
-    setBoneDelta(rig.bones, 'Bone_016', -armDelta, 0, -armDelta * 0.45);
-    setBoneDelta(rig.bones, 'Bone_021', -armDelta, 0, armDelta * 0.45);
+    // Playful spine weight shift & hop absorption
+    applyBoneQuatDelta(rig.bones, 'Bone_000', pose.spineFlex * 0.45, pose.hipSway * 0.4, pose.hipRoll);
+    applyBoneQuatDelta(rig.bones, 'Bone_001', pose.spineFlex * 0.35, pose.hipSway * 0.3, -pose.hipRoll * 0.55);
+    applyBoneQuatDelta(rig.bones, 'Bone_003', pose.headPitch * 0.2, pose.headYaw * 0.22, pose.headTilt * 0.22);
+
+    // Curious, expressive head & top tuft
+    applyBoneQuatDelta(rig.bones, 'Bone_022', pose.headPitch * 0.35, pose.headYaw * 0.35, pose.headTilt * 0.35);
+    applyBoneQuatDelta(rig.bones, 'Bone_023', pose.headPitch * 0.55, pose.headYaw * 0.55, pose.headTilt * 0.55);
+    applyBoneQuatDelta(rig.bones, 'Bone_031', pose.tailWaveBase * 0.2, 0, pose.headTilt * 0.25);
+
+    // Independent curious ear flicks (left Bone_037->036, right Bone_034->033)
+    applyBoneQuatDelta(rig.bones, 'Bone_037', 0, 0, pose.leftEarFlick);
+    applyBoneQuatDelta(rig.bones, 'Bone_036', 0, 0, pose.leftEarFlick * 0.6);
+    applyBoneQuatDelta(rig.bones, 'Bone_034', 0, 0, -pose.rightEarFlick);
+    applyBoneQuatDelta(rig.bones, 'Bone_033', 0, 0, -pose.rightEarFlick * 0.6);
+
+    // Energetic alternating paws / front legs with springy wrist bend
+    applyBoneQuatDelta(rig.bones, 'Bone_016', pose.leftLegSwing, 0, pose.hipRoll * 0.3);
+    applyBoneQuatDelta(rig.bones, 'Bone_015', -pose.leftKneeBend * 0.65, 0, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_014', pose.leftArmSwing * 0.35, 0, 0);
+
+    applyBoneQuatDelta(rig.bones, 'Bone_021', pose.rightLegSwing, 0, pose.hipRoll * 0.3);
+    applyBoneQuatDelta(rig.bones, 'Bone_020', -pose.rightKneeBend * 0.65, 0, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_019', pose.rightArmSwing * 0.35, 0, 0);
+
+    // Independent 5-segment wings with cascade whip lag
+    applyBoneQuatDelta(rig.bones, 'Bone_047', 0, -pose.leftWingFlap * 0.62, pose.leftWingFlap);
+    applyBoneQuatDelta(rig.bones, 'Bone_046', 0, -pose.leftWingTipLag * 0.45, pose.leftWingTipLag * 0.72);
+    applyBoneQuatDelta(rig.bones, 'Bone_045', 0, 0, pose.leftWingTipLag * 0.5);
+    applyBoneQuatDelta(rig.bones, 'Bone_044', 0, 0, pose.leftWingTipLag * 0.32);
+
+    applyBoneQuatDelta(rig.bones, 'Bone_042', 0, pose.rightWingFlap * 0.62, -pose.rightWingFlap);
+    applyBoneQuatDelta(rig.bones, 'Bone_041', 0, pose.rightWingTipLag * 0.45, -pose.rightWingTipLag * 0.72);
+    applyBoneQuatDelta(rig.bones, 'Bone_040', 0, 0, -pose.rightWingTipLag * 0.5);
+    applyBoneQuatDelta(rig.bones, 'Bone_039', 0, 0, -pose.rightWingTipLag * 0.32);
+
+    // Traveling 6-segment tail wave (base -> mid -> tip cascade follow-through)
+    applyBoneQuatDelta(rig.bones, 'Bone_009', pose.tailWaveBase * 0.3, pose.tailWaveBase * 0.85, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_008', pose.tailWaveMid * 0.25, pose.tailWaveMid * 0.9, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_007', pose.tailWaveMid * 0.2, pose.tailWaveTip * 0.8, 0);
+    applyBoneQuatDelta(rig.bones, 'Bone_006', 0, pose.tailWaveTip * 0.65, 0);
   }
 }

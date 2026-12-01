@@ -261,25 +261,46 @@ export function pickSafeDestination(input: {
   const spanX = Math.max(1, safe.maxX - safe.minX);
   const spanY = Math.max(1, safe.maxY - safe.minY);
 
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  // Curated perimeter/corner perches frame screens cleanly without drifting over interactive controls.
+  const scenicPerches: readonly CompanionPoint[] = [
+    { x: safe.minX + 8, y: safe.minY + 28 },
+    { x: safe.maxX - 8, y: safe.minY + 28 },
+    { x: safe.minX + 6, y: safe.minY + spanY * 0.42 },
+    { x: safe.maxX - 6, y: safe.minY + spanY * 0.42 },
+    { x: safe.minX + 10, y: safe.maxY - 12 },
+    { x: safe.maxX - 10, y: safe.maxY - 12 },
+    { x: safe.minX + spanX * 0.24, y: safe.maxY - 10 },
+    { x: safe.minX + spanX * 0.76, y: safe.maxY - 10 },
+  ];
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
     let candidate: CompanionPoint;
 
-    if (input.profile.edgeOnly) {
+    if (attempt < 5 && (input.profile.edgeOnly || rand() < 0.72)) {
+      const perch = scenicPerches[Math.floor(rand() * scenicPerches.length)];
+      if (perch) {
+        const jitterX = (rand() - 0.5) * (input.profile.edgeOnly ? 14 : 28);
+        const jitterY = (rand() - 0.5) * 18;
+        candidate = { x: perch.x + jitterX, y: perch.y + jitterY };
+      } else {
+        candidate = { x: safe.minX + 8, y: safe.maxY - 12 };
+      }
+    } else if (input.profile.edgeOnly) {
       const band = rand();
-      const edgeBandX = Math.min(36, spanX * 0.14);
-      const edgeBandY = Math.min(52, spanY * 0.14);
+      const edgeBandX = Math.min(34, spanX * 0.12);
+      const edgeBandY = Math.min(48, spanY * 0.13);
 
-      if (band < 0.34) {
+      if (band < 0.36) {
         candidate = {
           x: safe.minX + rand() * edgeBandX,
           y: safe.minY + rand() * spanY,
         };
-      } else if (band < 0.68) {
+      } else if (band < 0.72) {
         candidate = {
           x: safe.maxX - rand() * edgeBandX,
           y: safe.minY + rand() * spanY,
         };
-      } else if (band < 0.84) {
+      } else if (band < 0.88) {
         candidate = {
           x: safe.minX + rand() * spanX,
           y: safe.maxY - rand() * edgeBandY,
@@ -291,20 +312,12 @@ export function pickSafeDestination(input: {
         };
       }
     } else {
-      const preferSides = rand() < 0.65;
-      if (preferSides) {
-        const isLeft = rand() < 0.5;
-        const marginW = Math.min(72, spanX * 0.25);
-        candidate = {
-          x: isLeft ? safe.minX + rand() * marginW : safe.maxX - rand() * marginW,
-          y: safe.minY + rand() * spanY,
-        };
-      } else {
-        candidate = {
-          x: safe.minX + rand() * spanX,
-          y: safe.minY + rand() * spanY,
-        };
-      }
+      const marginW = Math.min(64, spanX * 0.22);
+      const isLeft = rand() < 0.5;
+      candidate = {
+        x: isLeft ? safe.minX + rand() * marginW : safe.maxX - rand() * marginW,
+        y: safe.minY + rand() * spanY,
+      };
     }
 
     const clamped = clampCompanionPoint(candidate, input.bounds);
@@ -835,14 +848,14 @@ export function planNextCompanionStep(input: {
   const dx = destination.x - currentPos.x;
   const dy = destination.y - currentPos.y;
   const distance = Math.hypot(dx, dy);
-  const baseSpeed = (isLuna ? 34 : 46) * profile.speedMultiplier;
+  const baseSpeed = (isLuna ? 30 : 48) * profile.speedMultiplier;
   const moveDurationMs = Math.max(
     1400,
     Math.min(6200, Math.round((distance / Math.max(16, baseSpeed)) * 1000)),
   );
-  const isVerticalHeavy = Math.abs(dy) > Math.abs(dx) * 0.85;
+  const isVerticalHeavy = Math.abs(dy) > Math.abs(dx) * 0.9;
   const moveAnim: CompanionAnimationState =
-    isVerticalHeavy || distance > 180
+    isVerticalHeavy || distance > 185
       ? isLuna
         ? 'gentle_floating'
         : 'flying'
