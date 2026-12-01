@@ -374,11 +374,14 @@ test('native 3D companion renderer falls back to genuine OpenGL ES 2.0 3D on Web
   }
 });
 
-test('3D companion models have no enclosing bubble/haloGlow shell', () => {
+test('3D companion models have friendly expression groups and no enclosing bubble/haloGlow shell', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const modelsSrc = fs.readFileSync(
     path.join(repoRoot, 'src/features/companions/companionModels3D.ts'),
     'utf8',
   );
   assert.doesNotMatch(modelsSrc, /haloGlow/);
+  assert.match(modelsSrc, /gentleSmileGroup/);
+  assert.match(modelsSrc, /happyMouthGroup/);
+  assert.match(modelsSrc, /surprisedMouthGroup/);
 });

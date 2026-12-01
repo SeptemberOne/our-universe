@@ -18,9 +18,15 @@ export interface CompanionRig3D {
   readonly openEyesGroup: THREE.Group;
   readonly happyEyesGroup: THREE.Group;
   readonly sleepEyesGroup: THREE.Group;
+  readonly gentleSmileGroup: THREE.Group;
+  readonly happyMouthGroup: THREE.Group;
+  readonly surprisedMouthGroup: THREE.Group;
   currentYawRad: number;
   currentPitchRad: number;
   currentRollRad: number;
+  currentHeadYawRad: number;
+  currentHeadPitchRad: number;
+  currentEyeScale: number;
   dispose: () => void;
 }
 
@@ -207,56 +213,60 @@ function createFilmQualityEyes(options: {
   const happyEyesGroup = new THREE.Group();
   const sleepEyesGroup = new THREE.Group();
 
-  const scleraGeo = new THREE.SphereGeometry(eyeRadius, 22, 18);
+  const scleraGeo = new THREE.SphereGeometry(eyeRadius * 0.98, 22, 18);
   const scleraMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xebe6ff,
-    emissiveIntensity: 0.16,
+    color: 0xfffaff,
+    emissive: 0xf4ecff,
+    emissiveIntensity: 0.45,
     roughness: 0.14,
   });
 
-  const irisGeo = new THREE.SphereGeometry(eyeRadius * 0.86, 22, 18);
+  const irisGeo = new THREE.SphereGeometry(eyeRadius * 0.9, 22, 18);
   const irisMat = new THREE.MeshStandardMaterial({
     color: irisHex,
     emissive: irisEmissiveHex,
-    emissiveIntensity: 0.52,
+    emissiveIntensity: 0.72,
     roughness: 0.12,
     metalness: 0.08,
   });
 
-  const pupilGeo = new THREE.SphereGeometry(eyeRadius * 0.62, 18, 14);
+  const pupilGeo = new THREE.SphereGeometry(eyeRadius * 0.68, 18, 14);
   const pupilMat = new THREE.MeshStandardMaterial({
     color: pupilHex,
+    emissive: pupilHex,
+    emissiveIntensity: 0.35,
     roughness: 0.08,
     metalness: 0.12,
   });
 
   const lashMat = new THREE.MeshStandardMaterial({
     color: lashHex,
+    emissive: lashHex,
+    emissiveIntensity: 0.25,
     roughness: 0.35,
   });
 
-  const catchMainGeo = new THREE.SphereGeometry(eyeRadius * 0.28, 12, 10);
-  const catchSubGeo = new THREE.SphereGeometry(eyeRadius * 0.15, 10, 8);
-  const catchPinGeo = new THREE.SphereGeometry(eyeRadius * 0.09, 8, 8);
+  const catchMainGeo = new THREE.SphereGeometry(eyeRadius * 0.3, 12, 10);
+  const catchSubGeo = new THREE.SphereGeometry(eyeRadius * 0.17, 10, 8);
+  const catchPinGeo = new THREE.SphereGeometry(eyeRadius * 0.1, 8, 8);
   const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const secondaryMat = new THREE.MeshBasicMaterial({ color: catchSecondaryHex });
 
-  // Upper lash rim curve
+  // Soft rounded upper lash rim hugging top edge without covering iris/pupil
   const lashGeo = new THREE.TorusGeometry(
-    eyeRadius * 0.96,
-    eyeRadius * 0.12,
+    eyeRadius * 1.02,
+    eyeRadius * 0.072,
     10,
     20,
-    Math.PI * 0.92,
+    Math.PI * 0.72,
   );
-  // Delicate eyebrow arc
+  // Delicate gently curved eyebrow
   const browGeo = new THREE.TorusGeometry(
-    eyeRadius * 0.72,
-    eyeRadius * 0.055,
+    eyeRadius * 0.68,
+    eyeRadius * 0.042,
     8,
     16,
-    Math.PI * 0.62,
+    Math.PI * 0.56,
   );
 
   for (const side of [-1, 1] as const) {
@@ -270,37 +280,37 @@ function createFilmQualityEyes(options: {
 
     const iris = new THREE.Mesh(irisGeo, irisMat);
     iris.scale.set(1.0, 1.06, 0.52);
-    iris.position.set(0, -0.008, eyeRadius * 0.22);
+    iris.position.set(0, -0.008, eyeRadius * 0.18);
     eyeRoot.add(iris);
 
     const pupil = new THREE.Mesh(pupilGeo, pupilMat);
     pupil.scale.set(1.0, 1.06, 0.5);
-    pupil.position.set(0, 0.006, eyeRadius * 0.38);
+    pupil.position.set(0, 0.006, eyeRadius * 0.34);
     eyeRoot.add(pupil);
 
     // Triple anime/film-style catchlights
     const c1 = new THREE.Mesh(catchMainGeo, whiteMat);
-    c1.position.set(-eyeRadius * 0.28, eyeRadius * 0.3, eyeRadius * 0.6);
+    c1.position.set(-eyeRadius * 0.28, eyeRadius * 0.3, eyeRadius * 0.62);
     eyeRoot.add(c1);
 
     const c2 = new THREE.Mesh(catchSubGeo, secondaryMat);
-    c2.position.set(eyeRadius * 0.26, -eyeRadius * 0.24, eyeRadius * 0.58);
+    c2.position.set(eyeRadius * 0.26, -eyeRadius * 0.24, eyeRadius * 0.59);
     eyeRoot.add(c2);
 
     const c3 = new THREE.Mesh(catchPinGeo, whiteMat);
-    c3.position.set(eyeRadius * 0.22, eyeRadius * 0.24, eyeRadius * 0.62);
+    c3.position.set(eyeRadius * 0.22, eyeRadius * 0.24, eyeRadius * 0.63);
     eyeRoot.add(c3);
 
-    // Soft curved upper eyelash + flick
+    // Soft curved upper eyelash rim
     const lash = new THREE.Mesh(lashGeo, lashMat);
-    lash.position.set(0, eyeRadius * 0.08, eyeRadius * 0.36);
-    lash.rotation.z = 0.08 - side * 0.08;
+    lash.position.set(0, eyeRadius * 0.06, eyeRadius * 0.34);
+    lash.rotation.z = Math.PI * 0.14;
     eyeRoot.add(lash);
 
-    // Subtle expressive eyebrow above eye
+    // Gentle sweet eyebrow above eye (never furrowed)
     const brow = new THREE.Mesh(browGeo, lashMat);
-    brow.position.set(side * 0.02, eyeRadius * 0.96, eyeRadius * 0.24);
-    brow.rotation.z = Math.PI * 0.19 - side * 0.14;
+    brow.position.set(side * 0.02, eyeRadius * 1.04, eyeRadius * 0.22);
+    brow.rotation.z = Math.PI * 0.22 - side * 0.06;
     eyeRoot.add(brow);
 
     openEyesGroup.add(eyeRoot);
@@ -328,7 +338,8 @@ function createFilmQualityEyes(options: {
 }
 
 /**
- * Delicate button nose, joyful open smile with pink tongue, and soft rosy cheeks.
+ * Delicate button nose, sweet permanent rosy cheeks, and smooth expression-switched mouths
+ * (tiny upturned gentle smile for idle/curious/flying, joyful open smile for happy, tiny "o" for surprised).
  */
 function addCharmingFaceDetails(
   headGroup: THREE.Group,
@@ -338,14 +349,18 @@ function addCharmingFaceDetails(
     readonly cheekHex: number;
     readonly cheekEmissiveHex: number;
   },
-): void {
+): {
+  readonly gentleSmileGroup: THREE.Group;
+  readonly happyMouthGroup: THREE.Group;
+  readonly surprisedMouthGroup: THREE.Group;
+} {
   const { noseY, noseZ, cheekHex, cheekEmissiveHex } = options;
 
   // Tiny rose-pink button nose
   const noseMat = new THREE.MeshStandardMaterial({
     color: 0xf48fb1,
     emissive: 0xc95882,
-    emissiveIntensity: 0.24,
+    emissiveIntensity: 0.28,
     roughness: 0.35,
   });
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), noseMat);
@@ -353,33 +368,11 @@ function addCharmingFaceDetails(
   nose.position.set(0, noseY, noseZ);
   headGroup.add(nose);
 
-  // Cute joyful open smile cavity + soft pink tongue
-  const mouthDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x3b1b30,
-    roughness: 0.4,
-  });
-  const tongueMat = new THREE.MeshStandardMaterial({
-    color: 0xff9ec0,
-    emissive: 0xe26a96,
-    emissiveIntensity: 0.22,
-    roughness: 0.35,
-  });
-
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), mouthDarkMat);
-  mouth.scale.set(1.12, 1.05, 0.45);
-  mouth.position.set(0, noseY - 0.115, noseZ - 0.02);
-  headGroup.add(mouth);
-
-  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 10), tongueMat);
-  tongue.scale.set(1.1, 0.78, 0.48);
-  tongue.position.set(0, noseY - 0.145, noseZ + 0.005);
-  headGroup.add(tongue);
-
-  // Soft rosy cheeks
+  // Soft permanent rosy cheeks
   const cheekMat = new THREE.MeshStandardMaterial({
     color: cheekHex,
     emissive: cheekEmissiveHex,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.38,
     roughness: 0.65,
   });
   for (const side of [-1, 1] as const) {
@@ -389,6 +382,84 @@ function addCharmingFaceDetails(
     cheek.rotation.y = side * 0.35;
     headGroup.add(cheek);
   }
+
+  // 1. Default adorable naturally upturned ":3" gentle smile (visible during idle & calm states)
+  const gentleSmileGroup = new THREE.Group();
+  const smileArcMat = new THREE.MeshStandardMaterial({
+    color: 0x6b3256,
+    emissive: 0x4a1e3c,
+    emissiveIntensity: 0.3,
+    roughness: 0.35,
+  });
+  const smileArcGeo = new THREE.TorusGeometry(0.052, 0.017, 10, 14, Math.PI * 0.82);
+  for (const side of [-1, 1] as const) {
+    const smileArc = new THREE.Mesh(smileArcGeo, smileArcMat);
+    smileArc.position.set(side * 0.042, noseY - 0.062, noseZ - 0.012);
+    smileArc.rotation.z = Math.PI + 0.28;
+    gentleSmileGroup.add(smileArc);
+  }
+  headGroup.add(gentleSmileGroup);
+
+  // 2. Joyful open-mouth smile with warm rose-berry interior + soft pink tongue
+  const happyMouthGroup = new THREE.Group();
+  const happyMouthMat = new THREE.MeshStandardMaterial({
+    color: 0x7a3054,
+    emissive: 0x4a1834,
+    emissiveIntensity: 0.35,
+    roughness: 0.38,
+  });
+  const tongueMat = new THREE.MeshStandardMaterial({
+    color: 0xffa6ca,
+    emissive: 0xe26a96,
+    emissiveIntensity: 0.24,
+    roughness: 0.35,
+  });
+
+  const happyMouth = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 12), happyMouthMat);
+  happyMouth.scale.set(1.12, 1.02, 0.45);
+  happyMouth.position.set(0, noseY - 0.11, noseZ - 0.02);
+  happyMouthGroup.add(happyMouth);
+
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 10), tongueMat);
+  tongue.scale.set(1.1, 0.78, 0.48);
+  tongue.position.set(0, noseY - 0.14, noseZ + 0.005);
+  happyMouthGroup.add(tongue);
+  happyMouthGroup.visible = false;
+  headGroup.add(happyMouthGroup);
+
+  // 3. Adorable tiny rounded soft-rose "o" mouth for surprised reactions
+  const surprisedMouthGroup = new THREE.Group();
+  const surprisedOuterMat = new THREE.MeshStandardMaterial({
+    color: 0x8a3860,
+    emissive: 0x521d38,
+    emissiveIntensity: 0.3,
+    roughness: 0.35,
+  });
+  const surprisedInnerMat = new THREE.MeshStandardMaterial({
+    color: 0xffa8cc,
+    emissive: 0xe26a96,
+    emissiveIntensity: 0.22,
+    roughness: 0.35,
+  });
+  const surprisedOuter = new THREE.Mesh(
+    new THREE.SphereGeometry(0.052, 14, 12),
+    surprisedOuterMat,
+  );
+  surprisedOuter.scale.set(0.95, 1.1, 0.45);
+  surprisedOuter.position.set(0, noseY - 0.1, noseZ - 0.015);
+  surprisedMouthGroup.add(surprisedOuter);
+
+  const surprisedInner = new THREE.Mesh(
+    new THREE.SphereGeometry(0.032, 12, 10),
+    surprisedInnerMat,
+  );
+  surprisedInner.scale.set(0.95, 1.0, 0.48);
+  surprisedInner.position.set(0, noseY - 0.105, noseZ - 0.002);
+  surprisedMouthGroup.add(surprisedInner);
+  surprisedMouthGroup.visible = false;
+  headGroup.add(surprisedMouthGroup);
+
+  return { gentleSmileGroup, happyMouthGroup, surprisedMouthGroup };
 }
 
 function createPlushPaw(mat: THREE.Material, padMat: THREE.Material, radius = 0.13): THREE.Group {
@@ -633,8 +704,8 @@ export function buildLuna3D(): CompanionRig3D {
   const { openEyesGroup, happyEyesGroup, sleepEyesGroup } = createFilmQualityEyes({
     irisHex: 0x9b5cf6,
     irisEmissiveHex: 0x6c2bd9,
-    pupilHex: 0x160a2e,
-    lashHex: 0x261447,
+    pupilHex: 0x24124a,
+    lashHex: 0x2e1a58,
     catchSecondaryHex: 0xf2d9ff,
     eyeY: 0.02,
     eyeSpacing: 0.27,
@@ -643,12 +714,15 @@ export function buildLuna3D(): CompanionRig3D {
   });
   headGroup.add(openEyesGroup, happyEyesGroup, sleepEyesGroup);
 
-  addCharmingFaceDetails(headGroup, {
-    noseY: -0.1,
-    noseZ: 0.6,
-    cheekHex: 0xffa8cc,
-    cheekEmissiveHex: 0xd9689a,
-  });
+  const { gentleSmileGroup, happyMouthGroup, surprisedMouthGroup } = addCharmingFaceDetails(
+    headGroup,
+    {
+      noseY: -0.1,
+      noseZ: 0.6,
+      cheekHex: 0xffa8cc,
+      cheekEmissiveHex: 0xd9689a,
+    },
+  );
 
   // Large plush pointed feline-celestial ears with soft blush-pink inner hollows
   const leftEar = new THREE.Group();
@@ -723,9 +797,15 @@ export function buildLuna3D(): CompanionRig3D {
     openEyesGroup,
     happyEyesGroup,
     sleepEyesGroup,
+    gentleSmileGroup,
+    happyMouthGroup,
+    surprisedMouthGroup,
     currentYawRad: 0.34,
     currentPitchRad: 0,
     currentRollRad: 0,
+    currentHeadYawRad: 0,
+    currentHeadPitchRad: 0,
+    currentEyeScale: 1,
     dispose: () => disposeObjectTree(root),
   };
 }
@@ -888,8 +968,8 @@ export function buildSol3D(): CompanionRig3D {
   const { openEyesGroup, happyEyesGroup, sleepEyesGroup } = createFilmQualityEyes({
     irisHex: 0x2ed8d8,
     irisEmissiveHex: 0x0f8fa8,
-    pupilHex: 0x0b172e,
-    lashHex: 0x162447,
+    pupilHex: 0x10224a,
+    lashHex: 0x1a2d58,
     catchSecondaryHex: 0xb8fbff,
     eyeY: 0.02,
     eyeSpacing: 0.27,
@@ -898,12 +978,15 @@ export function buildSol3D(): CompanionRig3D {
   });
   headGroup.add(openEyesGroup, happyEyesGroup, sleepEyesGroup);
 
-  addCharmingFaceDetails(headGroup, {
-    noseY: -0.1,
-    noseZ: 0.6,
-    cheekHex: 0xffb3d1,
-    cheekEmissiveHex: 0xd9739c,
-  });
+  const { gentleSmileGroup, happyMouthGroup, surprisedMouthGroup } = addCharmingFaceDetails(
+    headGroup,
+    {
+      noseY: -0.1,
+      noseZ: 0.6,
+      cheekHex: 0xffb3d1,
+      cheekEmissiveHex: 0xd9739c,
+    },
+  );
 
   // Cute rounded plush sprite ears peeking from crown fluff
   const leftEar = new THREE.Group();
@@ -969,9 +1052,15 @@ export function buildSol3D(): CompanionRig3D {
     openEyesGroup,
     happyEyesGroup,
     sleepEyesGroup,
+    gentleSmileGroup,
+    happyMouthGroup,
+    surprisedMouthGroup,
     currentYawRad: -0.36,
     currentPitchRad: 0,
     currentRollRad: 0,
+    currentHeadYawRad: 0,
+    currentHeadPitchRad: 0,
+    currentEyeScale: 1,
     dispose: () => disposeObjectTree(root),
   };
 }
@@ -1086,17 +1175,33 @@ export function updateCompanionRig3D(input: {
   rig.currentYawRad += yawDelta * Math.min(1, dt * turnSpeed);
   rig.root.rotation.y = rig.currentYawRad;
 
-  // Expressive eye state switching
+  // Expressive eye & mouth switching — friendly and warm in every state
   const isSleeping = animation === 'sleeping';
-  const isHappy = animation === 'happy' || animation === 'interacting';
-  rig.openEyesGroup.visible = !isSleeping && !isHappy;
-  rig.happyEyesGroup.visible = isHappy;
+  const isHappyEyes =
+    animation === 'happy' || animation === 'interacting' || flightPhase === 'returning';
+  const isHappyMouth =
+    isHappyEyes || animation === 'playful';
+  const isSurprised =
+    animation === 'surprised' || flightPhase === 'surprised_takeoff';
+
+  rig.openEyesGroup.visible = !isSleeping && !isHappyEyes;
+  rig.happyEyesGroup.visible = isHappyEyes;
   rig.sleepEyesGroup.visible = isSleeping;
 
-  const eyeScale = animation === 'surprised' ? 1.18 : 1.0;
-  rig.openEyesGroup.scale.setScalar(eyeScale);
+  rig.gentleSmileGroup.visible = !isHappyMouth && !isSurprised;
+  rig.happyMouthGroup.visible = isHappyMouth && !isSurprised;
+  rig.surprisedMouthGroup.visible = isSurprised;
+
+  const targetEyeScale = isSurprised ? 1.12 : animation === 'looking_around' ? 1.05 : 1.0;
+  const smoothFacialBlend = reduceMotion ? 1 : Math.min(1, dt * 8);
+  rig.currentEyeScale += (targetEyeScale - rig.currentEyeScale) * smoothFacialBlend;
+  rig.openEyesGroup.scale.setScalar(rig.currentEyeScale);
 
   if (reduceMotion) {
+    rig.currentPitchRad = 0;
+    rig.currentRollRad = 0;
+    rig.currentHeadYawRad = 0;
+    rig.currentHeadPitchRad = 0;
     rig.bodyGroup.position.y = 0;
     rig.bodyGroup.scale.set(1, 1, 1);
     rig.bodyGroup.rotation.set(0, 0, 0);
@@ -1165,6 +1270,7 @@ export function updateCompanionRig3D(input: {
       case 'looking_around': {
         headYaw = Math.sin(elapsed * 1.9) * 0.46;
         headPitch = Math.sin(elapsed * 1.1) * 0.09;
+        roll = Math.sin(elapsed * 1.4) * 0.11;
         earBounce = Math.sin(elapsed * 3.8) * 0.12;
         break;
       }
@@ -1226,16 +1332,21 @@ export function updateCompanionRig3D(input: {
     }
   }
 
-  rig.currentPitchRad += (pitch - rig.currentPitchRad) * Math.min(1, dt * 6);
-  rig.currentRollRad += (roll - rig.currentRollRad) * Math.min(1, dt * 6);
+  const bodyBlend = Math.min(1, dt * 6);
+  const headBlend = Math.min(1, dt * 8);
+
+  rig.currentPitchRad += (pitch - rig.currentPitchRad) * bodyBlend;
+  rig.currentRollRad += (roll - rig.currentRollRad) * bodyBlend;
+  rig.currentHeadYawRad += (headYaw - rig.currentHeadYawRad) * headBlend;
+  rig.currentHeadPitchRad += (headPitch - rig.currentHeadPitchRad) * headBlend;
 
   rig.bodyGroup.position.y = bodyY;
   rig.bodyGroup.scale.set(scaleX, scaleY, scaleX);
   rig.bodyGroup.rotation.x = rig.currentPitchRad;
   rig.bodyGroup.rotation.z = rig.currentRollRad;
 
-  rig.headGroup.rotation.y = headYaw;
-  rig.headGroup.rotation.x = headPitch;
+  rig.headGroup.rotation.y = rig.currentHeadYawRad;
+  rig.headGroup.rotation.x = rig.currentHeadPitchRad;
 
   rig.leftWing.rotation.y = wingAngle;
   rig.rightWing.rotation.y = -wingAngle;
