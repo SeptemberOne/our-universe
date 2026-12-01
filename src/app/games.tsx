@@ -7,11 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialCard } from '@/components/CelestialCard';
 import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
-import { useAuth } from '@/features/auth/AuthContext';
-import {
-  GAME_STAR_REWARDS,
-  hasClaimedGameToday,
-} from '@/features/dreamGarden/dreamGardenLogic';
+import { GAME_STAR_REWARDS } from '@/features/dreamGarden/dreamGardenLogic';
 import type { RewardGameType } from '@/features/dreamGarden/types';
 import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
@@ -44,11 +40,9 @@ const GAMES: readonly GameCatalogItem[] = [
 export default function GamesHubScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { user } = useAuth();
   const { snapshot: gardenSnapshot } = useDreamGarden();
 
   const starBalance = gardenSnapshot?.starBalance ?? 0;
-  const recentClaims = gardenSnapshot?.recentClaims ?? [];
 
   const handleOpenGame = useCallback(
     (route: '/play/memory-match' | '/play/photo-jigsaw') => {
@@ -88,9 +82,6 @@ export default function GamesHubScreen() {
 
             <View style={styles.cardStack}>
               {GAMES.map((game) => {
-                const claimedToday = Boolean(
-                  user?.id && hasClaimedGameToday(recentClaims, user.id, game.gameType),
-                );
                 const stars = GAME_STAR_REWARDS[game.gameType];
                 const title = t(`home.destinations.${game.id}.title`);
                 const subtitle = t(`home.destinations.${game.id}.subtitle`);
@@ -114,22 +105,8 @@ export default function GamesHubScreen() {
                           </Text>
                         </View>
 
-                        <View
-                          style={[
-                            styles.rewardBadge,
-                            claimedToday && styles.rewardBadgeClaimed,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.rewardBadgeText,
-                              claimedToday && styles.rewardBadgeTextClaimed,
-                            ]}
-                          >
-                            {claimedToday
-                              ? t('dreamGarden.rewards.claimedToday')
-                              : `+${stars} ★`}
-                          </Text>
+                        <View style={styles.rewardBadge}>
+                          <Text style={styles.rewardBadgeText}>+{stars} ★</Text>
                         </View>
                       </View>
 

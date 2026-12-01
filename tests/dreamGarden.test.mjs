@@ -10,10 +10,12 @@ import {
   GARDEN_GRID_ROWS,
   arePlacementsEqual,
   canPurchaseDecoration,
+  createGameCompletionRewardClaimer,
   getDecorationById,
   getRewardForGame,
-  hasClaimedGameToday,
+  isValidClaimRecordGameType,
   isValidGridCell,
+  isValidRewardGameType,
   mapDreamGardenErrorToKey,
   parsePurchaseResponse,
   parseStarRewardClaimResponse,
@@ -25,38 +27,93 @@ import {
   evaluateGardenParticle,
   GARDEN_PARTICLE_COLORS,
 } from '../src/features/dreamGarden/gardenParticleField.ts';
+import { LOVE_LETTER_STAR_REWARD } from '../src/features/loveLetters/loveLetterLogic.ts';
 import { en } from '../src/i18n/locales/en.ts';
 import { zhCN } from '../src/i18n/locales/zh-CN.ts';
 
-test('reward calculation and daily per-member limits support independent partner claims', () => {
+test('repeatable game rewards award +5 stars per completion, retire guess_the_memory, and prevent duplicate claims', async () => {
   assert.equal(getRewardForGame('memory_match'), 5);
-  assert.equal(getRewardForGame('guess_the_memory'), 3);
   assert.equal(getRewardForGame('photo_jigsaw'), 5);
   assert.deepEqual(GAME_STAR_REWARDS, {
     memory_match: 5,
-    guess_the_memory: 3,
     photo_jigsaw: 5,
   });
+  assert.equal(isValidRewardGameType('memory_match'), true);
+  assert.equal(isValidRewardGameType('photo_jigsaw'), true);
+  assert.equal(isValidRewardGameType('guess_the_memory'), false);
+  assert.equal(isValidClaimRecordGameType('guess_the_memory'), true);
 
-  const claims = [
-    {
-      id: 'c1',
-      coupleId: 'couple-1',
-      userId: 'partner-a',
-      gameType: 'memory_match',
-      rewardDate: '2026-11-30',
-      starsAwarded: 5,
-      createdAt: '2026-11-30T10:00:00Z',
-    },
-  ];
+  let balance = 10;
+  let rpcCalls = 0;
+  const seenCompletions = new Set();
 
-  // Partner A already claimed memory_match today, but can still claim photo_jigsaw today.
-  assert.equal(hasClaimedGameToday(claims, 'partner-a', 'memory_match', '2026-11-30'), true);
-  assert.equal(hasClaimedGameToday(claims, 'partner-a', 'photo_jigsaw', '2026-11-30'), false);
-  // Partner A can claim memory_match again tomorrow.
-  assert.equal(hasClaimedGameToday(claims, 'partner-a', 'memory_match', '2026-12-01'), false);
-  // Partner B can still claim memory_match independently today.
-  assert.equal(hasClaimedGameToday(claims, 'partner-b', 'memory_match', '2026-11-30'), false);
+  const claimer = createGameCompletionRewardClaimer(async (gameType, completionId) => {
+    rpcCalls += 1;
+    if (seenCompletions.has(completionId)) {
+      return {
+        ok: true,
+        data: {
+          awarded: false,
+          alreadyClaimed: true,
+          starsAwarded: 0,
+          starBalance: balance,
+          lifetimeStars: balance,
+          gameType,
+          rewardDate: '2026-12-01',
+        },
+      };
+    }
+    seenCompletions.add(completionId);
+    const stars = getRewardForGame(gameType);
+    balance += stars;
+    return {
+      ok: true,
+      data: {
+        awarded: true,
+        alreadyClaimed: false,
+        starsAwarded: stars,
+        starBalance: balance,
+        lifetimeStars: balance,
+        gameType,
+        rewardDate: '2026-12-01',
+      },
+    };
+  });
+
+  // Same completionId invoked concurrently / repeatedly -> awarded once, RPC called once
+  const [first, duplicate] = await Promise.all([
+    claimer('memory_match', 'round-1'),
+    claimer('memory_match', 'round-1'),
+  ]);
+  const lateDuplicate = await claimer('memory_match', 'round-1');
+  assert.equal(first.ok && first.data.starsAwarded, 5);
+  assert.equal(duplicate.ok && duplicate.data.starBalance, 15);
+  assert.equal(lateDuplicate.ok && lateDuplicate.data.starBalance, 15);
+  assert.equal(rpcCalls, 1);
+
+  // Replaying and completing the same game again (new completionId) grants +5 again
+  const secondRound = await claimer('memory_match', 'round-2');
+  const thirdRound = await claimer('photo_jigsaw', 'round-3');
+  assert.equal(secondRound.ok && secondRound.data.awarded, true);
+  assert.equal(secondRound.ok && secondRound.data.starBalance, 20);
+  assert.equal(thirdRound.ok && thirdRound.data.awarded, true);
+  assert.equal(thirdRound.ok && thirdRound.data.starBalance, 25);
+  assert.equal(rpcCalls, 3);
+
+  // Love Letters menu indicator matches LOVE_LETTER_STAR_REWARD (+2 ★)
+  assert.equal(LOVE_LETTER_STAR_REWARD, 2);
+  const homeSrc = fs.readFileSync(path.resolve('src/app/index.tsx'), 'utf8');
+  assert.match(homeSrc, /\+\{LOVE_LETTER_STAR_REWARD\} ★/);
+  assert.equal(homeSrc.includes('+3 ★'), false);
+
+  // Repeatable migration drops daily uniqueness and enforces completion_id idempotency
+  const migrationSql = fs.readFileSync(
+    path.resolve('supabase/migrations/20261201000300_repeatable_game_rewards.sql'),
+    'utf8',
+  );
+  assert.match(migrationSql, /DROP CONSTRAINT IF EXISTS star_reward_claims_unique_daily/i);
+  assert.match(migrationSql, /star_reward_claims_unique_user_completion_idx/i);
+  assert.match(migrationSql, /ON CONFLICT \(user_id, completion_id\)/i);
 });
 
 test('decoration catalogue contains all 13 items with exact categories and rebalanced prices (<= 20 stars)', () => {

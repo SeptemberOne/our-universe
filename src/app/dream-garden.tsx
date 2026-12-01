@@ -24,7 +24,6 @@ import {
   GAME_STAR_REWARDS,
   GARDEN_DECORATION_CATALOGUE,
   getDecorationById,
-  hasClaimedGameToday,
   placeOrMoveDecoration,
   removeDecorationFromGarden,
 } from '@/features/dreamGarden/dreamGardenLogic';
@@ -676,9 +675,6 @@ export default function DreamGardenScreen() {
 
             <View style={styles.dailyGamesList}>
               {(['memory_match', 'photo_jigsaw'] as const).map((gameType) => {
-                const claimedToday = Boolean(
-                  user?.id && hasClaimedGameToday(recentClaims, user.id, gameType),
-                );
                 return (
                   <View key={gameType} style={styles.dailyGameRow}>
                     <View style={styles.shopRowInfo}>
@@ -686,10 +682,7 @@ export default function DreamGardenScreen() {
                         {t(`dreamGarden.games.${gameType}`)}
                       </Text>
                       <Text style={styles.shopItemMeta}>
-                        +{GAME_STAR_REWARDS[gameType]} ★ ·{' '}
-                        {claimedToday
-                          ? t('dreamGarden.rewards.claimedToday')
-                          : t('dreamGarden.rewards.availableToday')}
+                        +{GAME_STAR_REWARDS[gameType]} ★ · {t('dreamGarden.rewards.availableToday')}
                       </Text>
                     </View>
 
@@ -698,16 +691,11 @@ export default function DreamGardenScreen() {
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         styles.miniPill,
-                        !claimedToday && styles.miniPillActive,
+                        styles.miniPillActive,
                         pressed && styles.pressed,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.miniPillText,
-                          !claimedToday && styles.miniPillTextActive,
-                        ]}
-                      >
+                      <Text style={[styles.miniPillText, styles.miniPillTextActive]}>
                         {t('dreamGarden.rewards.playGame')}
                       </Text>
                     </Pressable>

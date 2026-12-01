@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import { type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -270,14 +271,9 @@ export function PhotoJigsawBoard({
   const [failedUrls, setFailedUrls] = useState<Readonly<Record<string, boolean>>>({});
   const [reduceMotion, setReduceMotion] = useState(false);
   const [rewardState, setRewardState] = useState<StarRewardBannerState>({ status: 'idle' });
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const [roundGeneration, setRoundGeneration] = useState(0);
+  const [roundCompletionId, setRoundCompletionId] = useState<string>(() => Crypto.randomUUID());
+  const claimedRoundRef = useRef<number | null>(null);
 
   const rootRef = useRef<ComponentRef<typeof View> | null>(null);
   const boardRef = useRef<ComponentRef<typeof View> | null>(null);
@@ -418,10 +414,42 @@ export function PhotoJigsawBoard({
       setSelectedPhotoPath(photoPath);
       setDifficulty(nextDifficulty);
       setGame(created.state);
+      setRoundGeneration((prev) => prev + 1);
+      setRoundCompletionId(Crypto.randomUUID());
       setPhase('playing');
     },
     [clearInteractionState],
   );
+
+  useEffect(() => {
+    if (
+      !game ||
+      game.status !== 'completed' ||
+      claimedRoundRef.current === roundGeneration
+    ) {
+      return;
+    }
+
+    claimedRoundRef.current = roundGeneration;
+    let active = true;
+
+    void (async () => {
+      setRewardState({ status: 'claiming' });
+      const res = await claimGameStarReward('photo_jigsaw', roundCompletionId);
+      if (!active) {
+        return;
+      }
+      if (res.ok) {
+        setRewardState({ status: 'claimed', outcome: res.data });
+      } else {
+        setRewardState({ status: 'error', errorKey: res.errorKey });
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [game, roundCompletionId, roundGeneration]);
 
   const showTransientFeedback = useCallback(
     (kind: 'snapped' | 'incorrect' | 'completed', slotIndex: number | null) => {
@@ -450,17 +478,6 @@ export function PhotoJigsawBoard({
           showTransientFeedback('snapped', result.targetIndex);
         } else if (result.outcome === 'completed') {
           showTransientFeedback('completed', result.targetIndex);
-          setRewardState({ status: 'claiming' });
-          void claimGameStarReward('photo_jigsaw').then((res) => {
-            if (!mountedRef.current) {
-              return;
-            }
-            if (res.ok) {
-              setRewardState({ status: 'claimed', outcome: res.data });
-            } else {
-              setRewardState({ status: 'error', errorKey: res.errorKey });
-            }
-          });
         } else if (result.outcome === 'incorrect') {
           showTransientFeedback('incorrect', result.targetIndex);
         }

@@ -1,9 +1,10 @@
 import { getSupabaseClient } from '@/lib/supabase';
 
 import {
+  createGameCompletionRewardClaimer,
+  isValidClaimRecordGameType,
   isValidDecorationId,
   isValidGridCell,
-  isValidRewardGameType,
   mapDreamGardenErrorToKey,
   parsePurchaseResponse,
   parseStarRewardClaimResponse,
@@ -22,8 +23,6 @@ import type {
 export type DreamGardenResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly errorKey: DreamGardenErrorKey };
-
-const inFlightClaims = new Map<string, Promise<DreamGardenResult<StarRewardClaimOutcome>>>();
 
 export async function fetchDreamGardenSnapshot(
   coupleId: string,
@@ -103,7 +102,7 @@ export async function fetchDreamGardenSnapshot(
         typeof row.id === 'string' &&
         typeof row.couple_id === 'string' &&
         typeof row.user_id === 'string' &&
-        isValidRewardGameType(row.game_type) &&
+        isValidClaimRecordGameType(row.game_type) &&
         typeof row.reward_date === 'string' &&
         typeof row.stars_awarded === 'number' &&
         typeof row.created_at === 'string'
@@ -140,61 +139,55 @@ export async function fetchDreamGardenSnapshot(
   }
 }
 
-/**
- * Claim the daily per-member star reward for completing a game.
- * Coalesces simultaneous duplicate calls for the same game type.
- */
-export function claimGameStarReward(
-  gameType: RewardGameType,
-): Promise<DreamGardenResult<StarRewardClaimOutcome>> {
-  const existing = inFlightClaims.get(gameType);
-  if (existing) {
-    return existing;
+const claimCompletionRewardOnce = createGameCompletionRewardClaimer<
+  DreamGardenResult<StarRewardClaimOutcome>
+>(async (gameType, completionId) => {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, errorKey: 'notConfigured' };
   }
 
-  const work = (async (): Promise<DreamGardenResult<StarRewardClaimOutcome>> => {
-    const client = getSupabaseClient();
-    if (!client) {
-      return { ok: false, errorKey: 'notConfigured' };
-    }
+  try {
+    const { data, error } = await client.rpc('claim_game_star_reward', {
+      p_game_type: gameType,
+      p_completion_id: completionId,
+    });
 
-    try {
-      const { data, error } = await client.rpc('claim_game_star_reward', {
-        p_game_type: gameType,
-      });
-
-      if (error) {
-        return {
-          ok: false,
-          errorKey: mapDreamGardenErrorToKey({
-            code: error.code,
-            message: error.message,
-          }),
-        };
-      }
-
-      const parsed = parseStarRewardClaimResponse(data);
-      if (!parsed) {
-        return { ok: false, errorKey: 'unknown' };
-      }
-
-      return { ok: true, data: parsed };
-    } catch (error) {
+    if (error) {
       return {
         ok: false,
         errorKey: mapDreamGardenErrorToKey({
-          message: error instanceof Error ? error.message : undefined,
+          code: error.code,
+          message: error.message,
         }),
       };
     }
-  })().finally(() => {
-    if (inFlightClaims.get(gameType) === work) {
-      inFlightClaims.delete(gameType);
-    }
-  });
 
-  inFlightClaims.set(gameType, work);
-  return work;
+    const parsed = parseStarRewardClaimResponse(data);
+    if (!parsed) {
+      return { ok: false, errorKey: 'unknown' };
+    }
+
+    return { ok: true, data: parsed };
+  } catch (error) {
+    return {
+      ok: false,
+      errorKey: mapDreamGardenErrorToKey({
+        message: error instanceof Error ? error.message : undefined,
+      }),
+    };
+  }
+});
+
+/**
+ * Claim the repeatable per-completion star reward for finishing a game.
+ * Prevents duplicate awards for the same completionId across retries or repeated callbacks.
+ */
+export function claimGameStarReward(
+  gameType: RewardGameType,
+  completionId: string,
+): Promise<DreamGardenResult<StarRewardClaimOutcome>> {
+  return claimCompletionRewardOnce(gameType, completionId);
 }
 
 export async function purchaseGardenDecoration(

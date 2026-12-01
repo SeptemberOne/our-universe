@@ -21,6 +21,7 @@ import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { GAME_STAR_REWARDS } from '@/features/dreamGarden/dreamGardenLogic';
+import { LOVE_LETTER_STAR_REWARD } from '@/features/loveLetters/loveLetterLogic';
 import { DreamGardenTileBackdrop } from '@/features/dreamGarden/DreamGardenTileBackdrop';
 import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
 import { usePhotoLibrary } from '@/features/photos/usePhotoLibrary';
@@ -429,7 +430,7 @@ export default function HomeScreen() {
                       </Text>
                     </View>
                     <View style={styles.rewardChip}>
-                      <Text style={styles.rewardChipText}>+3 ★</Text>
+                      <Text style={styles.rewardChipText}>+{LOVE_LETTER_STAR_REWARD} ★</Text>
                     </View>
                   </View>
                 </CelestialCard>

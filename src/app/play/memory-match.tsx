@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -95,6 +96,7 @@ function MemoryMatchBoard({
     buildInitialRound(mode, playablePhotos),
   );
   const [roundGeneration, setRoundGeneration] = useState(0);
+  const [roundCompletionId, setRoundCompletionId] = useState<string>(() => Crypto.randomUUID());
   const [failedImageByPair, setFailedImageByPair] = useState<Readonly<Record<string, string>>>({});
   const [rewardState, setRewardState] = useState<StarRewardBannerState>({ status: 'idle' });
   const claimedRoundRef = useRef<number | null>(null);
@@ -148,6 +150,7 @@ function MemoryMatchBoard({
   const handleReset = useCallback(() => {
     setRound(buildInitialRound(mode, playablePhotos));
     setRoundGeneration((prev) => prev + 1);
+    setRoundCompletionId(Crypto.randomUUID());
     setFailedImageByPair({});
     setRewardState({ status: 'idle' });
   }, [mode, playablePhotos]);
@@ -166,7 +169,7 @@ function MemoryMatchBoard({
 
     void (async () => {
       setRewardState({ status: 'claiming' });
-      const res = await claimGameStarReward('memory_match');
+      const res = await claimGameStarReward('memory_match', roundCompletionId);
       if (!active) {
         return;
       }
@@ -180,7 +183,7 @@ function MemoryMatchBoard({
     return () => {
       active = false;
     };
-  }, [game.status, mode, roundGeneration]);
+  }, [game.status, mode, roundCompletionId, roundGeneration]);
 
   const handleImageError = useCallback((pairId: string, failedUrl: string) => {
     setFailedImageByPair((prev) => {

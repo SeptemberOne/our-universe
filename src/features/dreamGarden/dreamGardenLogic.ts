@@ -4,6 +4,7 @@ import type {
   GardenDecorationId,
   GardenDecorationItem,
   GardenPlacement,
+  LegacyRewardGameType,
   PurchaseDecorationOutcome,
   RewardGameType,
   StarRewardClaimOutcome,
@@ -15,7 +16,6 @@ export const GARDEN_GRID_ROWS = 5;
 
 export const GAME_STAR_REWARDS: Readonly<Record<RewardGameType, number>> = {
   memory_match: 5,
-  guess_the_memory: 3,
   photo_jigsaw: 5,
 };
 
@@ -152,10 +152,19 @@ const DECORATION_BY_ID = new Map<string, GardenDecorationItem>(
   GARDEN_DECORATION_CATALOGUE.map((item) => [item.id, item]),
 );
 
-const VALID_GAME_TYPES = new Set<string>(['memory_match', 'guess_the_memory', 'photo_jigsaw']);
+const VALID_GAME_TYPES = new Set<string>(['memory_match', 'photo_jigsaw']);
+const VALID_CLAIM_RECORD_GAME_TYPES = new Set<string>([
+  'memory_match',
+  'photo_jigsaw',
+  'guess_the_memory',
+]);
 
 export function isValidRewardGameType(value: unknown): value is RewardGameType {
   return typeof value === 'string' && VALID_GAME_TYPES.has(value);
+}
+
+export function isValidClaimRecordGameType(value: unknown): value is LegacyRewardGameType {
+  return typeof value === 'string' && VALID_CLAIM_RECORD_GAME_TYPES.has(value);
 }
 
 export function isValidDecorationId(value: unknown): value is GardenDecorationId {
@@ -302,6 +311,42 @@ export function hasClaimedGameToday(
       claim.gameType === gameType &&
       claim.rewardDate === todayUtcDate,
   );
+}
+
+export function createGameCompletionRewardClaimer<TResult extends { readonly ok: boolean }>(
+  executeClaim: (gameType: RewardGameType, completionId: string) => Promise<TResult>,
+) {
+  const inFlight = new Map<string, Promise<TResult>>();
+  const settled = new Map<string, TResult>();
+
+  return function claim(gameType: RewardGameType, completionId: string): Promise<TResult> {
+    const key = `${gameType}:${completionId}`;
+    const existingSettled = settled.get(key);
+    if (existingSettled) {
+      return Promise.resolve(existingSettled);
+    }
+
+    const existingInFlight = inFlight.get(key);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
+
+    const work = executeClaim(gameType, completionId)
+      .then((res) => {
+        if (res.ok) {
+          settled.set(key, res);
+        }
+        return res;
+      })
+      .finally(() => {
+        if (inFlight.get(key) === work) {
+          inFlight.delete(key);
+        }
+      });
+
+    inFlight.set(key, work);
+    return work;
+  };
 }
 
 export function mapDreamGardenErrorToKey(input: {

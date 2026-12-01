@@ -1,4 +1,5 @@
-export type RewardGameType = 'memory_match' | 'guess_the_memory' | 'photo_jigsaw';
+export type RewardGameType = 'memory_match' | 'photo_jigsaw';
+export type LegacyRewardGameType = RewardGameType | 'guess_the_memory';
 
 export type DecorationCategory = 'nature' | 'celestial' | 'garden_features';
 
@@ -37,7 +38,7 @@ export interface StarRewardClaimRecord {
   readonly id: string;
   readonly coupleId: string;
   readonly userId: string;
-  readonly gameType: RewardGameType;
+  readonly gameType: LegacyRewardGameType;
   readonly rewardDate: string;
   readonly starsAwarded: number;
   readonly createdAt: string;
