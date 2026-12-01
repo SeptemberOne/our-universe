@@ -782,12 +782,6 @@ export default function MahjongScreen() {
             />
           </View>
 
-          {isSpiritTurn ? (
-            <View style={styles.spiritTurnPill} pointerEvents="none">
-              <Text style={styles.spiritTurnPillText}>{t('mahjong.turns.spiritTurnBanner')}</Text>
-            </View>
-          ) : null}
-
           {isPaused ? (
             <View style={styles.pauseOverlay}>
               <Text style={styles.pauseTitle}>{t('mahjong.paused.title')}</Text>
@@ -1116,24 +1110,6 @@ const styles = StyleSheet.create({
   hudOuter: {
     width: '100%',
     maxWidth: 940,
-  },
-  spiritTurnPill: {
-    position: 'absolute',
-    top: 8,
-    alignSelf: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(12, 34, 30, 0.92)',
-    borderWidth: 1,
-    borderColor: '#7ADEC2',
-    zIndex: 25,
-  },
-  spiritTurnPillText: {
-    fontFamily: fonts.sans,
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#A6F4DD',
   },
   hudCard: {
     width: '100%',
