@@ -17,9 +17,9 @@ import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 interface GameCatalogItem {
-  readonly id: 'play' | 'photoJigsaw' | 'guessMemory';
+  readonly id: 'play' | 'photoJigsaw';
   readonly gameType: RewardGameType;
-  readonly route: '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory';
+  readonly route: '/play/memory-match' | '/play/photo-jigsaw';
   readonly symbol: string;
   readonly accentColor: string;
 }
@@ -39,13 +39,6 @@ const GAMES: readonly GameCatalogItem[] = [
     symbol: '❖',
     accentColor: colors.accent.lavender,
   },
-  {
-    id: 'guessMemory',
-    gameType: 'guess_the_memory',
-    route: '/play/guess-the-memory',
-    symbol: '✵',
-    accentColor: colors.accent.teal,
-  },
 ] as const;
 
 export default function GamesHubScreen() {
@@ -58,7 +51,7 @@ export default function GamesHubScreen() {
   const recentClaims = gardenSnapshot?.recentClaims ?? [];
 
   const handleOpenGame = useCallback(
-    (route: '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory') => {
+    (route: '/play/memory-match' | '/play/photo-jigsaw') => {
       router.push(route);
     },
     [router],
@@ -150,6 +143,37 @@ export default function GamesHubScreen() {
                   </Pressable>
                 );
               })}
+
+              {/* Our Memories Interactive Photo Album */}
+              <Pressable
+                onPress={() => router.push('/memories')}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.destinations.ourMemories.title')}. ${t('home.destinations.ourMemories.subtitle')}`}
+                accessibilityHint={t('home.openOurMemoriesHint')}
+                style={({ pressed }) => [pressed && styles.cardPressed]}
+              >
+                <CelestialCard style={styles.gameCard}>
+                  <View style={styles.cardTopRow}>
+                    <View
+                      style={[styles.symbolCircle, { borderColor: colors.accent.teal }]}
+                      accessibilityElementsHidden
+                    >
+                      <Text style={[styles.symbolText, { color: colors.accent.teal }]}>📖</Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.cardTitle}>
+                    {t('home.destinations.ourMemories.title')}
+                  </Text>
+                  <Text style={styles.cardBody}>
+                    {t('home.destinations.ourMemories.subtitle')}
+                  </Text>
+
+                  <View style={styles.cardFooter}>
+                    <Text style={styles.playLink}>{t('home.statusOpen')} →</Text>
+                  </View>
+                </CelestialCard>
+              </Pressable>
             </View>
           </View>
         </ScrollView>

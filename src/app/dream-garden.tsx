@@ -255,8 +255,6 @@ export default function DreamGardenScreen() {
     (gameType: RewardGameType) => {
       if (gameType === 'memory_match') {
         router.push('/play/memory-match');
-      } else if (gameType === 'guess_the_memory') {
-        router.push('/play/guess-the-memory');
       } else {
         router.push('/play/photo-jigsaw');
       }
@@ -677,7 +675,7 @@ export default function DreamGardenScreen() {
             <Text style={styles.summaryCaption}>{t('dreamGarden.rewards.dailySubtitle')}</Text>
 
             <View style={styles.dailyGamesList}>
-              {(['memory_match', 'guess_the_memory', 'photo_jigsaw'] as const).map((gameType) => {
+              {(['memory_match', 'photo_jigsaw'] as const).map((gameType) => {
                 const claimedToday = Boolean(
                   user?.id && hasClaimedGameToday(recentClaims, user.id, gameType),
                 );

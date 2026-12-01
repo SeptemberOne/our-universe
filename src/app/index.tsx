@@ -28,8 +28,8 @@ import { getAppLanguage, setAppLanguage, type AppLanguage } from '@/i18n';
 import { colors, layout, radius, shadows, spacing, typography } from '@/theme/tokens';
 
 interface GameHighlight {
-  readonly id: 'play' | 'photoJigsaw' | 'guessMemory';
-  readonly route: '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory';
+  readonly id: 'play' | 'photoJigsaw';
+  readonly route: '/play/memory-match' | '/play/photo-jigsaw';
   readonly symbol: string;
   readonly accentColor: string;
   readonly rewardStars: number;
@@ -49,13 +49,6 @@ const GAME_HIGHLIGHTS: readonly GameHighlight[] = [
     symbol: '❖',
     accentColor: colors.accent.lavender,
     rewardStars: GAME_STAR_REWARDS.photo_jigsaw,
-  },
-  {
-    id: 'guessMemory',
-    route: '/play/guess-the-memory',
-    symbol: '✵',
-    accentColor: colors.accent.teal,
-    rewardStars: GAME_STAR_REWARDS.guess_the_memory,
   },
 ] as const;
 
@@ -165,7 +158,7 @@ export default function HomeScreen() {
   }, [authStatus, isConfigured, router]);
 
   const handleNavigate = useCallback(
-    (route: '/' | '/games' | '/photos' | '/letters' | '/dream-garden' | '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory') => {
+    (route: '/' | '/games' | '/photos' | '/memories' | '/letters' | '/dream-garden' | '/play/memory-match' | '/play/photo-jigsaw') => {
       router.push(route);
     },
     [router],
@@ -379,6 +372,37 @@ export default function HomeScreen() {
                   </Pressable>
                 );
               })}
+
+              {/* Our Memories Handcrafted Scrapbook Card */}
+              <Pressable
+                onPress={() => handleNavigate('/memories')}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.destinations.ourMemories.title')}. ${t('home.destinations.ourMemories.subtitle')}`}
+                accessibilityHint={t('home.openOurMemoriesHint')}
+                style={({ pressed }) => [pressed && styles.cardPressed]}
+              >
+                <CelestialCard style={styles.gameCard}>
+                  <View style={styles.gameRow}>
+                    <View
+                      style={[styles.symbolBadge, { borderColor: colors.accent.teal }]}
+                      accessibilityElementsHidden
+                    >
+                      <Text style={[styles.symbolText, { color: colors.accent.teal }]}>📖</Text>
+                    </View>
+                    <View style={styles.gameTextBlock}>
+                      <Text style={styles.cardTitle}>
+                        {t('home.destinations.ourMemories.title')}
+                      </Text>
+                      <Text style={styles.cardSubtitle} numberOfLines={2}>
+                        {t('home.destinations.ourMemories.subtitle')}
+                      </Text>
+                    </View>
+                    <View style={styles.rewardChip}>
+                      <Text style={styles.rewardChipText}>{t('home.statusOpen')} →</Text>
+                    </View>
+                  </View>
+                </CelestialCard>
+              </Pressable>
 
               {/* Love Letters Card */}
               <Pressable

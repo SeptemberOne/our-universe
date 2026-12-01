@@ -28,6 +28,53 @@ export interface UploadPhotoInput {
   readonly fileSizeBytes?: number | null;
 }
 
+const PHOTO_LIST_PAGE_SIZE = 100;
+const MAX_LIST_PAGES = 20;
+
+type PhotoChangeListener = () => void;
+const photoChangeListeners = new Map<string, Set<PhotoChangeListener>>();
+
+export function subscribeCouplePhotoChanges(
+  coupleId: string,
+  listener: PhotoChangeListener,
+): () => void {
+  const key = coupleId.trim().toLowerCase();
+  if (!key) {
+    return () => {};
+  }
+  let listeners = photoChangeListeners.get(key);
+  if (!listeners) {
+    listeners = new Set();
+    photoChangeListeners.set(key, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    const current = photoChangeListeners.get(key);
+    if (!current) {
+      return;
+    }
+    current.delete(listener);
+    if (current.size === 0) {
+      photoChangeListeners.delete(key);
+    }
+  };
+}
+
+function emitCouplePhotoChange(coupleId: string): void {
+  const key = coupleId.trim().toLowerCase();
+  const listeners = photoChangeListeners.get(key);
+  if (!listeners) {
+    return;
+  }
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // Keep notifications resilient if a subscriber unmounts mid-dispatch.
+    }
+  }
+}
+
 export async function listCouplePhotos(
   coupleId: string,
 ): Promise<PhotoServiceResult<PhotoLibraryItem[]>> {
@@ -42,36 +89,50 @@ export async function listCouplePhotos(
 
   try {
     const folder = coupleId.trim().toLowerCase();
-    const { data: listed, error: listError } = await client.storage
-      .from(COUPLE_PHOTOS_BUCKET)
-      .list(folder, {
-        limit: 100,
-        offset: 0,
-        sortBy: { column: 'created_at', order: 'desc' },
-      });
+    type RawStorageEntry = Parameters<typeof filterListedPhotoObjects>[0][number];
+    const rawObjects: RawStorageEntry[] = [];
 
-    if (listError) {
-      return { ok: false, errorKey: mapPhotoErrorToKey(listError.message) };
+    for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+      const offset = page * PHOTO_LIST_PAGE_SIZE;
+      const { data: listed, error: listError } = await client.storage
+        .from(COUPLE_PHOTOS_BUCKET)
+        .list(folder, {
+          limit: PHOTO_LIST_PAGE_SIZE,
+          offset,
+          sortBy: { column: 'created_at', order: 'desc' },
+        });
+
+      if (listError) {
+        return { ok: false, errorKey: mapPhotoErrorToKey(listError.message) };
+      }
+
+      const batch = listed ?? [];
+      rawObjects.push(...batch);
+      if (batch.length < PHOTO_LIST_PAGE_SIZE) {
+        break;
+      }
     }
 
-    const objects = filterListedPhotoObjects(listed ?? [], folder);
+    const objects = filterListedPhotoObjects(rawObjects, folder);
     if (objects.length === 0) {
       return { ok: true, data: [] };
     }
 
-    const paths = objects.map((item) => item.path);
-    const { data: signedEntries, error: signError } = await client.storage
-      .from(COUPLE_PHOTOS_BUCKET)
-      .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
-
-    if (signError || !signedEntries) {
-      return { ok: false, errorKey: mapPhotoErrorToKey(signError?.message) };
-    }
-
     const signedUrlByPath = new Map<string, string>();
-    for (const entry of signedEntries) {
-      if (entry.path && entry.signedUrl && !entry.error) {
-        signedUrlByPath.set(entry.path, entry.signedUrl);
+    for (let start = 0; start < objects.length; start += PHOTO_LIST_PAGE_SIZE) {
+      const pathBatch = objects.slice(start, start + PHOTO_LIST_PAGE_SIZE).map((item) => item.path);
+      const { data: signedEntries, error: signError } = await client.storage
+        .from(COUPLE_PHOTOS_BUCKET)
+        .createSignedUrls(pathBatch, SIGNED_URL_TTL_SECONDS);
+
+      if (signError || !signedEntries) {
+        return { ok: false, errorKey: mapPhotoErrorToKey(signError?.message) };
+      }
+
+      for (const entry of signedEntries) {
+        if (entry.path && entry.signedUrl && !entry.error) {
+          signedUrlByPath.set(entry.path, entry.signedUrl);
+        }
       }
     }
 
@@ -154,6 +215,7 @@ export async function uploadCouplePhoto(
       return { ok: false, errorKey: mapPhotoErrorToKey(error.message) };
     }
 
+    emitCouplePhotoChange(input.coupleId);
     return { ok: true, data: storagePath };
   } catch (error) {
     const message = error instanceof Error ? error.message : undefined;
@@ -187,6 +249,7 @@ export async function deleteCouplePhoto(params: {
       return { ok: false, errorKey: 'notAuthorized' };
     }
 
+    emitCouplePhotoChange(params.coupleId);
     return { ok: true, data: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : undefined;

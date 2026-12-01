@@ -29,7 +29,7 @@ export function isNavTabActive(tabId: NavTabId, pathname: string): boolean {
     return pathname === '/games' || pathname.startsWith('/play/');
   }
   if (tabId === 'memories') {
-    return pathname === '/photos';
+    return pathname === '/photos' || pathname === '/memories';
   }
   if (tabId === 'garden') {
     return pathname === '/dream-garden';

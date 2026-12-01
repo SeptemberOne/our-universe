@@ -142,11 +142,11 @@ export function getScreenBehaviorProfile(pathname: string): ScreenBehaviorProfil
     };
   }
 
-  if (normalized.startsWith('/play/guess-the-memory')) {
+  if (normalized === '/memories') {
     return {
-      atmosphere: 'guess_the_memory',
+      atmosphere: 'our_memories',
       speedMultiplier: 0.85,
-      calmWeight: 0.7,
+      calmWeight: 0.72,
       edgeOnly: true,
       disableCompanionTouch: false,
       preferredEdgeMargin: 8,

@@ -235,10 +235,20 @@ export default function PhotoLibraryScreen() {
             </View>
 
             {couple && status === 'loaded' ? (
-              <View style={styles.header}>
+              <View style={styles.headerRow}>
                 <Text style={styles.countText}>
                   {t('photos.countLabel', { count: photos.length })}
                 </Text>
+                <Pressable
+                  onPress={() => router.push('/memories')}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('ourMemories.openAlbumAccessibility')}
+                  style={({ pressed }) => [styles.scrapbookPill, pressed && styles.pressed]}
+                >
+                  <Text style={styles.scrapbookPillText}>
+                    📖 {t('ourMemories.openAlbumAction')} →
+                  </Text>
+                </Pressable>
               </View>
             ) : null}
 
@@ -507,6 +517,29 @@ const styles = StyleSheet.create({
   header: {
     gap: spacing.sm,
     marginBottom: spacing.xl,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.xl,
+  },
+  scrapbookPill: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface.pillActive,
+    borderWidth: 1,
+    borderColor: colors.border.accent,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scrapbookPillText: {
+    ...typography.caption,
+    color: colors.text.accent,
+    fontWeight: '600',
   },
   title: {
     ...typography.screenTitle,

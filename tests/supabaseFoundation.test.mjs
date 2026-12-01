@@ -237,11 +237,10 @@ test('static SQL structure checks: migrations & verification script define harde
     'src/app/play/memory-match.tsx',
     'src/features/memoryMatch/MemoryCardTile.tsx',
     'src/features/memoryMatch/gameEngine.ts',
-    'src/app/play/guess-the-memory.tsx',
-    'src/features/guessTheMemory/memoryPromptService.ts',
-    'src/features/guessTheMemory/useMemoryPrompts.ts',
-    'src/features/guessTheMemory/MemoryPlayCard.tsx',
-    'src/features/guessTheMemory/MemoryEditorModal.tsx',
+    'src/app/memories.tsx',
+    'src/features/ourMemories/useOurMemoriesAlbum.ts',
+    'src/features/ourMemories/ScrapbookBook.tsx',
+    'src/features/ourMemories/PhotoLightboxModal.tsx',
     'src/app/letters.tsx',
     'src/features/loveLetters/loveLetterService.ts',
     'src/features/loveLetters/letterTranslationService.ts',
@@ -255,12 +254,6 @@ test('static SQL structure checks: migrations & verification script define harde
     assert.equal(/AsyncStorage|localStorage|sessionStorage/i.test(src), false);
     assert.equal(src.includes('getPublicUrl'), false);
   }
-
-  const memoryPromptService = fs.readFileSync(
-    path.join(REPO_ROOT, 'src/features/guessTheMemory/memoryPromptService.ts'),
-    'utf8',
-  );
-  assert.equal(/\.select\(\s*['"]\*['"]\s*\)/.test(memoryPromptService), false);
 
   const loveLetterService = fs.readFileSync(
     path.join(REPO_ROOT, 'src/features/loveLetters/loveLetterService.ts'),
