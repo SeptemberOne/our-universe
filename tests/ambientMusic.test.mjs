@@ -19,6 +19,8 @@ import {
   AMBIENT_NATIVE_ASSET_DOC_PATH,
   AMBIENT_TRACK_REQUIREMENTS,
   AMBIENT_WEB_TRACK_PATH,
+  AMBIENT_WEB_TRACK_URL,
+  AMBIENT_WEB_TRACK_VERSION,
 } from '../src/features/ambientMusic/ambientMusicTrack.ts';
 import { en } from '../src/i18n/locales/en.ts';
 import { zhCN } from '../src/i18n/locales/zh-CN.ts';
@@ -96,12 +98,22 @@ test('track assets, metadata, button, and localization keys are connected cleanl
   assert.equal(AMBIENT_TRACK_REQUIREMENTS.vocals, false);
   assert.equal(AMBIENT_TRACK_REQUIREMENTS.seamlessLoop, true);
   assert.equal(AMBIENT_WEB_TRACK_PATH, '/audio/our-universe-ambient.mp3');
+  assert.equal(AMBIENT_WEB_TRACK_VERSION, 'd258802c');
+  assert.equal(AMBIENT_WEB_TRACK_URL, '/audio/our-universe-ambient.mp3?v=d258802c');
   assert.equal(AMBIENT_NATIVE_ASSET_DOC_PATH, 'assets/audio/our-universe-ambient.mp3');
 
   const webAssetStat = fs.statSync(path.resolve('public/audio/our-universe-ambient.mp3'));
   const nativeAssetStat = fs.statSync(path.resolve('assets/audio/our-universe-ambient.mp3'));
   assert.ok(webAssetStat.size > 0, 'Web ambient MP3 should be present and non-empty');
-  assert.ok(nativeAssetStat.size > 0, 'Native ambient MP3 should be present and non-empty');
+  assert.equal(
+    webAssetStat.size,
+    nativeAssetStat.size,
+    'Web and native ambient MP3 files must stay identical',
+  );
+  assert.ok(
+    webAssetStat.size < 25 * 1024 * 1024,
+    'Web ambient MP3 must stay below Cloudflare Pages 25 MiB per-file limit',
+  );
 
   const trackSource = fs.readFileSync(
     path.resolve('src/features/ambientMusic/ambientMusicTrack.ts'),

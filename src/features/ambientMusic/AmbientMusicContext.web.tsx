@@ -22,7 +22,7 @@ import {
   serializeAmbientMusicPreference,
   type AmbientAssetStatus,
 } from './ambientMusicLogic';
-import { AMBIENT_WEB_TRACK_PATH } from './ambientMusicTrack';
+import { AMBIENT_WEB_TRACK_URL } from './ambientMusicTrack';
 import type { AmbientMusicContextValue } from './ambientMusicTypes';
 
 const AmbientMusicContext = createContext<AmbientMusicContextValue | null>(null);
@@ -200,9 +200,9 @@ export function AmbientMusicProvider({ children }: { children: ReactNode }) {
     cancelFade();
     setAssetStatus('loading');
 
-    const expectedSrcSuffix = AMBIENT_WEB_TRACK_PATH;
+    const expectedSrcSuffix = AMBIENT_WEB_TRACK_URL;
     if (!audio.getAttribute('src') || !audio.src.endsWith(expectedSrcSuffix)) {
-      audio.src = AMBIENT_WEB_TRACK_PATH;
+      audio.src = AMBIENT_WEB_TRACK_URL;
     }
     audio.loop = true;
     audio.volume = 0;

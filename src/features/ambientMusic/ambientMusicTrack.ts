@@ -1,4 +1,6 @@
 export const AMBIENT_WEB_TRACK_PATH = '/audio/our-universe-ambient.mp3';
+export const AMBIENT_WEB_TRACK_VERSION = 'd258802c';
+export const AMBIENT_WEB_TRACK_URL = `${AMBIENT_WEB_TRACK_PATH}?v=${AMBIENT_WEB_TRACK_VERSION}`;
 export const AMBIENT_NATIVE_ASSET_DOC_PATH = 'assets/audio/our-universe-ambient.mp3';
 
 export const AMBIENT_TRACK_REQUIREMENTS = {
