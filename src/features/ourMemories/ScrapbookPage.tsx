@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { PhotoLibraryItem } from '@/features/photos/types';
 import { fonts } from '@/theme/tokens';
@@ -9,6 +9,9 @@ import { fonts } from '@/theme/tokens';
 import type { ScrapbookDecoration, ScrapbookPhotoSlot } from './albumLayout';
 import { PolaroidPhotoCard } from './PolaroidPhotoCard';
 import { ScrapbookEphemera } from './ScrapbookDecorations';
+
+const FAIRYTALE_MAP_LEFT = require('../../../assets/images/our-memories/fairytale-map-left.jpg') as number;
+const FAIRYTALE_MAP_RIGHT = require('../../../assets/images/our-memories/fairytale-map-right.jpg') as number;
 
 interface ScrapbookPageProps {
   readonly side: 'left' | 'right';
@@ -51,16 +54,15 @@ export const ScrapbookPage = memo(function ScrapbookPage({
         },
       ]}
     >
-      {/* Aged cream/parchment gradient base */}
-      <LinearGradient
-        colors={isLeft ? ['#EDE0C3', '#F5EBD4', '#EFE1C2'] : ['#EFE1C2', '#F6EDD7', '#ECE0C1']}
-        locations={[0, 0.55, 1]}
-        start={{ x: 0, y: 0.15 }}
-        end={{ x: 1, y: 0.85 }}
+      {/* Hand-painted fairytale storybook map illustration */}
+      <Image
+        source={isLeft ? FAIRYTALE_MAP_LEFT : FAIRYTALE_MAP_RIGHT}
+        resizeMode="cover"
+        fadeDuration={0}
         style={StyleSheet.absoluteFill}
       />
 
-      {/* Subtle tea-stain patina & vintage deckle edge vignette */}
+      {/* Soft warm parchment patina & antique edge vignette */}
       <Svg
         width={pageWidth}
         height={pageHeight}
@@ -70,30 +72,18 @@ export const ScrapbookPage = memo(function ScrapbookPage({
         style={StyleSheet.absoluteFill}
       >
         <Defs>
-          <RadialGradient id={`stain-${side}-${pageNumber}`} cx={`${stainX}%`} cy={`${stainY}%`} r="44%">
-            <Stop offset="0%" stopColor="#A97E47" stopOpacity={0.18} />
-            <Stop offset="55%" stopColor="#C49E65" stopOpacity={0.07} />
+          <RadialGradient id={`stain-${side}-${pageNumber}`} cx={`${stainX}%`} cy={`${stainY}%`} r="46%">
+            <Stop offset="0%" stopColor="#A97E47" stopOpacity={0.1} />
             <Stop offset="100%" stopColor="#F5EBD4" stopOpacity={0} />
           </RadialGradient>
-          <RadialGradient id={`stain2-${side}-${pageNumber}`} cx={`${isLeft ? 72 : 28}%`} cy={`${(stainY + 38) % 80 + 10}%`} r="28%">
-            <Stop offset="0%" stopColor="#9C713E" stopOpacity={0.12} />
-            <Stop offset="100%" stopColor="#F5EBD4" stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id={`edgeWear-${side}-${pageNumber}`} cx="50%" cy="50%" r="72%">
-            <Stop offset="66%" stopColor="#F5EBD4" stopOpacity={0} />
-            <Stop offset="100%" stopColor="#7A5932" stopOpacity={0.25} />
+          <RadialGradient id={`edgeWear-${side}-${pageNumber}`} cx="50%" cy="50%" r="74%">
+            <Stop offset="68%" stopColor="#F5EBD4" stopOpacity={0} />
+            <Stop offset="100%" stopColor="#6D4E2B" stopOpacity={0.22} />
           </RadialGradient>
         </Defs>
 
         <Rect x="0" y="0" width="100" height="140" fill={`url(#stain-${side}-${pageNumber})`} />
-        <Rect x="0" y="0" width="100" height="140" fill={`url(#stain2-${side}-${pageNumber})`} />
         <Rect x="0" y="0" width="100" height="140" fill={`url(#edgeWear-${side}-${pageNumber})`} />
-
-        {/* Delicate parchment speckles */}
-        <Circle cx={16 + (stainSeed % 18)} cy={24} r={0.55} fill="#8C6E4B" fillOpacity={0.22} />
-        <Circle cx={74 - (stainSeed % 22)} cy={96} r={0.6} fill="#8C6E4B" fillOpacity={0.2} />
-        <Circle cx={42} cy={122 - (stainSeed % 15)} r={0.5} fill="#8C6E4B" fillOpacity={0.24} />
-        <Circle cx={84 - (stainSeed % 14)} cy={32 + (stainSeed % 16)} r={0.45} fill="#7B5C3A" fillOpacity={0.2} />
       </Svg>
 
       {/* Handcrafted ephemera & paper decorations */}

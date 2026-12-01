@@ -69,20 +69,20 @@ export function ScrapbookBook({
       ? Math.max(316, Math.floor(viewportWidth * 0.94))
       : Math.min(1340, Math.floor(viewportWidth * 0.93));
 
-    // Reserve vertical space for top header, compact title, turn controls, sync indicator, and bottom nav.
-    const reservedVerticalChrome = isNarrowMobile ? 236 : 206;
-    const availableHeight = Math.max(350, Math.floor(viewportHeight - reservedVerticalChrome));
+    // Reserve vertical space for top header, turn controls, sync indicator, and bottom nav.
+    const reservedVerticalChrome = isNarrowMobile ? 182 : 158;
+    const availableHeight = Math.max(380, Math.floor(viewportHeight - reservedVerticalChrome));
 
     let spreadWidth: number;
     let spreadHeight: number;
     if (isNarrowMobile) {
-      // Portrait two-page spread on phones: maximize height so photos are large and uncramped.
+      // Portrait two-page spread on phones: maximize height using recovered heading space.
       spreadWidth = targetBookWidth;
-      spreadHeight = Math.min(availableHeight, Math.floor(targetBookWidth * 1.32));
+      spreadHeight = Math.min(availableHeight, Math.floor(targetBookWidth * 1.48));
     } else {
       // Landscape two-page spread on tablet/desktop: fill available content area cleanly.
-      const maxDesktopHeight = Math.min(840, availableHeight);
-      spreadHeight = Math.min(maxDesktopHeight, Math.floor(targetBookWidth / 1.36));
+      const maxDesktopHeight = Math.min(880, availableHeight);
+      spreadHeight = Math.min(maxDesktopHeight, Math.floor(targetBookWidth / 1.32));
       spreadWidth = Math.min(targetBookWidth, Math.floor(spreadHeight * 1.56));
     }
 
@@ -577,13 +577,13 @@ const styles = StyleSheet.create({
   },
   bookCover: {
     position: 'relative',
-    backgroundColor: '#3B281B',
+    backgroundColor: '#2B3629',
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: '#6C4730',
-    shadowColor: '#060301',
-    shadowOpacity: 0.72,
-    shadowRadius: 24,
+    borderColor: '#6E5A3D',
+    shadowColor: '#03060E',
+    shadowOpacity: 0.78,
+    shadowRadius: 26,
     shadowOffset: { width: 0, height: 14 },
     elevation: 18,
   },

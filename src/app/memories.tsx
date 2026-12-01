@@ -24,7 +24,7 @@ import {
 import { PhotoLightboxModal } from '@/features/ourMemories/PhotoLightboxModal';
 import { ScrapbookBook } from '@/features/ourMemories/ScrapbookBook';
 import { useOurMemoriesAlbum } from '@/features/ourMemories/useOurMemoriesAlbum';
-import { WoodTableBackdrop } from '@/features/ourMemories/WoodTableBackdrop';
+import { EnchantedGardenBackdrop } from '@/features/ourMemories/EnchantedGardenBackdrop';
 import type { PhotoLibraryItem } from '@/features/photos/types';
 import { fonts, layout, radius, spacing, typography } from '@/theme/tokens';
 
@@ -187,13 +187,6 @@ export default function OurMemoriesScreen() {
   } else {
     bodyContent = (
       <View style={styles.albumStage}>
-        <View style={styles.albumTitleBlock}>
-          <Text style={styles.albumTitle} accessibilityRole="header">
-            {t('ourMemories.title')}
-          </Text>
-          <Text style={styles.albumSubtitle}>{t('ourMemories.subtitle')}</Text>
-        </View>
-
         <ScrapbookBook
           spreads={spreads}
           currentSpreadIndex={activeSpreadIndex}
@@ -221,7 +214,7 @@ export default function OurMemoriesScreen() {
 
   return (
     <View style={styles.root}>
-      <WoodTableBackdrop />
+      <EnchantedGardenBackdrop />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -272,7 +265,7 @@ export default function OurMemoriesScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#1E120C',
+    backgroundColor: '#0B1120',
   },
   safeArea: {
     flex: 1,
@@ -328,28 +321,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs + 2,
   },
-  albumTitleBlock: {
-    alignItems: 'center',
-    gap: 1,
-    marginBottom: 0,
-  },
-  albumTitle: {
-    fontFamily: fonts.serif,
-    fontSize: 21,
-    lineHeight: 25,
-    color: '#F7EAD2',
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textAlign: 'center',
-  },
-  albumSubtitle: {
-    fontFamily: fonts.serif,
-    fontStyle: 'italic',
-    fontSize: 13,
-    lineHeight: 18,
-    color: 'rgba(235, 214, 180, 0.84)',
-    textAlign: 'center',
-  },
   syncRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -357,9 +328,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 5,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(30, 18, 11, 0.68)',
+    backgroundColor: 'rgba(13, 21, 30, 0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(222, 195, 149, 0.22)',
+    borderColor: 'rgba(218, 206, 178, 0.24)',
   },
   syncDot: {
     width: 7,
