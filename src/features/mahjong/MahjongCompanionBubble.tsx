@@ -5,12 +5,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing } from '@/theme/tokens';
 
 import type { CompanionPoint, ScreenBounds } from '../companions/types';
-import { MAHJONG_COMPANION_SIZE, type MahjongDialogueMessage } from './mahjongCompanion';
+import {
+  MAHJONG_COMPANION_SIZE,
+  type MahjongCompanionAnchors,
+  type MahjongDialogueMessage,
+} from './mahjongCompanion';
 
 export interface MahjongCompanionBubbleProps {
   readonly dialogue: MahjongDialogueMessage;
   readonly speakerPos: CompanionPoint;
   readonly bounds: ScreenBounds;
+  readonly anchors?: MahjongCompanionAnchors | null;
 }
 
 /**
@@ -21,6 +26,7 @@ export const MahjongCompanionBubble = memo(function MahjongCompanionBubble({
   dialogue,
   speakerPos,
   bounds,
+  anchors = null,
 }: MahjongCompanionBubbleProps) {
   const { t } = useTranslation();
   const isLuna = dialogue.speaker === 'luna';
@@ -33,10 +39,20 @@ export const MahjongCompanionBubble = memo(function MahjongCompanionBubble({
     ? speakerPos.x + MAHJONG_COMPANION_SIZE + 8
     : speakerPos.x - maxBubbleWidth - 8;
   const bubbleLeft = Math.max(10, Math.min(bounds.width - maxBubbleWidth - 10, rawLeft));
-  const bubbleTop = Math.max(
-    bounds.topInset + 40,
-    Math.min(bounds.height - bounds.bottomInset - 110, speakerPos.y + 2),
-  );
+  const rawTop = speakerPos.y + 2;
+  const minTop = isLuna
+    ? Math.max(bounds.topInset + 40, anchors ? anchors.hudBottomY + 2 : 0)
+    : anchors
+      ? anchors.boardBottomY + 2
+      : bounds.topInset + 40;
+  const maxTop = isLuna
+    ? anchors
+      ? Math.max(minTop, anchors.boardTopY - 56)
+      : bounds.height - bounds.bottomInset - 110
+    : anchors
+      ? Math.max(minTop, anchors.controlsTopY - 56)
+      : bounds.height - bounds.bottomInset - 110;
+  const bubbleTop = Math.max(minTop, Math.min(maxTop, rawTop));
 
   return (
     <View

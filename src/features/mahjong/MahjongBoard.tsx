@@ -47,7 +47,7 @@ export const MahjongBoard = memo(function MahjongBoard({
       : Math.min(920, Math.floor(viewportWidth * 0.92));
     const maxBoardH = isNarrow
       ? Math.max(250, Math.floor(viewportHeight * (isCompactBoard ? 0.42 : 0.48)))
-      : Math.min(620, Math.floor(viewportHeight * (isCompactBoard ? 0.52 : 0.62)));
+      : Math.min(560, Math.floor(viewportHeight * (isCompactBoard ? 0.5 : 0.54)));
 
     const padX = isNarrow ? 8 : 16;
     const padY = isNarrow ? 10 : 16;

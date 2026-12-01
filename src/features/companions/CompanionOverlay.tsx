@@ -427,6 +427,7 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
           dialogue={activeMahjongDialogue}
           speakerPos={activeSpeakerPos}
           bounds={bounds}
+          anchors={mahjongAnchors}
         />
       ) : null}
 
