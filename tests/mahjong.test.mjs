@@ -162,10 +162,16 @@ test('Mahjong navigation, translations, no-emoji artwork, and repeatable +5 star
   assert.equal(getRewardForGame('mahjong'), 5);
 
   const indexSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/index.tsx'), 'utf8');
-  const photobookIdx = indexSrc.indexOf("handleNavigate('/memories')");
+  const highlightsIdx = indexSrc.indexOf('GAME_HIGHLIGHTS.map');
   const mahjongIdx = indexSrc.indexOf("handleNavigate('/play/mahjong')");
+  const photobookIdx = indexSrc.indexOf("handleNavigate('/memories')");
   const lettersIdx = indexSrc.indexOf("handleNavigate('/letters')");
-  assert.ok(photobookIdx > 0 && mahjongIdx > photobookIdx && lettersIdx > mahjongIdx);
+  assert.ok(
+    highlightsIdx > 0 &&
+      mahjongIdx > highlightsIdx &&
+      photobookIdx > mahjongIdx &&
+      lettersIdx > photobookIdx,
+  );
 
   const tileViewSrc = fs.readFileSync(
     path.join(REPO_ROOT, 'src/features/mahjong/MahjongTileView.tsx'),

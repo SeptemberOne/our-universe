@@ -386,37 +386,6 @@ export default function HomeScreen() {
                 );
               })}
 
-              {/* Our Memories Handcrafted Scrapbook Card */}
-              <Pressable
-                onPress={() => handleNavigate('/memories')}
-                accessibilityRole="button"
-                accessibilityLabel={`${t('home.destinations.ourMemories.title')}. ${t('home.destinations.ourMemories.subtitle')}`}
-                accessibilityHint={t('home.openOurMemoriesHint')}
-                style={({ pressed }) => [pressed && styles.cardPressed]}
-              >
-                <CelestialCard style={styles.gameCard}>
-                  <View style={styles.gameRow}>
-                    <View
-                      style={[styles.symbolBadge, { borderColor: colors.accent.teal }]}
-                      accessibilityElementsHidden
-                    >
-                      <Text style={[styles.symbolText, { color: colors.accent.teal }]}>📖</Text>
-                    </View>
-                    <View style={styles.gameTextBlock}>
-                      <Text style={styles.cardTitle}>
-                        {t('home.destinations.ourMemories.title')}
-                      </Text>
-                      <Text style={styles.cardSubtitle} numberOfLines={2}>
-                        {t('home.destinations.ourMemories.subtitle')}
-                      </Text>
-                    </View>
-                    <View style={styles.rewardChip}>
-                      <Text style={styles.rewardChipText}>{t('home.statusOpen')} →</Text>
-                    </View>
-                  </View>
-                </CelestialCard>
-              </Pressable>
-
               {/* Mahjong Card */}
               <Pressable
                 onPress={() => handleNavigate('/play/mahjong')}
@@ -465,6 +434,37 @@ export default function HomeScreen() {
                     </View>
                     <View style={styles.rewardChip}>
                       <Text style={styles.rewardChipText}>+{GAME_STAR_REWARDS.mahjong} ★</Text>
+                    </View>
+                  </View>
+                </CelestialCard>
+              </Pressable>
+
+              {/* Our Memories Handcrafted Scrapbook Card */}
+              <Pressable
+                onPress={() => handleNavigate('/memories')}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.destinations.ourMemories.title')}. ${t('home.destinations.ourMemories.subtitle')}`}
+                accessibilityHint={t('home.openOurMemoriesHint')}
+                style={({ pressed }) => [pressed && styles.cardPressed]}
+              >
+                <CelestialCard style={styles.gameCard}>
+                  <View style={styles.gameRow}>
+                    <View
+                      style={[styles.symbolBadge, { borderColor: colors.accent.teal }]}
+                      accessibilityElementsHidden
+                    >
+                      <Text style={[styles.symbolText, { color: colors.accent.teal }]}>📖</Text>
+                    </View>
+                    <View style={styles.gameTextBlock}>
+                      <Text style={styles.cardTitle}>
+                        {t('home.destinations.ourMemories.title')}
+                      </Text>
+                      <Text style={styles.cardSubtitle} numberOfLines={2}>
+                        {t('home.destinations.ourMemories.subtitle')}
+                      </Text>
+                    </View>
+                    <View style={styles.rewardChip}>
+                      <Text style={styles.rewardChipText}>{t('home.statusOpen')} →</Text>
                     </View>
                   </View>
                 </CelestialCard>
