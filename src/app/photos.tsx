@@ -19,7 +19,6 @@ import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { formatFileSize } from '@/features/photos/photoLogic';
@@ -231,18 +230,13 @@ export default function PhotoLibraryScreen() {
               />
             </View>
 
-            <View style={styles.header}>
-              <OrbitBadge label={t('photos.badge')} tone="subtle" />
-              <Text style={styles.title} accessibilityRole="header">
-                {t('photos.title')}
-              </Text>
-              <Text style={styles.subtitle}>{t('photos.subtitle')}</Text>
-              {couple && status === 'loaded' ? (
+            {couple && status === 'loaded' ? (
+              <View style={styles.header}>
                 <Text style={styles.countText}>
                   {t('photos.countLabel', { count: photos.length })}
                 </Text>
-              ) : null}
-            </View>
+              </View>
+            ) : null}
 
             {actionError ? (
               <View style={styles.errorBanner} accessibilityLiveRegion="polite">

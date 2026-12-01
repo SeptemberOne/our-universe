@@ -10,8 +10,8 @@ import type {
 
 export type RandomFn = () => number;
 
-export const MIN_MEMORY_PAIRS = 9;
-export const MAX_MEMORY_PAIRS = 9;
+export const MIN_MEMORY_PAIRS = 10;
+export const MAX_MEMORY_PAIRS = 10;
 
 function normalizeRandom(value: number): number {
   if (!Number.isFinite(value) || value < 0) {
@@ -145,7 +145,7 @@ export function createInitialGameState(
 }
 
 /**
- * Create a new shuffled Photo Memory Match round using 9 distinct couple photos (18 cards).
+ * Create a new shuffled Photo Memory Match round using 10 distinct couple photos (20 cards).
  */
 export function createPhotoGameRound(
   photos: readonly PhotoPairCandidate[],

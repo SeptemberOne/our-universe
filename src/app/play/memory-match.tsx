@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
@@ -22,7 +22,6 @@ import {
   createPhotoGameRound,
   extractPlayablePhotoPairIds,
   flipCard,
-  formatElapsedTime,
   resolveMismatch,
   shouldRefreshPhotoLibraryOnFocus,
   type FocusRefreshPolicyInput,
@@ -31,12 +30,10 @@ import { SAMPLE_MEMORY_IDS } from '@/features/memoryMatch/sampleMemories';
 import type {
   MemoryArtworkId,
   MemoryGameState,
-  MemoryGameStatus,
   MemoryPairId,
 } from '@/features/memoryMatch/types';
 import type { PhotoLibraryItem } from '@/features/photos/types';
 import { usePhotoLibrary } from '@/features/photos/usePhotoLibrary';
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 const MISMATCH_DISPLAY_MS = 850;
@@ -77,39 +74,6 @@ function buildInitialRound(
   };
 }
 
-interface ElapsedTimeStatProps {
-  readonly status: MemoryGameStatus;
-  readonly label: string;
-}
-
-/**
- * Isolated timer display so 1-second ticks never re-render the card grid or reload images.
- */
-const ElapsedTimeStat = memo(function ElapsedTimeStat({ status, label }: ElapsedTimeStatProps) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-
-  useEffect(() => {
-    if (status !== 'playing') {
-      return;
-    }
-
-    const timerId = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-
-    return () => {
-      clearInterval(timerId);
-    };
-  }, [status]);
-
-  return (
-    <View style={styles.statItem}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{formatElapsedTime(elapsedSeconds)}</Text>
-    </View>
-  );
-});
-
 interface MemoryMatchBoardProps {
   readonly mode: 'shared-photos' | 'offline-sample';
   readonly playablePhotos: readonly PhotoLibraryItem[];
@@ -126,7 +90,6 @@ function MemoryMatchBoard({
   onBack,
 }: MemoryMatchBoardProps) {
   const { t } = useTranslation();
-  const { width: windowWidth } = useWindowDimensions();
   const [round, setRound] = useState<ActiveRoundState>(() =>
     buildInitialRound(mode, playablePhotos),
   );
@@ -174,11 +137,6 @@ function MemoryMatchBoard({
   const handleCardPress = useCallback((cardId: string) => {
     setRound((prev) => {
       const res = flipCard(prev.game, cardId);
-      if (res.outcome === 'matched' || res.outcome === 'completed') {
-        triggerHaptic('success');
-      } else if (res.outcome === 'first-flip') {
-        triggerHaptic('selection');
-      }
       return {
         ...prev,
         game: res.state,
@@ -246,13 +204,13 @@ function MemoryMatchBoard({
   const isCompleted = game.status === 'completed';
   const isBoardLocked = game.isResolvingMismatch || isCompleted;
   const useTwoColumnGrid = game.totalPairs === 2;
-  const useSixColumnGrid = windowWidth >= 700 && game.cards.length === 18;
+  const useFourColumnGrid = game.cards.length === 20;
   const isPhotoMode = mode === 'shared-photos';
   const hiddenHint = t('memoryMatch.card.hiddenHint');
   const imageErrorCardLabel = t('memoryMatch.imageError.cardLabel');
 
   return (
-    <View style={[styles.innerColumn, useSixColumnGrid && styles.innerColumnWide]}>
+    <View style={styles.innerColumn}>
       <View style={styles.topBar}>
         <Pressable
           onPress={onBack}
@@ -280,25 +238,6 @@ function MemoryMatchBoard({
         </Pressable>
       </View>
 
-      <View style={styles.header}>
-        <OrbitBadge
-          label={
-            isPhotoMode
-              ? t('memoryMatch.sharedBadge')
-              : t('memoryMatch.sampleBadge')
-          }
-          tone={isPhotoMode ? 'accent' : 'subtle'}
-        />
-        <Text style={styles.title} accessibilityRole="header">
-          {t('memoryMatch.title')}
-        </Text>
-        <Text style={styles.instruction}>
-          {isPhotoMode
-            ? t('memoryMatch.sharedInstruction')
-            : t('memoryMatch.instruction')}
-        </Text>
-      </View>
-
       <CelestialCard style={styles.statsCard}>
         <View style={styles.statsRow}>
           <View style={styles.statItem}>
@@ -314,14 +253,6 @@ function MemoryMatchBoard({
               {game.matchedPairs}/{game.totalPairs}
             </Text>
           </View>
-
-          <View style={styles.statDivider} />
-
-          <ElapsedTimeStat
-            key={roundGeneration}
-            status={game.status}
-            label={t('memoryMatch.stats.time')}
-          />
         </View>
       </CelestialCard>
 
@@ -339,16 +270,6 @@ function MemoryMatchBoard({
 
       {isCompleted ? (
         <CelestialCard highlighted style={styles.completionCard}>
-          <OrbitBadge label={t('memoryMatch.completion.badge')} tone="accent" />
-          <Text style={styles.completionTitle} accessibilityRole="header">
-            {t('memoryMatch.completion.title')}
-          </Text>
-          <Text style={styles.completionSubtitle}>
-            {isPhotoMode
-              ? t('memoryMatch.completion.photoSubtitle', { total: game.totalPairs })
-              : t('memoryMatch.completion.subtitle', { total: game.totalPairs })}
-          </Text>
-
           {isPhotoMode ? <StarRewardBanner state={rewardState} /> : null}
 
           <View style={styles.completionActions}>
@@ -406,7 +327,7 @@ function MemoryMatchBoard({
               style={[
                 styles.gridCell,
                 useTwoColumnGrid && styles.gridCellTwoCol,
-                useSixColumnGrid && styles.gridCellSixCol,
+                useFourColumnGrid && styles.gridCellFourCol,
               ]}
             >
               <MemoryCardTile
@@ -938,23 +859,12 @@ const styles = StyleSheet.create({
   },
   completionCard: {
     marginBottom: spacing.lg,
-    gap: spacing.sm,
-  },
-  completionTitle: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    color: colors.text.primary,
-  },
-  completionSubtitle: {
-    ...typography.body,
-    color: colors.text.secondary,
+    gap: spacing.md,
   },
   completionActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
-    marginTop: spacing.sm,
   },
   primaryButton: {
     flex: 1,
@@ -1003,7 +913,7 @@ const styles = StyleSheet.create({
   gridCellTwoCol: {
     width: '50%',
   },
-  gridCellSixCol: {
-    width: '16.6667%',
+  gridCellFourCol: {
+    width: '25%',
   },
 });

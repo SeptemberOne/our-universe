@@ -1,7 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SUPPORTED_LANGUAGES, type AppLanguage } from '@/i18n';
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 interface LanguageToggleProps {
@@ -27,7 +26,6 @@ export function LanguageToggle({
           <Pressable
             key={option.code}
             onPress={() => {
-              triggerHaptic('selection');
               onSelectLanguage(option.code);
             }}
             accessibilityRole="button"

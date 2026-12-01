@@ -292,12 +292,12 @@ test('createDeck and createInitialGameState support dynamic photo storage path i
   }
 });
 
-test('createPhotoGameRound requires 9 distinct photos and builds 9 pairs (18 cards) with 2 cards per photo', () => {
-  assert.equal(MIN_MEMORY_PAIRS, 9);
-  assert.equal(MAX_MEMORY_PAIRS, 9);
+test('createPhotoGameRound requires 10 distinct photos and builds 10 pairs (20 cards) with 2 cards per photo', () => {
+  assert.equal(MIN_MEMORY_PAIRS, 10);
+  assert.equal(MAX_MEMORY_PAIRS, 10);
 
-  // Fewer than 9 distinct photos must be rejected as insufficient.
-  for (let count = 1; count <= 8; count += 1) {
+  // Fewer than 10 distinct photos must be rejected as insufficient.
+  for (let count = 1; count <= 9; count += 1) {
     const photos = buildSamplePhotos(count);
     assert.deepEqual(createPhotoGameRound(photos, () => 0.25), {
       ok: false,
@@ -306,19 +306,19 @@ test('createPhotoGameRound requires 9 distinct photos and builds 9 pairs (18 car
     });
   }
 
-  // Exactly 9 distinct photos produces 9 pairs and 18 unique cards (2 per photo).
-  const ninePhotos = buildSamplePhotos(9);
-  const round = createPhotoGameRound(ninePhotos, () => 0.25);
+  // Exactly 10 distinct photos produces 10 pairs and 20 unique cards (2 per photo).
+  const tenPhotos = buildSamplePhotos(10);
+  const round = createPhotoGameRound(tenPhotos, () => 0.25);
 
   assert.equal(round.ok, true);
   if (!round.ok) return;
 
-  assert.equal(round.pairIds.length, 9);
-  assert.equal(round.state.totalPairs, 9);
-  assert.equal(round.state.cards.length, 18);
-  assert.equal(new Set(round.state.cards.map((c) => c.cardId)).size, 18);
+  assert.equal(round.pairIds.length, 10);
+  assert.equal(round.state.totalPairs, 10);
+  assert.equal(round.state.cards.length, 20);
+  assert.equal(new Set(round.state.cards.map((c) => c.cardId)).size, 20);
 
-  for (const photo of ninePhotos) {
+  for (const photo of tenPhotos) {
     assert.equal(
       round.state.cards.filter((card) => card.pairId === photo.path).length,
       2,
@@ -331,7 +331,7 @@ test('createPhotoGameRound requires 9 distinct photos and builds 9 pairs (18 car
   }
 });
 
-test('createPhotoGameRound selects exactly 9 distinct photos (18 cards) when more than 9 exist', () => {
+test('createPhotoGameRound selects exactly 10 distinct photos (20 cards) when more than 10 exist', () => {
   const photos = buildSamplePhotos(15);
 
   let stepA = 0;
@@ -352,11 +352,11 @@ test('createPhotoGameRound selects exactly 9 distinct photos (18 cards) when mor
   assert.equal(roundB.ok, true);
   if (!roundA.ok || !roundB.ok) return;
 
-  assert.equal(roundA.pairIds.length, 9);
-  assert.equal(roundA.state.totalPairs, 9);
-  assert.equal(roundA.state.cards.length, 18);
-  assert.equal(new Set(roundA.pairIds).size, 9);
-  assert.equal(new Set(roundA.state.cards.map((c) => c.cardId)).size, 18);
+  assert.equal(roundA.pairIds.length, 10);
+  assert.equal(roundA.state.totalPairs, 10);
+  assert.equal(roundA.state.cards.length, 20);
+  assert.equal(new Set(roundA.pairIds).size, 10);
+  assert.equal(new Set(roundA.state.cards.map((c) => c.cardId)).size, 20);
 
   for (const pairId of roundA.pairIds) {
     assert.equal(roundA.state.cards.filter((c) => c.pairId === pairId).length, 2);
@@ -372,7 +372,7 @@ test('createPhotoGameRound selects exactly 9 distinct photos (18 cards) when mor
   );
 });
 
-test('createPhotoGameRound and selectRoundPairIds reject empty, invalid, or insufficient (< 9) collections', () => {
+test('createPhotoGameRound and selectRoundPairIds reject empty, invalid, or insufficient (< 10) collections', () => {
   assert.deepEqual(createPhotoGameRound([]), {
     ok: false,
     reason: 'empty',
@@ -391,21 +391,21 @@ test('createPhotoGameRound and selectRoundPairIds reject empty, invalid, or insu
     },
   );
 
-  assert.deepEqual(createPhotoGameRound(buildSamplePhotos(8)), {
+  assert.deepEqual(createPhotoGameRound(buildSamplePhotos(9)), {
     ok: false,
     reason: 'insufficient',
-    availableCount: 8,
+    availableCount: 9,
   });
 
-  // Duplicate storage paths must collapse and still enforce >= 9 distinct photos.
-  const eightUniquePlusDup = [
-    ...buildSamplePhotos(8),
+  // Duplicate storage paths must collapse and still enforce >= 10 distinct photos.
+  const nineUniquePlusDup = [
+    ...buildSamplePhotos(9),
     { path: 'couple-123/photo-1.jpg', signedUrl: 'https://example.com/dup' },
   ];
-  assert.deepEqual(createPhotoGameRound(eightUniquePlusDup), {
+  assert.deepEqual(createPhotoGameRound(nineUniquePlusDup), {
     ok: false,
     reason: 'insufficient',
-    availableCount: 8,
+    availableCount: 9,
   });
 
   const extracted = extractPlayablePhotoPairIds([
@@ -419,8 +419,8 @@ test('createPhotoGameRound and selectRoundPairIds reject empty, invalid, or insu
   assert.equal(selectRoundPairIds(extracted, NO_SHUFFLE_RNG).ok, false);
 });
 
-test('full match, mismatch resolution, and completion flow work across all 9 photo pairs (18 cards)', () => {
-  const photos = buildSamplePhotos(9);
+test('full match, mismatch resolution, and completion flow work across all 10 photo pairs (20 cards)', () => {
+  const photos = buildSamplePhotos(10);
   const round = createPhotoGameRound(photos, NO_SHUFFLE_RNG);
   assert.equal(round.ok, true);
   if (!round.ok) return;
@@ -448,9 +448,9 @@ test('full match, mismatch resolution, and completion flow work across all 9 pho
   }
 
   assert.equal(state.status, 'completed');
-  assert.equal(state.matchedPairs, 9);
-  assert.equal(state.totalPairs, 9);
-  assert.equal(state.moves, 10);
+  assert.equal(state.matchedPairs, 10);
+  assert.equal(state.totalPairs, 10);
+  assert.equal(state.moves, 11);
 });
 
 test('shouldRefreshPhotoLibraryOnFocus avoids reloading signed URLs during an active playable session', () => {
@@ -467,7 +467,7 @@ test('shouldRefreshPhotoLibraryOnFocus avoids reloading signed URLs during an ac
     false,
   );
 
-  // Returning to an already playable deck (>= 9 photos) preserves signed URLs in memory without flickering.
+  // Returning to an already playable deck (>= 10 photos) preserves signed URLs in memory without flickering.
   assert.equal(
     shouldRefreshPhotoLibraryOnFocus({
       wasBlurred: true,
@@ -475,7 +475,7 @@ test('shouldRefreshPhotoLibraryOnFocus avoids reloading signed URLs during an ac
       isAuthenticated: true,
       hasCouple: true,
       photoStatus: 'loaded',
-      playablePhotoCount: 9,
+      playablePhotoCount: 10,
     }),
     false,
   );
@@ -493,7 +493,7 @@ test('shouldRefreshPhotoLibraryOnFocus avoids reloading signed URLs during an ac
     false,
   );
 
-  // Returning from /photos after uploading when < 9 photos were available refreshes once.
+  // Returning from /photos after uploading when < 10 photos were available refreshes once.
   assert.equal(
     shouldRefreshPhotoLibraryOnFocus({
       wasBlurred: true,
@@ -501,7 +501,7 @@ test('shouldRefreshPhotoLibraryOnFocus avoids reloading signed URLs during an ac
       isAuthenticated: true,
       hasCouple: true,
       photoStatus: 'loaded',
-      playablePhotoCount: 8,
+      playablePhotoCount: 9,
     }),
     true,
   );
@@ -521,7 +521,7 @@ test('shouldRefreshPhotoLibraryOnFocus avoids reloading signed URLs during an ac
 });
 
 test('repeated flips, mismatches, matches, and completion keep cardIds and pairIds completely stable', () => {
-  const photos = buildSamplePhotos(9);
+  const photos = buildSamplePhotos(10);
   const round = createPhotoGameRound(photos, NO_SHUFFLE_RNG);
   assert.equal(round.ok, true);
   if (!round.ok) return;
@@ -536,7 +536,7 @@ test('repeated flips, mismatches, matches, and completion keep cardIds and pairI
     }
   };
 
-  // Flip -> mismatch -> resolve -> match all 9 pairs -> complete
+  // Flip -> mismatch -> resolve -> match all 10 pairs -> complete
   state = flipCard(state, `${photos[0].path}-a`).state;
   assertKeysUnchanged(state);
 
@@ -554,5 +554,5 @@ test('repeated flips, mismatches, matches, and completion keep cardIds and pairI
   }
 
   assert.equal(state.status, 'completed');
-  assert.equal(state.matchedPairs, 9);
+  assert.equal(state.matchedPairs, 10);
 });

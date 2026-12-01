@@ -15,7 +15,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
@@ -810,14 +809,6 @@ export default function GuessTheMemoryScreen() {
                   <Text style={styles.pillButtonText}>↻ {t('guessTheMemory.refreshLabel')}</Text>
                 </Pressable>
               ) : null}
-            </View>
-
-            <View style={styles.header}>
-              <OrbitBadge label={t('guessTheMemory.badge')} tone="subtle" />
-              <Text style={styles.title} accessibilityRole="header">
-                {t('guessTheMemory.title')}
-              </Text>
-              <Text style={styles.subtitle}>{t('guessTheMemory.subtitle')}</Text>
             </View>
 
             {bodyContent}

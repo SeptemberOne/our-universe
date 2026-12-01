@@ -308,7 +308,7 @@ export function LetterEditorModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(7, 11, 26, 0.88)',
+    backgroundColor: 'rgba(7, 11, 26, 0.46)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,

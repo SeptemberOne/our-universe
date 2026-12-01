@@ -16,7 +16,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 
 import type { DreamGardenErrorKey, StarRewardClaimOutcome } from './types';
@@ -53,7 +52,6 @@ export function StarRewardBanner({ state }: StarRewardBannerProps) {
 
   useEffect(() => {
     if (state.status === 'claimed' && state.outcome.awarded) {
-      triggerHaptic('success');
       if (!reduceMotion) {
         pulse.value = withSequence(
           withTiming(1.05, { duration: 220 }),

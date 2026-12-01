@@ -14,7 +14,7 @@ export const en = {
   gamesHub: {
     badge: 'Play together',
     title: 'Celestial Games',
-    subtitle: 'Play together to revisit shared memories and collect stars for your Dream Garden.',
+    subtitle: 'Play to revisit memories and collect stars for our Dream Garden',
   },
   home: {
     welcomeTitle: 'Welcome home',
@@ -69,7 +69,7 @@ export const en = {
       },
       letters: {
         title: 'Love Letters',
-        subtitle: 'Words from my heart, saved for your universe — love letters & “Open When…” envelopes.',
+        subtitle: 'Words from our heart, saved for our universe.',
       },
       garden: {
         title: 'Dream Garden',
@@ -85,8 +85,6 @@ export const en = {
     title: 'Photo Memory Match',
     sampleBadge: 'Sample celestial deck · Offline',
     sharedBadge: 'Shared couple photos',
-    instruction: 'Tap two starlight cards to uncover each matching pair.',
-    sharedInstruction: 'Tap two starlight cards to match your shared memories.',
     backLabel: 'Back',
     backAccessibility: 'Back to Our Universe home',
     resetLabel: 'New Game',
@@ -99,11 +97,11 @@ export const en = {
     goToCoupleLabel: 'Go to Couple Space',
     empty: {
       title: 'No shared photos yet',
-      body: 'Upload at least 9 distinct photos to your private Photo Library to play Photo Memory Match (9 pairs, 18 cards).',
+      body: 'Upload at least 10 distinct photos to your private Photo Library to play Photo Memory Match (10 pairs, 20 cards).',
     },
     insufficient: {
-      title: 'At least 9 distinct photos required',
-      body: 'You currently have {{count}} shared photo(s). Upload at least 9 distinct photos in your Photo Library to start a 9-pair round.',
+      title: 'At least 10 distinct photos required',
+      body: 'You currently have {{count}} shared photo(s). Upload at least 10 distinct photos in your Photo Library to start a 20-card round.',
     },
     noCouple: {
       title: 'Link your couple space first',
@@ -127,10 +125,6 @@ export const en = {
       matchedLabel: '{{name}}, matched pair',
     },
     completion: {
-      badge: 'Constellation Complete',
-      title: 'Every memory aligned',
-      subtitle: 'You matched all {{total}} celestial pairs together.',
-      photoSubtitle: 'You matched all {{total}} shared photo pairs together.',
       playAgain: 'Play Again',
       backHome: 'Back to Universe',
     },
@@ -354,8 +348,6 @@ export const en = {
   },
   guessTheMemory: {
     badge: 'Shared couple memories',
-    title: 'Guess the Memory',
-    subtitle: 'Pick a shared moment, ask a warm question, and reveal the story behind it together.',
     backLabel: 'Back',
     backAccessibility: 'Back to Our Universe home',
     refreshLabel: 'Refresh',
@@ -602,8 +594,6 @@ export const en = {
   photoJigsaw: {
     title: 'Photo Jigsaw',
     badge: 'Shared photo puzzle',
-    setupInstruction: 'Choose a shared memory and difficulty to begin your starlight jigsaw.',
-    playInstruction: 'Drag each piece onto its matching spot — or tap a piece, then tap a slot.',
     backLabel: 'Back',
     backAccessibility: 'Back to Our Universe home',
     restartLabel: 'Restart',
@@ -644,7 +634,6 @@ export const en = {
       },
     },
     setup: {
-      chooseDifficulty: 'Choose difficulty',
       choosePhoto: 'Choose a photograph',
       photoCount: '{{count}} photos',
       photoOptionLabel: 'Shared photo {{number}}',
@@ -671,7 +660,7 @@ export const en = {
       dragOrTapHint: 'Drag a piece onto the board above, or tap a piece then tap a slot.',
       selectedHint: 'Piece selected — tap any starlight slot on the board to place it.',
       pieceLabel: 'Jigsaw piece {{number}}',
-      pieceHint: 'Drag onto the puzzle board or tap to select',
+      pieceHint: 'Drag onto the puzzle board',
     },
     feedback: {
       snapped: 'Snapped into place ✦',
@@ -736,7 +725,6 @@ export const en = {
       rewards: 'Stars',
     },
     categories: {
-      all: 'All',
       nature: 'Nature',
       celestial: 'Celestial',
       garden_features: 'Garden Features',

@@ -1,22 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  AccessibilityInfo,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
 
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
@@ -27,67 +18,32 @@ import {
 import { GardenDecorationArtwork } from './GardenDecorationArtwork';
 import type { GardenDecorationId, GardenPlacement } from './types';
 
-const AMBIENT_FIREFLIES = [
-  { leftPct: '12%', topPct: '18%', size: 5, color: '#F7D08A' },
-  { leftPct: '34%', topPct: '11%', size: 4, color: '#B7A6FF' },
-  { leftPct: '68%', topPct: '15%', size: 5, color: '#F7D08A' },
-  { leftPct: '86%', topPct: '24%', size: 4, color: '#F2A7C6' },
-  { leftPct: '22%', topPct: '66%', size: 4, color: '#72D6C9' },
-  { leftPct: '79%', topPct: '72%', size: 5, color: '#F7D08A' },
-] as const;
-
 export interface GardenCanvasProps {
   readonly placements: readonly GardenPlacement[];
   readonly isEditing: boolean;
+  readonly isScreenFocused?: boolean;
   readonly selectedDecorationId: GardenDecorationId | null;
+  readonly recentlyPlacedCell?: { readonly col: number; readonly row: number } | null;
   readonly onCellPress: (col: number, row: number) => void;
   readonly onSelectPlacedDecoration: (decorationId: GardenDecorationId) => void;
 }
 
+/**
+ * Translucent 6×5 enchanted garden clearing blended seamlessly into the looping
+ * fairy-tale video background. Near-invisible in viewing mode; reveals delicate,
+ * organic ground markers and gentle selection/placement glows while editing.
+ */
 export const GardenCanvas = memo(function GardenCanvas({
   placements,
   isEditing,
+  isScreenFocused = true,
   selectedDecorationId,
+  recentlyPlacedCell = null,
   onCellPress,
   onSelectPlacedDecoration,
 }: GardenCanvasProps) {
   const { t } = useTranslation();
   const { width: windowWidth } = useWindowDimensions();
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const fireflyOpacity = useSharedValue(0.85);
-
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      fireflyOpacity.value = 0.7;
-      return;
-    }
-    fireflyOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0.35, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0.95, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    );
-  }, [fireflyOpacity, reduceMotion]);
-
-  const fireflyStyle = useAnimatedStyle(() => ({
-    opacity: fireflyOpacity.value,
-  }));
 
   const placementByCell = useMemo(() => {
     const map = new Map<string, GardenPlacement>();
@@ -106,36 +62,23 @@ export const GardenCanvas = memo(function GardenCanvas({
   const gridHeight = cellSize * GARDEN_GRID_ROWS;
 
   return (
-    <View style={[styles.frame, { width: gridWidth + 16 }]}>
+    <View
+      style={[
+        styles.frame,
+        isEditing && styles.frameEditing,
+        { width: gridWidth + 16 },
+      ]}
+    >
       <LinearGradient
-        colors={['#0B1230', '#161F4D', '#162A42', '#102430']}
-        locations={[0, 0.42, 0.78, 1]}
-        style={[styles.skyCanvas, { width: gridWidth + 12, height: gridHeight + 48 }]}
+        colors={[
+          'rgba(10, 16, 36, 0.05)',
+          'rgba(12, 22, 36, 0.03)',
+          'rgba(10, 22, 30, 0.16)',
+        ]}
+        locations={[0, 0.5, 1]}
+        style={[styles.clearingCanvas, { width: gridWidth + 12, height: gridHeight + 24 }]}
       >
-        {/* Moonlit sky header */}
-        <View style={styles.skyBanner} pointerEvents="none">
-          <View style={styles.moonGlow} />
-          <Text style={styles.moonGlyph}>☾</Text>
-          {AMBIENT_FIREFLIES.map((dot, idx) => (
-            <Animated.View
-              key={idx}
-              style={[
-                styles.firefly,
-                fireflyStyle,
-                {
-                  left: dot.leftPct,
-                  top: dot.topPct,
-                  width: dot.size,
-                  height: dot.size,
-                  borderRadius: dot.size / 2,
-                  backgroundColor: dot.color,
-                },
-              ]}
-            />
-          ))}
-        </View>
-
-        {/* 6x5 Celestial Meadow Grid */}
+        {/* 6x5 Enchanted Garden Clearing */}
         <View style={[styles.grid, { width: gridWidth, height: gridHeight }]}>
           {Array.from({ length: GARDEN_GRID_ROWS * GARDEN_GRID_COLS }, (_, idx) => {
             const row = Math.floor(idx / GARDEN_GRID_COLS);
@@ -145,57 +88,74 @@ export const GardenCanvas = memo(function GardenCanvas({
               isEditing && placement && placement.decorationId === selectedDecorationId,
             );
             const canPlaceHere = Boolean(isEditing && selectedDecorationId && !placement);
+            const isRecentlyPlaced = Boolean(
+              recentlyPlacedCell &&
+                recentlyPlacedCell.col === col &&
+                recentlyPlacedCell.row === row,
+            );
 
             const decorationName = placement
               ? t(`dreamGarden.decorations.${placement.decorationId}`)
               : '';
 
             return (
-              <Pressable
+              <View
                 key={`${col}-${row}`}
-                disabled={!isEditing}
-                onPress={() => {
-                  if (!isEditing) {
-                    return;
-                  }
-                  if (placement) {
-                    onSelectPlacedDecoration(placement.decorationId);
-                  } else {
-                    onCellPress(col, row);
-                  }
-                }}
-                accessibilityRole={isEditing ? 'button' : 'none'}
-                accessibilityLabel={
-                  placement
-                    ? t('dreamGarden.canvas.occupiedCellLabel', {
-                        name: decorationName,
-                        row: row + 1,
-                        col: col + 1,
-                      })
-                    : t('dreamGarden.canvas.emptyCellLabel', {
-                        row: row + 1,
-                        col: col + 1,
-                      })
-                }
-                style={[
-                  styles.cell,
-                  { width: cellSize, height: cellSize },
-                  isEditing && styles.cellEditing,
-                  canPlaceHere && styles.cellTargetable,
-                  isSelected && styles.cellSelected,
-                ]}
+                style={[styles.cellSlot, { width: cellSize, height: cellSize }]}
               >
-                {placement ? (
-                  <GardenDecorationArtwork
-                    decorationId={placement.decorationId}
-                    size={Math.max(36, cellSize - 8)}
-                  />
-                ) : isEditing ? (
-                  <Text style={styles.emptyDot} accessibilityElementsHidden>
-                    ·
-                  </Text>
-                ) : null}
-              </Pressable>
+                <Pressable
+                  disabled={!isEditing}
+                  onPress={() => {
+                    if (!isEditing) {
+                      return;
+                    }
+                    if (placement) {
+                      onSelectPlacedDecoration(placement.decorationId);
+                    } else {
+                      onCellPress(col, row);
+                    }
+                  }}
+                  accessibilityRole={isEditing ? 'button' : 'none'}
+                  accessibilityLabel={
+                    placement
+                      ? t('dreamGarden.canvas.occupiedCellLabel', {
+                          name: decorationName,
+                          row: row + 1,
+                          col: col + 1,
+                        })
+                      : t('dreamGarden.canvas.emptyCellLabel', {
+                          row: row + 1,
+                          col: col + 1,
+                        })
+                  }
+                  style={[
+                    styles.cellInner,
+                    isEditing && !placement && styles.cellEditing,
+                    canPlaceHere && styles.cellTargetable,
+                    isSelected && styles.cellSelected,
+                    isRecentlyPlaced && styles.cellRecentlyPlaced,
+                  ]}
+                >
+                  {placement ? (
+                    <View style={styles.decorationWrapper}>
+                      <View style={styles.groundAura} pointerEvents="none" />
+                      <GardenDecorationArtwork
+                        decorationId={placement.decorationId}
+                        size={Math.max(42, cellSize - 6)}
+                        isActive={isScreenFocused}
+                      />
+                    </View>
+                  ) : isEditing ? (
+                    <View
+                      style={[
+                        styles.groundMarker,
+                        canPlaceHere && styles.groundMarkerTargetable,
+                      ]}
+                      pointerEvents="none"
+                    />
+                  ) : null}
+                </Pressable>
+              </View>
             );
           })}
         </View>
@@ -214,73 +174,80 @@ export const GardenCanvas = memo(function GardenCanvas({
 const styles = StyleSheet.create({
   frame: {
     alignSelf: 'center',
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.border.accent,
-    backgroundColor: colors.background.midnight,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: 'rgba(232, 214, 174, 0.2)',
+    backgroundColor: 'transparent',
     padding: 2,
     overflow: 'hidden',
   },
-  skyCanvas: {
-    borderRadius: radius.md,
+  frameEditing: {
+    borderColor: 'rgba(247, 208, 138, 0.42)',
+  },
+  clearingCanvas: {
+    borderRadius: radius.lg,
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: 6,
+    justifyContent: 'center',
+    paddingVertical: 10,
     position: 'relative',
     overflow: 'hidden',
-  },
-  skyBanner: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  moonGlow: {
-    position: 'absolute',
-    top: 6,
-    right: 14,
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: 'rgba(247, 208, 138, 0.16)',
-  },
-  moonGlyph: {
-    position: 'absolute',
-    top: 12,
-    right: 24,
-    fontSize: 22,
-    color: '#FDE6A8',
-  },
-  firefly: {
-    position: 'absolute',
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
-  cell: {
+  cellSlot: {
+    padding: 2.5,
+  },
+  cellInner: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
   },
   cellEditing: {
     borderWidth: 0.75,
-    borderColor: 'rgba(214, 224, 255, 0.18)',
-    backgroundColor: 'rgba(14, 21, 48, 0.25)',
+    borderColor: 'rgba(232, 214, 174, 0.16)',
+    backgroundColor: 'rgba(10, 16, 36, 0.08)',
   },
   cellTargetable: {
-    borderColor: 'rgba(247, 208, 138, 0.42)',
-    backgroundColor: 'rgba(247, 208, 138, 0.08)',
+    borderColor: 'rgba(247, 208, 138, 0.36)',
+    backgroundColor: 'rgba(247, 208, 138, 0.09)',
   },
   cellSelected: {
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.accent.starlight,
-    backgroundColor: 'rgba(247, 208, 138, 0.22)',
+    backgroundColor: 'rgba(247, 208, 138, 0.2)',
   },
-  emptyDot: {
-    fontSize: 16,
-    color: 'rgba(214, 224, 255, 0.3)',
+  cellRecentlyPlaced: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(247, 208, 138, 0.72)',
+    backgroundColor: 'rgba(247, 208, 138, 0.18)',
+  },
+  decorationWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  groundAura: {
+    position: 'absolute',
+    bottom: 2,
+    width: 32,
+    height: 10,
+    borderRadius: 16,
+    backgroundColor: 'rgba(6, 12, 24, 0.36)',
+  },
+  groundMarker: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(232, 214, 174, 0.34)',
+  },
+  groundMarkerTargetable: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(247, 208, 138, 0.78)',
   },
   emptyOverlay: {
     position: 'absolute',
@@ -288,10 +255,10 @@ const styles = StyleSheet.create({
     right: spacing.lg,
     top: '36%',
     alignItems: 'center',
-    backgroundColor: 'rgba(7, 11, 26, 0.68)',
-    borderRadius: radius.md,
+    backgroundColor: 'rgba(9, 13, 28, 0.56)',
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border.subtle,
+    borderColor: 'rgba(232, 214, 174, 0.26)',
     padding: spacing.md,
     gap: spacing.xs,
   },

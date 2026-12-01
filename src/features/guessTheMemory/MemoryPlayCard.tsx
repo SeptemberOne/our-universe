@@ -11,7 +11,6 @@ import Animated, {
 
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 interface MemoryPlayCardProps {
@@ -53,10 +52,7 @@ function MemoryPlayCardComponent({
   totalCount,
   isAnswerRevealed,
   photoMissingFromLibrary,
-  badgeLabel,
   progressLabel,
-  questionLabel,
-  promptHint,
   revealButtonLabel,
   answerLabel,
   revealNote,
@@ -125,18 +121,15 @@ function MemoryPlayCardComponent({
   return (
     <CelestialCard highlighted style={styles.card}>
       <View style={styles.metaRow}>
-        <OrbitBadge label={badgeLabel} tone="accent" />
-        <View style={styles.metaRight}>
-          <Text style={styles.progressText}>{progressLabel}</Text>
-          <Pressable
-            onPress={onEdit}
-            accessibilityRole="button"
-            accessibilityLabel={editLabel}
-            style={({ pressed }) => [styles.inlineEditButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.inlineEditText}>{editLabel}</Text>
-          </Pressable>
-        </View>
+        <Text style={styles.progressText}>{progressLabel}</Text>
+        <Pressable
+          onPress={onEdit}
+          accessibilityRole="button"
+          accessibilityLabel={editLabel}
+          style={({ pressed }) => [styles.inlineEditButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.inlineEditText}>{editLabel}</Text>
+        </Pressable>
       </View>
 
       <View
@@ -164,7 +157,6 @@ function MemoryPlayCardComponent({
       </View>
 
       <View style={styles.questionSection}>
-        <Text style={styles.sectionLabel}>{questionLabel}</Text>
         <Text style={styles.questionText}>{question}</Text>
       </View>
 
@@ -183,25 +175,24 @@ function MemoryPlayCardComponent({
           <Text style={styles.revealNote}>{revealNote}</Text>
         </Animated.View>
       ) : (
-        <View style={styles.hiddenPromptBox}>
-          <Text style={styles.promptHint}>{promptHint}</Text>
-          <CelestialButton label={revealButtonLabel} onPress={onReveal} variant="primary" />
-        </View>
+        <CelestialButton label={revealButtonLabel} onPress={onReveal} variant="primary" />
       )}
 
       {totalCount > 1 ? (
         <View style={styles.navRow}>
           <CelestialButton
-            label={previousLabel}
+            label="←"
+            accessibilityLabel={previousLabel}
             onPress={onPrevious}
             variant="subtle"
-            style={styles.navButton}
+            style={styles.arrowNavButton}
           />
           <CelestialButton
-            label={nextLabel}
+            label="→"
+            accessibilityLabel={nextLabel}
             onPress={onNext}
             variant="secondary"
-            style={styles.navButton}
+            style={styles.arrowNavButton}
           />
           <CelestialButton
             label={shuffleLabel}
@@ -348,14 +339,15 @@ const styles = StyleSheet.create({
   },
   navRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: spacing.sm,
   },
-  navButton: {
-    flex: 1,
-    minWidth: 112,
+  arrowNavButton: {
+    minWidth: 64,
+    paddingHorizontal: spacing.lg,
   },
   shuffleButton: {
+    flex: 1,
     minWidth: 96,
   },
 });

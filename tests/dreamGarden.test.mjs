@@ -54,27 +54,28 @@ test('reward calculation and daily per-member limits support independent partner
   assert.equal(hasClaimedGameToday(claims, 'partner-b', 'memory_match', '2026-11-30'), false);
 });
 
-test('decoration catalogue contains all 13 items with exact categories and prices', () => {
+test('decoration catalogue contains all 13 items with exact categories and rebalanced prices (<= 20 stars)', () => {
   assert.equal(GARDEN_DECORATION_CATALOGUE.length, 13);
   const expected = {
-    small_flower: 5,
-    glowing_flower: 10,
-    rose_bush: 15,
-    cherry_blossom_tree: 30,
-    moonflower_tree: 40,
-    star_lantern: 10,
-    crescent_moon_ornament: 15,
-    floating_constellation: 20,
-    shooting_star_fountain: 35,
-    small_pond: 25,
-    moonlit_fountain: 40,
-    stone_pathway: 15,
-    magical_archway: 30,
+    small_flower: 2,
+    glowing_flower: 4,
+    rose_bush: 7,
+    cherry_blossom_tree: 15,
+    moonflower_tree: 18,
+    star_lantern: 4,
+    crescent_moon_ornament: 8,
+    floating_constellation: 12,
+    shooting_star_fountain: 18,
+    small_pond: 12,
+    moonlit_fountain: 20,
+    stone_pathway: 8,
+    magical_archway: 16,
   };
   for (const [id, price] of Object.entries(expected)) {
     const item = getDecorationById(id);
     assert.ok(item, `Missing decoration ${id}`);
     assert.equal(item.price, price, `Unexpected price for ${id}`);
+    assert.ok(item.price <= 20, `Decoration ${id} exceeds 20-star maximum`);
   }
 });
 
@@ -85,7 +86,7 @@ test('purchase validation enforces star balance, prevents duplicate purchases an
   );
 
   assert.deepEqual(
-    canPurchaseDecoration({ decorationId: 'small_flower', starBalance: 4, ownedIds: [] }),
+    canPurchaseDecoration({ decorationId: 'small_flower', starBalance: 1, ownedIds: [] }),
     { ok: false, reason: 'insufficientStars' },
   );
 
@@ -100,12 +101,12 @@ test('purchase validation enforces star balance, prevents duplicate purchases an
 
   const allowed = canPurchaseDecoration({
     decorationId: 'small_flower',
-    starBalance: 5,
+    starBalance: 2,
     ownedIds: [],
   });
   assert.equal(allowed.ok, true);
   if (allowed.ok) {
-    assert.equal(allowed.item.price, 5);
+    assert.equal(allowed.item.price, 2);
   }
 });
 
@@ -287,12 +288,17 @@ test('Dream Garden SQL migration enforces RLS, atomic RPCs, unique constraints a
   assert.match(sql, /SET search_path = ''/);
   assert.match(sql, /private\.current_user_couple_id\(\)/);
 
-  // Every decoration in client catalogue must be seeded in SQL with the exact same price.
+  // Every decoration in client catalogue must match the authoritative price rebalance migration.
+  const rebalancePath = path.resolve(
+    process.cwd(),
+    'supabase/migrations/20261201000100_rebalance_garden_decoration_prices.sql',
+  );
+  const rebalanceSql = fs.readFileSync(rebalancePath, 'utf8');
   for (const item of GARDEN_DECORATION_CATALOGUE) {
     assert.match(
-      sql,
+      rebalanceSql,
       new RegExp(`\\('${item.id}',\\s*'${item.category}',\\s*${item.price},`),
-      `Missing or mismatched SQL seed for ${item.id}`,
+      `Missing or mismatched rebalanced SQL seed for ${item.id}`,
     );
   }
 });

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, shadows, spacing, typography } from '@/theme/tokens';
 
 type NavTabId = 'home' | 'games' | 'memories' | 'garden' | 'letters';
@@ -72,7 +71,6 @@ export function BottomNavBar() {
               key={tab.id}
               onPress={() => {
                 if (!active || pathname.startsWith('/play/')) {
-                  triggerHaptic('selection');
                   router.push(tab.route);
                 }
               }}

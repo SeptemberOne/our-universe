@@ -1,8 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,16 +12,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
+import { DreamGardenBackdrop } from '@/features/dreamGarden/DreamGardenBackdrop';
 import {
   arePlacementsEqual,
   canPurchaseDecoration,
-  DECORATION_CATEGORIES,
   GAME_STAR_REWARDS,
   GARDEN_DECORATION_CATALOGUE,
   getDecorationById,
@@ -31,17 +30,14 @@ import {
 import { GardenCanvas } from '@/features/dreamGarden/GardenCanvas';
 import { GardenDecorationArtwork } from '@/features/dreamGarden/GardenDecorationArtwork';
 import type {
-  DecorationCategory,
   GardenDecorationId,
   GardenPlacement,
   RewardGameType,
 } from '@/features/dreamGarden/types';
 import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 type GardenPanelTab = 'inventory' | 'shop' | 'rewards';
-type ShopCategoryFilter = 'all' | DecorationCategory;
 
 export default function DreamGardenScreen() {
   const { t } = useTranslation();
@@ -65,24 +61,40 @@ export default function DreamGardenScreen() {
   } = useDreamGarden();
 
   const [activeTab, setActiveTab] = useState<GardenPanelTab>('shop');
-  const [shopFilter, setShopFilter] = useState<ShopCategoryFilter>('all');
   const [isEditing, setIsEditing] = useState(false);
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
   const [draftPlacements, setDraftPlacements] = useState<readonly GardenPlacement[]>([]);
   const [selectedDecorationId, setSelectedDecorationId] = useState<GardenDecorationId | null>(null);
+  const [recentlyPlacedCell, setRecentlyPlacedCell] = useState<{
+    readonly col: number;
+    readonly row: number;
+  } | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{
     readonly tone: 'success' | 'error';
     readonly text: string;
   } | null>(null);
 
+  const placementGlowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (placementGlowTimerRef.current !== null) {
+        clearTimeout(placementGlowTimerRef.current);
+      }
+    };
+  }, []);
+
   const wasBlurredRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
+      setIsScreenFocused(true);
       const wasBlurred = wasBlurredRef.current;
       wasBlurredRef.current = false;
       if (wasBlurred) {
         void refreshGarden();
       }
       return () => {
+        setIsScreenFocused(false);
         wasBlurredRef.current = true;
       };
     }, [refreshGarden]),
@@ -113,14 +125,6 @@ export default function DreamGardenScreen() {
   const placedIdsSet = useMemo(
     () => new Set<GardenDecorationId>(displayedPlacements.map((p) => p.decorationId)),
     [displayedPlacements],
-  );
-
-  const filteredShopItems = useMemo(
-    () =>
-      shopFilter === 'all'
-        ? GARDEN_DECORATION_CATALOGUE
-        : GARDEN_DECORATION_CATALOGUE.filter((item) => item.category === shopFilter),
-    [shopFilter],
   );
 
   const handleBack = useCallback(() => {
@@ -166,6 +170,14 @@ export default function DreamGardenScreen() {
         setDraftPlacements(result.placements);
         setSelectedDecorationId(null);
         setBannerMessage(null);
+        setRecentlyPlacedCell({ col, row });
+        if (placementGlowTimerRef.current !== null) {
+          clearTimeout(placementGlowTimerRef.current);
+        }
+        placementGlowTimerRef.current = setTimeout(() => {
+          setRecentlyPlacedCell(null);
+          placementGlowTimerRef.current = null;
+        }, 900);
       } else if (result.reason === 'cellOccupied') {
         setBannerMessage({
           tone: 'error',
@@ -194,7 +206,6 @@ export default function DreamGardenScreen() {
     setBannerMessage(null);
     const res = await savePlacements(draftPlacements);
     if (res.ok) {
-      triggerHaptic('success');
       setIsEditing(false);
       setSelectedDecorationId(null);
       setBannerMessage({
@@ -223,7 +234,6 @@ export default function DreamGardenScreen() {
 
       const res = await purchaseDecoration(decorationId);
       if (res.ok) {
-        triggerHaptic('success');
         setBannerMessage({
           tone: 'success',
           text: t('dreamGarden.shop.purchasedSuccess', {
@@ -267,7 +277,6 @@ export default function DreamGardenScreen() {
       </View>
 
       <View style={styles.header}>
-        <OrbitBadge label={t('dreamGarden.badge')} tone="subtle" />
         <Text style={styles.title} accessibilityRole="header">
           {t('dreamGarden.title')}
         </Text>
@@ -383,7 +392,6 @@ export default function DreamGardenScreen() {
         </View>
 
         <View style={styles.header}>
-          <OrbitBadge label={t('dreamGarden.badge')} tone="accent" />
           <Text style={styles.title} accessibilityRole="header">
             {t('dreamGarden.title')}
           </Text>
@@ -405,7 +413,9 @@ export default function DreamGardenScreen() {
         <GardenCanvas
           placements={displayedPlacements}
           isEditing={isEditing}
+          isScreenFocused={isScreenFocused}
           selectedDecorationId={selectedDecorationId}
+          recentlyPlacedCell={recentlyPlacedCell}
           onCellPress={handleCellPress}
           onSelectPlacedDecoration={handleSelectPlacedDecoration}
         />
@@ -561,7 +571,11 @@ export default function DreamGardenScreen() {
                         pressed && styles.pressed,
                       ]}
                     >
-                      <GardenDecorationArtwork decorationId={decorationId} size={46} />
+                      <GardenDecorationArtwork
+                        decorationId={decorationId}
+                        size={54}
+                        isActive={isScreenFocused && activeTab === 'inventory'}
+                      />
                       <Text style={styles.itemName} numberOfLines={2}>
                         {t(`dreamGarden.decorations.${decorationId}`)}
                       </Text>
@@ -592,36 +606,8 @@ export default function DreamGardenScreen() {
               </Text>
             </View>
 
-            <View style={styles.filterRow}>
-              {(['all', ...DECORATION_CATEGORIES] as const).map((cat) => {
-                const active = shopFilter === cat;
-                return (
-                  <Pressable
-                    key={cat}
-                    onPress={() => setShopFilter(cat)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    style={({ pressed }) => [
-                      styles.miniPill,
-                      active && styles.miniPillActive,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.miniPillText,
-                        active && styles.miniPillTextActive,
-                      ]}
-                    >
-                      {t(`dreamGarden.categories.${cat}`)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
             <View style={styles.shopList}>
-              {filteredShopItems.map((item) => {
+              {GARDEN_DECORATION_CATALOGUE.map((item) => {
                 const owned = ownedIds.includes(item.id);
                 const placed = placedIdsSet.has(item.id);
                 const canAfford = starBalance >= item.price;
@@ -629,7 +615,13 @@ export default function DreamGardenScreen() {
 
                 return (
                   <View key={item.id} style={styles.shopRow}>
-                    <GardenDecorationArtwork decorationId={item.id} size={48} />
+                    <View style={styles.shopArtworkFrame}>
+                      <GardenDecorationArtwork
+                        decorationId={item.id}
+                        size={58}
+                        isActive={isScreenFocused && activeTab === 'shop'}
+                      />
+                    </View>
 
                     <View style={styles.shopRowInfo}>
                       <Text style={styles.shopItemTitle}>
@@ -766,7 +758,7 @@ export default function DreamGardenScreen() {
 
   return (
     <View style={styles.root}>
-      <CelestialBackdrop />
+      <DreamGardenBackdrop />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -809,11 +801,14 @@ const styles = StyleSheet.create({
     minHeight: layout.minTouchTarget,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface.pill,
+    backgroundColor: 'rgba(11, 16, 36, 0.58)',
     borderWidth: 1,
-    borderColor: colors.border.subtle,
+    borderColor: 'rgba(232, 214, 174, 0.24)',
     justifyContent: 'center',
     alignItems: 'center',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
+      : null),
   },
   actionPillText: {
     ...typography.caption,
@@ -824,12 +819,15 @@ const styles = StyleSheet.create({
     minHeight: layout.minTouchTarget,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface.pillActive,
+    backgroundColor: 'rgba(11, 16, 36, 0.62)',
     borderWidth: 1,
     borderColor: colors.border.accent,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
+      : null),
   },
   starSymbol: {
     fontSize: 16,
@@ -850,12 +848,18 @@ const styles = StyleSheet.create({
     lineHeight: 34,
     color: colors.text.primary,
     textAlign: 'center',
+    textShadowColor: 'rgba(6, 10, 24, 0.72)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
   },
   subtitle: {
     ...typography.body,
-    color: colors.text.secondary,
+    color: 'rgba(240, 243, 255, 0.92)',
     textAlign: 'center',
     maxWidth: 360,
+    textShadowColor: 'rgba(6, 10, 24, 0.72)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   banner: {
     paddingHorizontal: spacing.md,
@@ -878,6 +882,11 @@ const styles = StyleSheet.create({
   },
   editorBarCard: {
     gap: spacing.sm,
+    backgroundColor: 'rgba(11, 16, 36, 0.62)',
+    borderColor: 'rgba(232, 214, 174, 0.24)',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(12px)' } as Record<string, unknown>)
+      : null),
   },
   editorSummaryRow: {
     flexDirection: 'row',
@@ -936,15 +945,18 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: layout.minTouchTarget,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface.pill,
+    backgroundColor: 'rgba(11, 16, 36, 0.58)',
     borderWidth: 1,
-    borderColor: colors.border.subtle,
+    borderColor: 'rgba(232, 214, 174, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
+      : null),
   },
   tabButtonActive: {
-    backgroundColor: colors.surface.pillActive,
+    backgroundColor: 'rgba(247, 208, 138, 0.22)',
     borderColor: colors.border.accent,
   },
   tabText: {
@@ -957,6 +969,11 @@ const styles = StyleSheet.create({
   },
   panelCard: {
     gap: spacing.md,
+    backgroundColor: 'rgba(11, 16, 36, 0.68)',
+    borderColor: 'rgba(232, 214, 174, 0.22)',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(12px)' } as Record<string, unknown>)
+      : null),
   },
   panelTitle: {
     ...typography.cardTitle,
@@ -1010,11 +1027,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
   miniPill: {
     minHeight: 36,
     paddingHorizontal: spacing.md,
@@ -1044,11 +1056,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    padding: spacing.sm,
+    padding: spacing.sm + 2,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(14, 21, 48, 0.55)',
+    backgroundColor: 'rgba(14, 21, 48, 0.56)',
     borderWidth: 1,
-    borderColor: colors.border.subtle,
+    borderColor: 'rgba(232, 214, 174, 0.16)',
+  },
+  shopArtworkFrame: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(18, 25, 56, 0.68)',
+    borderWidth: 1,
+    borderColor: 'rgba(232, 214, 174, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   shopRowInfo: {
     flex: 1,

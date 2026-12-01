@@ -6,7 +6,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialCard } from '@/components/CelestialCard';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
   GAME_STAR_REWARDS,
@@ -14,7 +13,6 @@ import {
 } from '@/features/dreamGarden/dreamGardenLogic';
 import type { RewardGameType } from '@/features/dreamGarden/types';
 import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 interface GameCatalogItem {
@@ -60,7 +58,6 @@ export default function GamesHubScreen() {
 
   const handleOpenGame = useCallback(
     (route: '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory') => {
-      triggerHaptic('selection');
       router.push(route);
     },
     [router],
@@ -76,10 +73,8 @@ export default function GamesHubScreen() {
         >
           <View style={styles.innerColumn}>
             <View style={styles.topRow}>
-              <OrbitBadge label={t('gamesHub.badge')} tone="accent" />
               <Pressable
                 onPress={() => {
-                  triggerHaptic('selection');
                   router.push('/dream-garden');
                 }}
                 accessibilityRole="button"
@@ -93,9 +88,6 @@ export default function GamesHubScreen() {
             </View>
 
             <View style={styles.header}>
-              <Text style={styles.title} accessibilityRole="header">
-                {t('gamesHub.title')}
-              </Text>
               <Text style={styles.subtitle}>{t('gamesHub.subtitle')}</Text>
             </View>
 
@@ -185,9 +177,9 @@ const styles = StyleSheet.create({
   },
   topRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
     gap: spacing.sm,
   },
   starPill: {
@@ -213,10 +205,6 @@ const styles = StyleSheet.create({
   header: {
     gap: spacing.xs,
     marginBottom: spacing.xl,
-  },
-  title: {
-    ...typography.screenTitle,
-    color: colors.text.primary,
   },
   subtitle: {
     ...typography.body,

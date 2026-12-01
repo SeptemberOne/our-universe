@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   attemptPlacePiece,
+  computeDragOverlayTopLeft,
   createJigsawState,
   extractPlayableJigsawPhotos,
   getPieceCropTransform,
@@ -10,6 +11,7 @@ import {
   getSlotCenter,
   getUnplacedPieces,
   isValidJigsawState,
+  normalizeTouchPointToWindow,
   resolveDropSlotIndex,
   shuffleTrayOrder,
 } from '../src/features/photoJigsaw/photoJigsawLogic.ts';
@@ -287,4 +289,71 @@ test('Photo Jigsaw English and Simplified Chinese translations reflect 4x4 / 5x5
   assert.match(zhCN.photoJigsaw.difficulty.easy.detail, /16/);
   assert.equal(zhCN.photoJigsaw.difficulty.medium.short, '5×5');
   assert.match(zhCN.photoJigsaw.difficulty.medium.detail, /25/);
+
+  assert.equal(
+    en.home.destinations.letters.subtitle,
+    'Words from our heart, saved for our universe.',
+  );
+  assert.equal(
+    en.gamesHub.subtitle,
+    'Play to revisit memories and collect stars for our Dream Garden',
+  );
+  assert.doesNotMatch(en.photoJigsaw.tray.pieceHint, /tap/i);
+  assert.doesNotMatch(zhCN.photoJigsaw.tray.pieceHint, /轻点/);
+});
+
+test('normalizeTouchPointToWindow and computeDragOverlayTopLeft align native and scrolled web drag coordinates', () => {
+  // Native iOS/Android uses pageX/pageY directly in window coordinates.
+  assert.deepEqual(
+    normalizeTouchPointToWindow({
+      pageX: 185,
+      pageY: 412,
+      isWeb: false,
+      scrollX: 0,
+      scrollY: 120,
+    }),
+    { x: 185, y: 412 },
+  );
+
+  // Web prefers viewport clientX/clientY directly so scrolled pages match getBoundingClientRect().
+  assert.deepEqual(
+    normalizeTouchPointToWindow({
+      pageX: 200,
+      pageY: 640,
+      clientX: 200,
+      clientY: 420,
+      isWeb: true,
+      scrollX: 0,
+      scrollY: 220,
+    }),
+    { x: 200, y: 420 },
+  );
+
+  // Web falls back to pageX - scrollX, pageY - scrollY when clientX/clientY are absent.
+  assert.deepEqual(
+    normalizeTouchPointToWindow({
+      pageX: 210,
+      pageY: 590,
+      isWeb: true,
+      scrollX: 10,
+      scrollY: 190,
+    }),
+    { x: 200, y: 400 },
+  );
+
+  // Missing/non-finite coordinates return null safely.
+  assert.equal(
+    normalizeTouchPointToWindow({ pageX: Number.NaN, pageY: 100, isWeb: false }),
+    null,
+  );
+
+  // Floating overlay top-left centers an 80px piece on the touch point relative to rootOffset.
+  assert.deepEqual(
+    computeDragOverlayTopLeft({
+      windowPoint: { x: 200, y: 350 },
+      rootOffset: { x: 20, y: 50 },
+      pieceSize: 80,
+    }),
+    { x: 140, y: 260 },
+  );
 });

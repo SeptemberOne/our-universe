@@ -1,21 +1,20 @@
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialCard } from '@/components/CelestialCard';
+import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { GAME_STAR_REWARDS } from '@/features/dreamGarden/dreamGardenLogic';
+import { DreamGardenTileBackdrop } from '@/features/dreamGarden/DreamGardenTileBackdrop';
 import { useDreamGarden } from '@/features/dreamGarden/useDreamGarden';
 import { usePhotoLibrary } from '@/features/photos/usePhotoLibrary';
 import { getAppLanguage, setAppLanguage, type AppLanguage } from '@/i18n';
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, shadows, spacing, typography } from '@/theme/tokens';
 
 interface GameHighlight {
@@ -74,6 +73,16 @@ export default function HomeScreen() {
   const { snapshot: gardenSnapshot } = useDreamGarden();
   const { photos } = usePhotoLibrary();
   const currentLanguage: AppLanguage = getAppLanguage();
+  const [isHomeFocused, setIsHomeFocused] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsHomeFocused(true);
+      return () => {
+        setIsHomeFocused(false);
+      };
+    }, []),
+  );
 
   const handleSelectLanguage = useCallback(
     (language: AppLanguage) => {
@@ -85,7 +94,6 @@ export default function HomeScreen() {
   );
 
   const handleOpenCoupleSpace = useCallback(() => {
-    triggerHaptic('selection');
     if (isConfigured && authStatus === 'unauthenticated') {
       router.push('/auth');
     } else {
@@ -95,7 +103,6 @@ export default function HomeScreen() {
 
   const handleNavigate = useCallback(
     (route: '/' | '/games' | '/photos' | '/letters' | '/dream-garden' | '/play/memory-match' | '/play/photo-jigsaw' | '/play/guess-the-memory') => {
-      triggerHaptic('selection');
       router.push(route);
     },
     [router],
@@ -125,7 +132,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <CelestialBackdrop />
+      <HomeCelestialBackdrop />
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -160,25 +167,10 @@ export default function HomeScreen() {
             {/* Celestial Hero */}
             <View style={styles.hero}>
               <CelestialEmblem />
-              <Text style={styles.greetingText}>{greetingText}</Text>
-              <Text style={styles.heroTitle} accessibilityRole="header">
-                {t('app.name')}
+              <Text style={styles.greetingText} accessibilityRole="header">
+                {greetingText}
               </Text>
               <Text style={styles.heroTagline}>{t('app.tagline')}</Text>
-
-              <Pressable
-                onPress={() => handleNavigate('/dream-garden')}
-                accessibilityRole="button"
-                accessibilityLabel={t('dreamGarden.starBalanceValue', { count: starBalance })}
-                style={({ pressed }) => [styles.starSummaryPill, pressed && styles.pressed]}
-              >
-                <Text style={styles.starIcon}>★</Text>
-                <Text style={styles.starSummaryText}>
-                  {t('dreamGarden.starBalanceValue', { count: starBalance })}
-                </Text>
-                <Text style={styles.starDivider}>·</Text>
-                <Text style={styles.starGardenLink}>{t('home.destinations.garden.title')}</Text>
-              </Pressable>
             </View>
 
             {/* Featured Dream Garden Centerpiece */}
@@ -189,23 +181,17 @@ export default function HomeScreen() {
               accessibilityHint={t('home.openGardenHint')}
               style={({ pressed }) => [styles.gardenCardPressable, pressed && styles.cardPressed]}
             >
-              <LinearGradient
-                colors={['rgba(24, 30, 61, 0.94)', 'rgba(18, 35, 58, 0.92)', 'rgba(15, 36, 46, 0.92)']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.gardenHeroCard}
-              >
-                <View style={styles.gardenMoonAura} pointerEvents="none" />
+              <View style={styles.gardenHeroCard}>
+                <DreamGardenTileBackdrop isActive={isHomeFocused} />
                 <View style={styles.gardenCardTop}>
-                  <OrbitBadge label={t('dreamGarden.badge')} tone="accent" />
+                  <Text style={styles.gardenCardTitle}>
+                    {t('home.destinations.garden.title')}
+                  </Text>
                   <Text style={styles.gardenMoonGlyph} accessibilityElementsHidden>
                     ☾
                   </Text>
                 </View>
 
-                <Text style={styles.gardenCardTitle}>
-                  {t('home.destinations.garden.title')}
-                </Text>
                 <Text style={styles.gardenCardSubtitle}>
                   {t('home.destinations.garden.subtitle')}
                 </Text>
@@ -221,7 +207,58 @@ export default function HomeScreen() {
                     <Text style={styles.enterPillText}>{t('home.statusOpen')} →</Text>
                   </View>
                 </View>
-              </LinearGradient>
+              </View>
+            </Pressable>
+
+            {/* Shared Memories — directly beneath Dream Garden */}
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t('home.recentMemoriesTitle')}
+              </Text>
+              <Pressable
+                onPress={() => handleNavigate('/photos')}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && styles.pressed]}
+              >
+                <Text style={styles.sectionLink}>{t('home.viewAll')} →</Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={() => handleNavigate('/photos')}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.destinations.memories.title')}
+              accessibilityHint={t('home.openPhotosHint')}
+              style={({ pressed }) => [pressed && styles.cardPressed]}
+            >
+              <CelestialCard style={styles.memoriesCard}>
+                {recentPhotos.length > 0 ? (
+                  <View style={styles.photoStrip}>
+                    {recentPhotos.map((photo) => (
+                      <View key={photo.path} style={styles.photoStripFrame}>
+                        <Image
+                          source={{ uri: photo.signedUrl }}
+                          resizeMode="cover"
+                          style={styles.photoStripImage}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                <View style={styles.memoriesFooter}>
+                  <View style={styles.memoriesTextBlock}>
+                    <Text style={styles.cardTitle}>
+                      {t('home.destinations.memories.title')}
+                    </Text>
+                    <Text style={styles.cardSubtitle}>
+                      {photos.length > 0
+                        ? t('home.memoriesCountSubtitle', { count: photos.length })
+                        : t('home.destinations.memories.subtitle')}
+                    </Text>
+                  </View>
+                  <OrbitBadge label={t('home.statusOpen')} tone="subtle" />
+                </View>
+              </CelestialCard>
             </Pressable>
 
             {/* Games Discovery */}
@@ -277,57 +314,6 @@ export default function HomeScreen() {
                 );
               })}
             </View>
-
-            {/* Recent Memories Strip */}
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                {t('home.recentMemoriesTitle')}
-              </Text>
-              <Pressable
-                onPress={() => handleNavigate('/photos')}
-                accessibilityRole="button"
-                style={({ pressed }) => [pressed && styles.pressed]}
-              >
-                <Text style={styles.sectionLink}>{t('home.viewAll')} →</Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              onPress={() => handleNavigate('/photos')}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.destinations.memories.title')}
-              accessibilityHint={t('home.openPhotosHint')}
-              style={({ pressed }) => [pressed && styles.cardPressed]}
-            >
-              <CelestialCard style={styles.memoriesCard}>
-                {recentPhotos.length > 0 ? (
-                  <View style={styles.photoStrip}>
-                    {recentPhotos.map((photo) => (
-                      <View key={photo.path} style={styles.photoStripFrame}>
-                        <Image
-                          source={{ uri: photo.signedUrl }}
-                          resizeMode="cover"
-                          style={styles.photoStripImage}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-                <View style={styles.memoriesFooter}>
-                  <View style={styles.memoriesTextBlock}>
-                    <Text style={styles.cardTitle}>
-                      {t('home.destinations.memories.title')}
-                    </Text>
-                    <Text style={styles.cardSubtitle}>
-                      {photos.length > 0
-                        ? t('home.memoriesCountSubtitle', { count: photos.length })
-                        : t('home.destinations.memories.subtitle')}
-                    </Text>
-                  </View>
-                  <OrbitBadge label={t('home.statusOpen')} tone="subtle" />
-                </View>
-              </CelestialCard>
-            </Pressable>
 
             {/* Love Letters Card */}
             <Pressable
@@ -398,9 +384,12 @@ const styles = StyleSheet.create({
     minHeight: layout.minTouchTarget - 4,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface.card,
+    backgroundColor: 'rgba(15, 20, 42, 0.6)',
     borderWidth: 1,
     borderColor: colors.border.subtle,
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
+      : null),
   },
   coupleHeart: {
     fontSize: 13,
@@ -482,14 +471,7 @@ const styles = StyleSheet.create({
     marginLeft: -3,
   },
   greetingText: {
-    ...typography.caption,
-    color: colors.accent.lavender,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginBottom: spacing.xs,
-  },
-  heroTitle: {
-    ...typography.heroTitle,
+    ...typography.screenTitle,
     color: colors.text.primary,
     textAlign: 'center',
     marginBottom: spacing.xs,
@@ -498,34 +480,6 @@ const styles = StyleSheet.create({
     ...typography.tagline,
     color: colors.text.accent,
     textAlign: 'center',
-    marginBottom: spacing.md + 2,
-  },
-  starSummaryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs + 2,
-    minHeight: 38,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface.pillActive,
-    borderWidth: 1,
-    borderColor: colors.border.accent,
-  },
-  starIcon: {
-    fontSize: 14,
-    color: colors.accent.starlight,
-  },
-  starSummaryText: {
-    ...typography.caption,
-    color: colors.text.accent,
-    fontWeight: '700',
-  },
-  starDivider: {
-    color: colors.text.muted,
-  },
-  starGardenLink: {
-    ...typography.caption,
-    color: colors.text.primary,
   },
   gardenCardPressable: {
     marginBottom: spacing.xl,
@@ -539,15 +493,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
     ...shadows.elevated,
-  },
-  gardenMoonAura: {
-    position: 'absolute',
-    top: -28,
-    right: -20,
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    backgroundColor: 'rgba(232, 214, 174, 0.11)',
   },
   gardenCardTop: {
     flexDirection: 'row',
@@ -564,10 +509,16 @@ const styles = StyleSheet.create({
     fontSize: 23,
     lineHeight: 30,
     color: colors.text.primary,
+    textShadowColor: 'rgba(6, 10, 24, 0.78)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   gardenCardSubtitle: {
     ...typography.body,
-    color: colors.text.secondary,
+    color: 'rgba(242, 245, 255, 0.94)',
+    textShadowColor: 'rgba(6, 10, 24, 0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 5,
   },
   gardenFooterRow: {
     flexDirection: 'row',
@@ -580,6 +531,9 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.text.accent,
     flexShrink: 1,
+    textShadowColor: 'rgba(6, 10, 24, 0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 5,
   },
   enterPill: {
     paddingHorizontal: spacing.md,
@@ -616,6 +570,10 @@ const styles = StyleSheet.create({
   gameCard: {
     paddingVertical: spacing.md + 2,
     paddingHorizontal: spacing.lg,
+    backgroundColor: 'rgba(15, 20, 42, 0.6)',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
+      : null),
   },
   gameRow: {
     flexDirection: 'row',
@@ -666,6 +624,10 @@ const styles = StyleSheet.create({
   memoriesCard: {
     gap: spacing.md,
     marginBottom: spacing.md + 2,
+    backgroundColor: 'rgba(15, 20, 42, 0.6)',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
+      : null),
   },
   photoStrip: {
     flexDirection: 'row',
@@ -699,6 +661,10 @@ const styles = StyleSheet.create({
   },
   lettersCard: {
     paddingVertical: spacing.lg,
+    backgroundColor: 'rgba(20, 24, 52, 0.64)',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
+      : null),
   },
   cardPressed: {
     opacity: 0.88,

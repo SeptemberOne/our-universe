@@ -30,7 +30,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'small_flower',
     category: 'nature',
-    price: 5,
+    price: 2,
     sortOrder: 1,
     accentColor: '#F6B8D0',
     glowColor: 'rgba(246, 184, 208, 0.28)',
@@ -39,7 +39,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'glowing_flower',
     category: 'nature',
-    price: 10,
+    price: 4,
     sortOrder: 2,
     accentColor: '#F7D08A',
     glowColor: 'rgba(247, 208, 138, 0.36)',
@@ -48,7 +48,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'rose_bush',
     category: 'nature',
-    price: 15,
+    price: 7,
     sortOrder: 3,
     accentColor: '#F28FB1',
     glowColor: 'rgba(242, 143, 177, 0.30)',
@@ -57,7 +57,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'cherry_blossom_tree',
     category: 'nature',
-    price: 30,
+    price: 15,
     sortOrder: 4,
     accentColor: '#F8BBD0',
     glowColor: 'rgba(248, 187, 208, 0.34)',
@@ -66,7 +66,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'moonflower_tree',
     category: 'nature',
-    price: 40,
+    price: 18,
     sortOrder: 5,
     accentColor: '#C5B8FF',
     glowColor: 'rgba(197, 184, 255, 0.36)',
@@ -76,7 +76,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'star_lantern',
     category: 'celestial',
-    price: 10,
+    price: 4,
     sortOrder: 6,
     accentColor: '#F7D08A',
     glowColor: 'rgba(247, 208, 138, 0.42)',
@@ -85,7 +85,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'crescent_moon_ornament',
     category: 'celestial',
-    price: 15,
+    price: 8,
     sortOrder: 7,
     accentColor: '#FDE6A8',
     glowColor: 'rgba(253, 230, 168, 0.38)',
@@ -94,7 +94,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'floating_constellation',
     category: 'celestial',
-    price: 20,
+    price: 12,
     sortOrder: 8,
     accentColor: '#9ED2FF',
     glowColor: 'rgba(158, 210, 255, 0.38)',
@@ -103,7 +103,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'shooting_star_fountain',
     category: 'celestial',
-    price: 35,
+    price: 18,
     sortOrder: 9,
     accentColor: '#F7D08A',
     glowColor: 'rgba(247, 208, 138, 0.44)',
@@ -113,7 +113,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'small_pond',
     category: 'garden_features',
-    price: 25,
+    price: 12,
     sortOrder: 10,
     accentColor: '#7FD6E8',
     glowColor: 'rgba(127, 214, 232, 0.34)',
@@ -122,7 +122,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'moonlit_fountain',
     category: 'garden_features',
-    price: 40,
+    price: 20,
     sortOrder: 11,
     accentColor: '#8EC5FF',
     glowColor: 'rgba(142, 197, 255, 0.40)',
@@ -131,7 +131,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'stone_pathway',
     category: 'garden_features',
-    price: 15,
+    price: 8,
     sortOrder: 12,
     accentColor: '#B8C4E8',
     glowColor: 'rgba(184, 196, 232, 0.24)',
@@ -140,7 +140,7 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
   {
     id: 'magical_archway',
     category: 'garden_features',
-    price: 30,
+    price: 16,
     sortOrder: 13,
     accentColor: '#D6B8FF',
     glowColor: 'rgba(214, 184, 255, 0.36)',

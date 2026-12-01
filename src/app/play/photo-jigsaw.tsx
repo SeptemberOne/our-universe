@@ -7,7 +7,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import {
@@ -38,6 +37,11 @@ export default function PhotoJigsawScreen() {
   } = usePhotoLibrary();
 
   const [isDraggingPiece, setIsDraggingPiece] = useState(false);
+  const [scrollSignal, setScrollSignal] = useState(0);
+
+  const handleScrollSettled = useCallback(() => {
+    setScrollSignal((prev) => prev + 1);
+  }, []);
 
   const playablePhotos = useMemo(() => {
     const valid = extractPlayableJigsawPhotos(photos);
@@ -130,13 +134,6 @@ export default function PhotoJigsawScreen() {
         >
           <Text style={styles.actionPillText}>← {t('photoJigsaw.backLabel')}</Text>
         </Pressable>
-      </View>
-
-      <View style={styles.header}>
-        <OrbitBadge label={t('photoJigsaw.badge')} tone="subtle" />
-        <Text style={styles.title} accessibilityRole="header">
-          {t('photoJigsaw.title')}
-        </Text>
       </View>
 
       {card}
@@ -254,6 +251,7 @@ export default function PhotoJigsawScreen() {
         key={coupleId}
         playablePhotos={playablePhotos}
         isReloadingPhotos={photoStatus === 'loading'}
+        scrollSignal={scrollSignal}
         onReloadPhotos={handleReloadPhotos}
         onDragStateChange={setIsDraggingPiece}
         onBack={handleBack}
@@ -267,6 +265,8 @@ export default function PhotoJigsawScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView
           scrollEnabled={!isDraggingPiece}
+          onScrollEndDrag={handleScrollSettled}
+          onMomentumScrollEnd={handleScrollSettled}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >

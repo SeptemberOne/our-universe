@@ -16,7 +16,7 @@ export const zhCN: TranslationSchema = {
   gamesHub: {
     badge: '一起游玩',
     title: '星海小游戏',
-    subtitle: '一起重温共同回忆，为你们的梦境花园收集星光。',
+    subtitle: '游玩小游戏重温回忆，为我们的梦境花园收集星光',
   },
   home: {
     welcomeTitle: '欢迎回到星海',
@@ -70,7 +70,7 @@ export const zhCN: TranslationSchema = {
       },
       letters: {
         title: '恋爱长信',
-        subtitle: '写自心底的话，珍藏进你的宇宙——情书与「当你……时打开」信封。',
+        subtitle: '源自我们心底的话语，珍藏进我们的宇宙。',
       },
       garden: {
         title: '梦境花园',
@@ -86,8 +86,6 @@ export const zhCN: TranslationSchema = {
     title: '照片记忆翻牌',
     sampleBadge: '星海示例卡组 · 离线可玩',
     sharedBadge: '双人共享相册',
-    instruction: '轻点两张星光卡片，找出所有成对的星海图案。',
-    sharedInstruction: '轻点两张星光卡片，配对属于你们的共同照片。',
     backLabel: '返回',
     backAccessibility: '返回我们的宇宙首页',
     resetLabel: '重新开始',
@@ -100,11 +98,11 @@ export const zhCN: TranslationSchema = {
     goToCoupleLabel: '前往双人空间',
     empty: {
       title: '还没有上传共享照片',
-      body: '请先在私密共享相册中至少上传 9 张不同的照片，即可开启 9 组配对（18 张卡片）的照片记忆翻牌游戏。',
+      body: '请先在私密共享相册中至少上传 10 张不同的照片，即可开启 10 组配对（20 张卡片）的照片记忆翻牌游戏。',
     },
     insufficient: {
-      title: '需要至少 9 张不同的照片',
-      body: '当前已有 {{count}} 张共享照片。请前往共享相册上传至少 9 张不同的照片，即可开始 9 组配对的新一局。',
+      title: '需要至少 10 张不同的照片',
+      body: '当前已有 {{count}} 张共享照片。请前往共享相册上传至少 10 张不同的照片，即可开始 20 张卡片的新一局。',
     },
     noCouple: {
       title: '请先连接双人空间',
@@ -128,10 +126,6 @@ export const zhCN: TranslationSchema = {
       matchedLabel: '{{name}}，已配对',
     },
     completion: {
-      badge: '星图已点亮',
-      title: '所有回忆都已相连',
-      subtitle: '你们一起完成了全部 {{total}} 组星海配对。',
-      photoSubtitle: '你们一起完成了全部 {{total}} 组共同照片配对。',
       playAgain: '再玩一局',
       backHome: '回到宇宙首页',
     },
@@ -355,8 +349,6 @@ export const zhCN: TranslationSchema = {
   },
   guessTheMemory: {
     badge: '双人回忆问答',
-    title: '猜猜这段回忆',
-    subtitle: '选一张我们的照片，写下一个温柔的小问题，一起揭晓那天的故事。',
     backLabel: '返回',
     backAccessibility: '返回我们的宇宙首页',
     refreshLabel: '刷新',
@@ -603,8 +595,6 @@ export const zhCN: TranslationSchema = {
   photoJigsaw: {
     title: '照片拼图',
     badge: '共享照片拼图',
-    setupInstruction: '从你们的共享相册选一张照片并选择难度，开始星光拼图吧。',
-    playInstruction: '将拼图块拖放到正确位置，或轻点拼图块再轻点棋盘空格。',
     backLabel: '返回',
     backAccessibility: '返回我们的宇宙首页',
     restartLabel: '重新开始',
@@ -645,7 +635,6 @@ export const zhCN: TranslationSchema = {
       },
     },
     setup: {
-      chooseDifficulty: '选择难度',
       choosePhoto: '选择一张照片',
       photoCount: '共 {{count}} 张',
       photoOptionLabel: '共享照片 {{number}}',
@@ -672,7 +661,7 @@ export const zhCN: TranslationSchema = {
       dragOrTapHint: '将碎片拖到上方棋盘，或轻点碎片再轻点目标空格。',
       selectedHint: '已选中拼图块——轻点上方棋盘中的星光空格即可放入。',
       pieceLabel: '第 {{number}} 块拼图',
-      pieceHint: '拖放到棋盘上或轻点选中',
+      pieceHint: '拖放到上方棋盘中',
     },
     feedback: {
       snapped: '完美契合 ✦',
@@ -737,7 +726,6 @@ export const zhCN: TranslationSchema = {
       rewards: '星光',
     },
     categories: {
-      all: '全部',
       nature: '自然花木',
       celestial: '星河奇观',
       garden_features: '庭院景致',

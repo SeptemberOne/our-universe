@@ -1,6 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, shadows, spacing, typography } from '@/theme/tokens';
 
 export type CelestialButtonVariant = 'primary' | 'secondary' | 'subtle';
@@ -30,7 +29,6 @@ export function CelestialButton({
 
   const handlePress = () => {
     if (!isDisabled) {
-      triggerHaptic('selection');
       onPress();
     }
   };

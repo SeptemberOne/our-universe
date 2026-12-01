@@ -378,3 +378,69 @@ export function getPieceCropTransform(input: {
     offsetY: -input.row * safeTile,
   };
 }
+
+/**
+ * Convert a touch/pointer event's coordinates into window/viewport coordinates
+ * that match `measureInWindow` / `getBoundingClientRect()` on both native and web.
+ */
+export function normalizeTouchPointToWindow(input: {
+  readonly pageX?: number;
+  readonly pageY?: number;
+  readonly clientX?: number;
+  readonly clientY?: number;
+  readonly isWeb: boolean;
+  readonly scrollX?: number;
+  readonly scrollY?: number;
+}): Point | null {
+  if (input.isWeb) {
+    if (
+      typeof input.clientX === 'number' &&
+      Number.isFinite(input.clientX) &&
+      typeof input.clientY === 'number' &&
+      Number.isFinite(input.clientY)
+    ) {
+      return { x: input.clientX, y: input.clientY };
+    }
+    if (
+      typeof input.pageX === 'number' &&
+      Number.isFinite(input.pageX) &&
+      typeof input.pageY === 'number' &&
+      Number.isFinite(input.pageY)
+    ) {
+      const scrollX = typeof input.scrollX === 'number' && Number.isFinite(input.scrollX) ? input.scrollX : 0;
+      const scrollY = typeof input.scrollY === 'number' && Number.isFinite(input.scrollY) ? input.scrollY : 0;
+      return {
+        x: input.pageX - scrollX,
+        y: input.pageY - scrollY,
+      };
+    }
+    return null;
+  }
+
+  if (
+    typeof input.pageX === 'number' &&
+    Number.isFinite(input.pageX) &&
+    typeof input.pageY === 'number' &&
+    Number.isFinite(input.pageY)
+  ) {
+    return { x: input.pageX, y: input.pageY };
+  }
+
+  return null;
+}
+
+/**
+ * Compute the top-left position of the floating dragged piece overlay inside the
+ * board's root container so the piece stays centered under the finger.
+ */
+export function computeDragOverlayTopLeft(input: {
+  readonly windowPoint: Point;
+  readonly rootOffset: Point;
+  readonly pieceSize: number;
+}): Point {
+  const half = input.pieceSize / 2;
+  return {
+    x: input.windowPoint.x - input.rootOffset.x - half,
+    y: input.windowPoint.y - input.rootOffset.y - half,
+  };
+}

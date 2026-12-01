@@ -12,6 +12,8 @@ import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
 import { resolveProtectedRoute } from '@/features/auth/routeGuard';
+import { CompanionProvider } from '@/features/companions/CompanionContext';
+import { CompanionOverlay } from '@/features/companions/CompanionOverlay';
 import { CoupleProvider, useCouple } from '@/features/couple/CoupleContext';
 import { hydrateLanguagePreference, i18n } from '@/i18n';
 import { colors, layout, spacing, typography } from '@/theme/tokens';
@@ -53,6 +55,9 @@ function AuthNavigationShell() {
           contentStyle: { backgroundColor: colors.background.deepSpace },
         }}
       />
+      {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
+        <CompanionOverlay />
+      ) : null}
       {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
         <BottomNavBar />
       ) : null}
@@ -111,8 +116,10 @@ export default function RootLayout() {
       <I18nextProvider i18n={i18n}>
         <AuthProvider>
           <CoupleProvider>
-            <StatusBar style="light" />
-            <AuthNavigationShell />
+            <CompanionProvider>
+              <StatusBar style="light" />
+              <AuthNavigationShell />
+            </CompanionProvider>
           </CoupleProvider>
         </AuthProvider>
       </I18nextProvider>

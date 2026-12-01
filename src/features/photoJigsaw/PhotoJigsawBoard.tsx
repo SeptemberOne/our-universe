@@ -2,8 +2,11 @@ import { type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useSt
 import { useTranslation } from 'react-i18next';
 import {
   AccessibilityInfo,
+  Animated,
+  type GestureResponderEvent,
   Image,
   PanResponder,
+  type PanResponderGestureState,
   Platform,
   Pressable,
   StyleSheet,
@@ -21,16 +24,17 @@ import {
   type StarRewardBannerState,
 } from '@/features/dreamGarden/StarRewardBanner';
 import type { PhotoLibraryItem } from '@/features/photos/types';
-import { triggerHaptic } from '@/lib/haptics';
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
 import { JigsawPieceTile } from './JigsawPieceTile';
 import {
   attemptPlacePiece,
+  computeDragOverlayTopLeft,
   createJigsawState,
   getGridSizeForDifficulty,
   getProgressPercent,
   getUnplacedPieces,
+  normalizeTouchPointToWindow,
   resolveDropSlotIndex,
 } from './photoJigsawLogic';
 import type {
@@ -38,13 +42,99 @@ import type {
   JigsawDifficulty,
   JigsawGameState,
   JigsawPiece,
+  Point,
 } from './types';
 
-interface DragSession {
-  readonly piece: JigsawPiece;
-  readonly localX: number;
-  readonly localY: number;
-  readonly hoveredSlot: number | null;
+function extractWindowPointFromEvent(
+  evt: GestureResponderEvent,
+  gesture?: PanResponderGestureState,
+): Point | null {
+  const nativeEvent = evt.nativeEvent as unknown as {
+    pageX?: number;
+    pageY?: number;
+    clientX?: number;
+    clientY?: number;
+    changedTouches?: ArrayLike<{
+      pageX?: number;
+      pageY?: number;
+      clientX?: number;
+      clientY?: number;
+    }>;
+    touches?: ArrayLike<{
+      pageX?: number;
+      pageY?: number;
+      clientX?: number;
+      clientY?: number;
+    }>;
+  };
+
+  const isWeb = Platform.OS === 'web';
+  const scrollX = isWeb && typeof window !== 'undefined' ? window.scrollX : 0;
+  const scrollY = isWeb && typeof window !== 'undefined' ? window.scrollY : 0;
+
+  const activeTouch =
+    (nativeEvent.touches && nativeEvent.touches.length > 0
+      ? nativeEvent.touches[0]
+      : undefined) ??
+    (nativeEvent.changedTouches && nativeEvent.changedTouches.length > 0
+      ? nativeEvent.changedTouches[0]
+      : undefined);
+
+  if (activeTouch) {
+    const fromTouch = normalizeTouchPointToWindow({
+      pageX: activeTouch.pageX,
+      pageY: activeTouch.pageY,
+      clientX: activeTouch.clientX,
+      clientY: activeTouch.clientY,
+      isWeb,
+      scrollX,
+      scrollY,
+    });
+    if (fromTouch) {
+      return fromTouch;
+    }
+  }
+
+  const fromEvent = normalizeTouchPointToWindow({
+    pageX: nativeEvent.pageX,
+    pageY: nativeEvent.pageY,
+    clientX: nativeEvent.clientX,
+    clientY: nativeEvent.clientY,
+    isWeb,
+    scrollX,
+    scrollY,
+  });
+  if (fromEvent) {
+    return fromEvent;
+  }
+
+  if (gesture && (gesture.moveX !== 0 || gesture.moveY !== 0)) {
+    return normalizeTouchPointToWindow({
+      pageX: gesture.moveX,
+      pageY: gesture.moveY,
+      isWeb,
+      scrollX,
+      scrollY,
+    });
+  }
+
+  return null;
+}
+
+function readDomRectIfWeb(node: unknown): BoardRect | null {
+  if (Platform.OS !== 'web' || !node || typeof node !== 'object') {
+    return null;
+  }
+  const candidate = node as {
+    getBoundingClientRect?: () => { left: number; top: number; width: number; height: number };
+  };
+  if (typeof candidate.getBoundingClientRect === 'function') {
+    const rect = candidate.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+    }
+  }
+  return null;
 }
 
 interface DraggableTrayPieceProps {
@@ -52,68 +142,16 @@ interface DraggableTrayPieceProps {
   readonly signedUrl: string;
   readonly gridSize: number;
   readonly tileSize: number;
-  readonly isSelected: boolean;
   readonly isDraggingThis: boolean;
   readonly imageFailed: boolean;
   readonly errorLabel: string;
   readonly accessibilityLabel: string;
   readonly accessibilityHint: string;
-  readonly onTapSelect: (pieceId: string) => void;
-  readonly onDragStart: (piece: JigsawPiece, pageX: number, pageY: number) => void;
-  readonly onDragMove: (piece: JigsawPiece, pageX: number, pageY: number) => void;
-  readonly onDragEnd: (piece: JigsawPiece, pageX: number, pageY: number) => void;
+  readonly onDragStart: (piece: JigsawPiece, point: Point | null) => void;
+  readonly onDragMove: (piece: JigsawPiece, point: Point | null) => void;
+  readonly onDragEnd: (piece: JigsawPiece, point: Point | null) => void;
   readonly onDragCancel: () => void;
   readonly onImageError: (failedUrl: string) => void;
-}
-
-const DRAG_ACTIVATION_PX = 6;
-
-function createPiecePanResponder(input: {
-  readonly piece: JigsawPiece;
-  readonly onTapSelect: (pieceId: string) => void;
-  readonly onDragStart: (piece: JigsawPiece, pageX: number, pageY: number) => void;
-  readonly onDragMove: (piece: JigsawPiece, pageX: number, pageY: number) => void;
-  readonly onDragEnd: (piece: JigsawPiece, pageX: number, pageY: number) => void;
-  readonly onDragCancel: () => void;
-}) {
-  let didDrag = false;
-  return PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, gesture) =>
-      Math.abs(gesture.dx) >= DRAG_ACTIVATION_PX ||
-      Math.abs(gesture.dy) >= DRAG_ACTIVATION_PX,
-    onPanResponderGrant: () => {
-      didDrag = false;
-    },
-    onPanResponderMove: (evt, gesture) => {
-      const movedEnough =
-        Math.abs(gesture.dx) >= DRAG_ACTIVATION_PX ||
-        Math.abs(gesture.dy) >= DRAG_ACTIVATION_PX;
-      const pageX = evt.nativeEvent.pageX;
-      const pageY = evt.nativeEvent.pageY;
-
-      if (!didDrag && movedEnough) {
-        didDrag = true;
-        input.onDragStart(input.piece, pageX, pageY);
-      } else if (didDrag) {
-        input.onDragMove(input.piece, pageX, pageY);
-      }
-    },
-    onPanResponderRelease: (evt) => {
-      const pageX = evt.nativeEvent.pageX;
-      const pageY = evt.nativeEvent.pageY;
-      if (didDrag) {
-        didDrag = false;
-        input.onDragEnd(input.piece, pageX, pageY);
-      } else {
-        input.onTapSelect(input.piece.id);
-      }
-    },
-    onPanResponderTerminate: () => {
-      didDrag = false;
-      input.onDragCancel();
-    },
-  });
 }
 
 const DraggableTrayPiece = memo(function DraggableTrayPiece({
@@ -121,45 +159,62 @@ const DraggableTrayPiece = memo(function DraggableTrayPiece({
   signedUrl,
   gridSize,
   tileSize,
-  isSelected,
   isDraggingThis,
   imageFailed,
   errorLabel,
   accessibilityLabel,
   accessibilityHint,
-  onTapSelect,
   onDragStart,
   onDragMove,
   onDragEnd,
   onDragCancel,
   onImageError,
 }: DraggableTrayPieceProps) {
+  // Callbacks are stable refs from PhotoJigsawBoard, so PanResponder stays intact across renders.
   const panResponder = useMemo(
     () =>
-      createPiecePanResponder({
-        piece,
-        onTapSelect,
-        onDragStart,
-        onDragMove,
-        onDragEnd,
-        onDragCancel,
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponderCapture: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
+        onPanResponderGrant: (evt, gesture) => {
+          const point = extractWindowPointFromEvent(evt, gesture);
+          onDragStart(piece, point);
+        },
+        onPanResponderMove: (evt, gesture) => {
+          const point = extractWindowPointFromEvent(evt, gesture);
+          onDragMove(piece, point);
+        },
+        onPanResponderRelease: (evt, gesture) => {
+          const point = extractWindowPointFromEvent(evt, gesture);
+          onDragEnd(piece, point);
+        },
+        onPanResponderTerminate: () => {
+          onDragCancel();
+        },
       }),
-    [onDragCancel, onDragEnd, onDragMove, onDragStart, onTapSelect, piece],
+    [onDragCancel, onDragEnd, onDragMove, onDragStart, piece],
   );
 
   return (
     <View
       {...panResponder.panHandlers}
       accessible
-      accessibilityRole="button"
+      accessibilityRole="imagebutton"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected: isSelected }}
       style={[
         styles.trayPieceWrapper,
         isDraggingThis && styles.trayPieceGhostHidden,
         Platform.OS === 'web'
-          ? ({ touchAction: 'none', cursor: 'grab' } as Record<string, unknown>)
+          ? ({
+              touchAction: 'none',
+              userSelect: 'none',
+              cursor: isDraggingThis ? 'grabbing' : 'grab',
+            } as Record<string, unknown>)
           : null,
       ]}
     >
@@ -170,7 +225,6 @@ const DraggableTrayPiece = memo(function DraggableTrayPiece({
         gridSize={gridSize}
         tileSize={tileSize}
         variant="tray"
-        selected={isSelected}
         imageFailed={imageFailed}
         errorLabel={errorLabel}
         onImageError={onImageError}
@@ -182,6 +236,7 @@ const DraggableTrayPiece = memo(function DraggableTrayPiece({
 export interface PhotoJigsawBoardProps {
   readonly playablePhotos: readonly PhotoLibraryItem[];
   readonly isReloadingPhotos: boolean;
+  readonly scrollSignal?: number;
   readonly onReloadPhotos: () => void;
   readonly onDragStateChange: (isDragging: boolean) => void;
   readonly onBack: () => void;
@@ -190,6 +245,7 @@ export interface PhotoJigsawBoardProps {
 export function PhotoJigsawBoard({
   playablePhotos,
   isReloadingPhotos,
+  scrollSignal = 0,
   onReloadPhotos,
   onDragStateChange,
   onBack,
@@ -203,8 +259,8 @@ export function PhotoJigsawBoard({
   const [difficulty, setDifficulty] = useState<JigsawDifficulty>('easy');
   const [phase, setPhase] = useState<'setup' | 'playing'>('setup');
   const [game, setGame] = useState<JigsawGameState | null>(null);
-  const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null);
-  const [dragSession, setDragSession] = useState<DragSession | null>(null);
+  const [activeDragPiece, setActiveDragPiece] = useState<JigsawPiece | null>(null);
+  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
   const [showGuide, setShowGuide] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{
     readonly kind: 'snapped' | 'incorrect' | 'completed';
@@ -224,9 +280,32 @@ export function PhotoJigsawBoard({
 
   const rootRef = useRef<ComponentRef<typeof View> | null>(null);
   const boardRef = useRef<ComponentRef<typeof View> | null>(null);
-  const rootOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const rootOffsetRef = useRef<Point>({ x: 0, y: 0 });
   const boardRectRef = useRef<BoardRect | null>(null);
+  const lastWindowPointRef = useRef<Point | null>(null);
+  const hoveredSlotRef = useRef<number | null>(null);
+  const [dragTranslate] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gameRef = useRef<JigsawGameState | null>(null);
+
+  useEffect(() => {
+    gameRef.current = game;
+  }, [game]);
+
+  const boardSize = useMemo(() => {
+    const available = Math.min(layout.maxContentWidth, windowWidth) - spacing.lg * 2 - 24;
+    return Math.max(270, Math.min(360, Math.floor(available)));
+  }, [windowWidth]);
+
+  const activeGridSize = game?.gridSize ?? getGridSizeForDifficulty(difficulty);
+  const slotSize = Math.floor(boardSize / activeGridSize);
+  const exactBoardSize = slotSize * activeGridSize;
+  const trayTileSize = activeGridSize >= 5 ? 56 : 64;
+  const slotSizeRef = useRef(slotSize);
+
+  useEffect(() => {
+    slotSizeRef.current = slotSize;
+  }, [slotSize]);
 
   useEffect(() => {
     let active = true;
@@ -254,10 +333,6 @@ export function PhotoJigsawBoard({
   }, []);
 
   useEffect(() => {
-    onDragStateChange(dragSession !== null);
-  }, [dragSession, onDragStateChange]);
-
-  useEffect(() => {
     return () => {
       onDragStateChange(false);
       if (feedbackTimerRef.current !== null) {
@@ -274,16 +349,63 @@ export function PhotoJigsawBoard({
   const activeSignedUrl = activePhoto?.signedUrl ?? '';
   const activePhotoFailed = Boolean(activeSignedUrl && failedUrls[activeSignedUrl]);
 
+  const syncOverlayToPoint = useCallback(
+    (windowPoint: Point) => {
+      const topLeft = computeDragOverlayTopLeft({
+        windowPoint,
+        rootOffset: rootOffsetRef.current,
+        pieceSize: slotSizeRef.current,
+      });
+      dragTranslate.setValue(topLeft);
+    },
+    [dragTranslate],
+  );
+
+  const measureGeometry = useCallback(() => {
+    const webBoardRect = readDomRectIfWeb(boardRef.current);
+    const webRootRect = readDomRectIfWeb(rootRef.current);
+
+    if (webBoardRect) {
+      boardRectRef.current = webBoardRect;
+    } else {
+      boardRef.current?.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          boardRectRef.current = { x, y, width, height };
+        }
+      });
+    }
+
+    if (webRootRect) {
+      rootOffsetRef.current = { x: webRootRect.x, y: webRootRect.y };
+    } else {
+      rootRef.current?.measureInWindow((x, y) => {
+        rootOffsetRef.current = { x, y };
+        if (lastWindowPointRef.current) {
+          syncOverlayToPoint(lastWindowPointRef.current);
+        }
+      });
+    }
+  }, [syncOverlayToPoint]);
+
+  useEffect(() => {
+    if (phase === 'playing') {
+      measureGeometry();
+    }
+  }, [measureGeometry, phase, scrollSignal]);
+
   const clearInteractionState = useCallback(() => {
-    setSelectedPieceId(null);
-    setDragSession(null);
+    setActiveDragPiece(null);
+    hoveredSlotRef.current = null;
+    setHoveredSlot(null);
+    lastWindowPointRef.current = null;
     setFeedback(null);
     setRewardState({ status: 'idle' });
+    onDragStateChange(false);
     if (feedbackTimerRef.current !== null) {
       clearTimeout(feedbackTimerRef.current);
       feedbackTimerRef.current = null;
     }
-  }, []);
+  }, [onDragStateChange]);
 
   const startNewPuzzle = useCallback(
     (photoPath: string, nextDifficulty: JigsawDifficulty) => {
@@ -316,17 +438,6 @@ export function PhotoJigsawBoard({
     [reduceMotion],
   );
 
-  const measureGeometry = useCallback(() => {
-    boardRef.current?.measureInWindow((x, y, width, height) => {
-      if (width > 0 && height > 0) {
-        boardRectRef.current = { x, y, width, height };
-      }
-    });
-    rootRef.current?.measureInWindow((x, y) => {
-      rootOffsetRef.current = { x, y };
-    });
-  }, []);
-
   const handlePlacementAttempt = useCallback(
     (pieceId: string, targetSlotIndex: number | null) => {
       setGame((prev) => {
@@ -335,12 +446,8 @@ export function PhotoJigsawBoard({
         }
         const result = attemptPlacePiece(prev, { pieceId, targetSlotIndex });
         if (result.outcome === 'snapped') {
-          triggerHaptic('light');
-          setSelectedPieceId(null);
           showTransientFeedback('snapped', result.targetIndex);
         } else if (result.outcome === 'completed') {
-          triggerHaptic('success');
-          setSelectedPieceId(null);
           showTransientFeedback('completed', result.targetIndex);
           setRewardState({ status: 'claiming' });
           void claimGameStarReward('photo_jigsaw').then((res) => {
@@ -362,86 +469,87 @@ export function PhotoJigsawBoard({
     [showTransientFeedback],
   );
 
-  const handleTapSelectPiece = useCallback((pieceId: string) => {
-    setSelectedPieceId((prev) => (prev === pieceId ? null : pieceId));
+  const updateHoveredSlot = useCallback((windowPoint: Point | null) => {
+    const currentGame = gameRef.current;
+    const boardRect = boardRectRef.current;
+    const nextSlot =
+      windowPoint && boardRect && currentGame
+        ? resolveDropSlotIndex({
+            dropPoint: windowPoint,
+            boardRect,
+            gridSize: currentGame.gridSize,
+          })
+        : null;
+
+    if (hoveredSlotRef.current !== nextSlot) {
+      hoveredSlotRef.current = nextSlot;
+      setHoveredSlot(nextSlot);
+    }
   }, []);
 
-  const handleSlotPress = useCallback(
-    (slotIndex: number) => {
-      if (!selectedPieceId) {
-        return;
-      }
-      handlePlacementAttempt(selectedPieceId, slotIndex);
-    },
-    [handlePlacementAttempt, selectedPieceId],
-  );
-
   const handleDragStart = useCallback(
-    (piece: JigsawPiece, pageX: number, pageY: number) => {
+    (piece: JigsawPiece, point: Point | null) => {
+      onDragStateChange(true);
       measureGeometry();
-      setSelectedPieceId(piece.id);
-      const boardRect = boardRectRef.current;
-      const hoveredSlot =
-        boardRect && game
-          ? resolveDropSlotIndex({
-              dropPoint: { x: pageX, y: pageY },
-              boardRect,
-              gridSize: game.gridSize,
-            })
-          : null;
-      setDragSession({
-        piece,
-        localX: pageX - rootOffsetRef.current.x,
-        localY: pageY - rootOffsetRef.current.y,
-        hoveredSlot,
-      });
+      setActiveDragPiece(piece);
+      if (point) {
+        lastWindowPointRef.current = point;
+        syncOverlayToPoint(point);
+        updateHoveredSlot(point);
+      }
     },
-    [game, measureGeometry],
+    [measureGeometry, onDragStateChange, syncOverlayToPoint, updateHoveredSlot],
   );
 
   const handleDragMove = useCallback(
-    (piece: JigsawPiece, pageX: number, pageY: number) => {
-      const boardRect = boardRectRef.current;
-      const hoveredSlot =
-        boardRect && game
-          ? resolveDropSlotIndex({
-              dropPoint: { x: pageX, y: pageY },
-              boardRect,
-              gridSize: game.gridSize,
-            })
-          : null;
-      setDragSession({
-        piece,
-        localX: pageX - rootOffsetRef.current.x,
-        localY: pageY - rootOffsetRef.current.y,
-        hoveredSlot,
-      });
+    (_piece: JigsawPiece, point: Point | null) => {
+      if (!point) {
+        return;
+      }
+      lastWindowPointRef.current = point;
+      syncOverlayToPoint(point);
+      updateHoveredSlot(point);
     },
-    [game],
+    [syncOverlayToPoint, updateHoveredSlot],
   );
 
   const handleDragEnd = useCallback(
-    (piece: JigsawPiece, pageX: number, pageY: number) => {
-      setDragSession(null);
+    (piece: JigsawPiece, point: Point | null) => {
+      measureGeometry();
+      const releasePoint = point ?? lastWindowPointRef.current;
+      const currentGame = gameRef.current;
       const boardRect = boardRectRef.current;
-      if (!boardRect || !game) {
+
+      setActiveDragPiece(null);
+      hoveredSlotRef.current = null;
+      setHoveredSlot(null);
+      lastWindowPointRef.current = null;
+      onDragStateChange(false);
+
+      if (!releasePoint || !boardRect || !currentGame) {
         return;
       }
+
       const slotIndex = resolveDropSlotIndex({
-        dropPoint: { x: pageX, y: pageY },
+        dropPoint: releasePoint,
         boardRect,
-        gridSize: game.gridSize,
+        gridSize: currentGame.gridSize,
       });
+
       if (slotIndex !== null) {
         handlePlacementAttempt(piece.id, slotIndex);
       }
     },
-    [game, handlePlacementAttempt],
+    [handlePlacementAttempt, measureGeometry, onDragStateChange],
   );
 
   const handleDragCancel = useCallback(() => {
-    setDragSession(null);
-  }, []);
+    setActiveDragPiece(null);
+    hoveredSlotRef.current = null;
+    setHoveredSlot(null);
+    lastWindowPointRef.current = null;
+    onDragStateChange(false);
+  }, [onDragStateChange]);
 
   const handleImageError = useCallback((failedUrl: string) => {
     setFailedUrls((prev) => (prev[failedUrl] ? prev : { ...prev, [failedUrl]: true }));
@@ -468,16 +576,6 @@ export function PhotoJigsawBoard({
     clearInteractionState();
     setPhase('setup');
   }, [clearInteractionState]);
-
-  const boardSize = useMemo(() => {
-    const available = Math.min(layout.maxContentWidth, windowWidth) - spacing.lg * 2 - 24;
-    return Math.max(270, Math.min(360, Math.floor(available)));
-  }, [windowWidth]);
-
-  const activeGridSize = game?.gridSize ?? getGridSizeForDifficulty(difficulty);
-  const slotSize = Math.floor(boardSize / activeGridSize);
-  const exactBoardSize = slotSize * activeGridSize;
-  const trayTileSize = activeGridSize >= 5 ? 56 : 64;
 
   const unplacedPieces = useMemo(
     () => (game ? getUnplacedPieces(game) : []),
@@ -536,18 +634,6 @@ export function PhotoJigsawBoard({
         ) : null}
       </View>
 
-      <View style={styles.header}>
-        <OrbitBadge label={t('photoJigsaw.badge')} tone="accent" />
-        <Text style={styles.title} accessibilityRole="header">
-          {t('photoJigsaw.title')}
-        </Text>
-        <Text style={styles.instruction}>
-          {phase === 'setup'
-            ? t('photoJigsaw.setupInstruction')
-            : t('photoJigsaw.playInstruction')}
-        </Text>
-      </View>
-
       {activePhotoFailed ? (
         <CelestialCard style={styles.imageErrorBanner}>
           <Text style={styles.errorBannerText}>{t('photoJigsaw.imageError.bannerText')}</Text>
@@ -563,9 +649,6 @@ export function PhotoJigsawBoard({
       {phase === 'setup' ? (
         <View style={styles.setupStack}>
           <CelestialCard style={styles.sectionCard}>
-            <Text style={styles.sectionLabel} accessibilityRole="header">
-              {t('photoJigsaw.setup.chooseDifficulty')}
-            </Text>
             <View style={styles.difficultyRow}>
               {(['easy', 'medium'] as const).map((level) => {
                 const active = difficulty === level;
@@ -615,7 +698,7 @@ export function PhotoJigsawBoard({
                 return (
                   <Pressable
                     key={photo.path}
-                    onPress={() => setSelectedPhotoPath(photo.path)}
+                    onPress={() => startNewPuzzle(photo.path, difficulty)}
                     accessibilityRole="button"
                     accessibilityLabel={t('photoJigsaw.setup.photoOptionLabel', {
                       number: index + 1,
@@ -639,26 +722,10 @@ export function PhotoJigsawBoard({
                         style={styles.photoThumbImage}
                       />
                     )}
-                    {isSelected ? (
-                      <View style={styles.thumbSelectedBadge}>
-                        <Text style={styles.thumbSelectedCheck}>✓</Text>
-                      </View>
-                    ) : null}
                   </Pressable>
                 );
               })}
             </View>
-
-            <CelestialButton
-              label={t('photoJigsaw.setup.startButton')}
-              onPress={() => {
-                if (activePhoto) {
-                  startNewPuzzle(activePhoto.path, difficulty);
-                }
-              }}
-              disabled={!activePhoto}
-              variant="primary"
-            />
           </CelestialCard>
         </View>
       ) : game && activePhoto ? (
@@ -690,33 +757,35 @@ export function PhotoJigsawBoard({
             </View>
 
             <View style={styles.controlsRow}>
-              <View style={styles.inlineDifficultyGroup}>
-                {(['easy', 'medium'] as const).map((level) => {
-                  const active = difficulty === level;
-                  return (
-                    <Pressable
-                      key={level}
-                      onPress={() => handleChangeDifficulty(level)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={({ pressed }) => [
-                        styles.miniPill,
-                        active && styles.miniPillActive,
-                        pressed && styles.actionPillPressed,
+              {(['easy', 'medium'] as const).map((level) => {
+                const active = difficulty === level;
+                return (
+                  <Pressable
+                    key={level}
+                    onPress={() => handleChangeDifficulty(level)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={({ pressed }) => [
+                      styles.miniPill,
+                      styles.miniPillCompact,
+                      active && styles.miniPillActive,
+                      pressed && styles.actionPillPressed,
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      style={[
+                        styles.miniPillText,
+                        active && styles.miniPillTextActive,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.miniPillText,
-                          active && styles.miniPillTextActive,
-                        ]}
-                      >
-                        {t(`photoJigsaw.difficulty.${level}.short`)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                      {t(`photoJigsaw.difficulty.${level}.short`)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
 
               <Pressable
                 onPress={() => setShowGuide((prev) => !prev)}
@@ -724,11 +793,15 @@ export function PhotoJigsawBoard({
                 accessibilityState={{ selected: showGuide }}
                 style={({ pressed }) => [
                   styles.miniPill,
+                  styles.miniPillFlex,
                   showGuide && styles.miniPillActive,
                   pressed && styles.actionPillPressed,
                 ]}
               >
                 <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
                   style={[
                     styles.miniPillText,
                     showGuide && styles.miniPillTextActive,
@@ -745,10 +818,16 @@ export function PhotoJigsawBoard({
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.miniPill,
+                  styles.miniPillFlex,
                   pressed && styles.actionPillPressed,
                 ]}
               >
-                <Text style={styles.miniPillText}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  style={styles.miniPillText}
+                >
                   {t('photoJigsaw.controls.changePhoto')}
                 </Text>
               </Pressable>
@@ -835,7 +914,7 @@ export function PhotoJigsawBoard({
 
                   {Array.from({ length: game.totalPieces }, (_, slotIndex) => {
                     const placedPiece = placedPieceByIndex.get(slotIndex);
-                    const isHovered = dragSession?.hoveredSlot === slotIndex;
+                    const isHovered = hoveredSlot === slotIndex;
                     const isIncorrectFlash =
                       feedback?.kind === 'incorrect' && feedback.slotIndex === slotIndex;
                     const isSnappedFlash =
@@ -870,32 +949,25 @@ export function PhotoJigsawBoard({
                     }
 
                     return (
-                      <Pressable
+                      <View
                         key={`slot-${slotIndex}`}
-                        onPress={() => handleSlotPress(slotIndex)}
-                        accessibilityRole="button"
+                        accessible
                         accessibilityLabel={t('photoJigsaw.slot.emptyLabel', {
                           row,
                           col,
                         })}
-                        accessibilityHint={
-                          selectedPieceId
-                            ? t('photoJigsaw.slot.placeSelectedHint')
-                            : t('photoJigsaw.slot.selectFirstHint')
-                        }
                         style={[
                           styles.boardSlot,
                           styles.emptySlot,
                           { width: slotSize, height: slotSize },
                           isHovered && styles.hoveredSlot,
-                          selectedPieceId && !dragSession && styles.targetableSlot,
                           isIncorrectFlash && styles.incorrectSlot,
                         ]}
                       >
                         <Text style={styles.slotMarker} accessibilityElementsHidden>
                           ✦
                         </Text>
-                      </Pressable>
+                      </View>
                     );
                   })}
                 </View>
@@ -931,11 +1003,6 @@ export function PhotoJigsawBoard({
                   {t('photoJigsaw.tray.remaining', { count: unplacedPieces.length })}
                 </Text>
               </View>
-              <Text style={styles.trayHint}>
-                {selectedPieceId
-                  ? t('photoJigsaw.tray.selectedHint')
-                  : t('photoJigsaw.tray.dragOrTapHint')}
-              </Text>
 
               <View style={styles.trayGrid}>
                 {unplacedPieces.map((piece, idx) => (
@@ -945,15 +1012,13 @@ export function PhotoJigsawBoard({
                     signedUrl={activeSignedUrl}
                     gridSize={game.gridSize}
                     tileSize={trayTileSize}
-                    isSelected={selectedPieceId === piece.id}
-                    isDraggingThis={dragSession?.piece.id === piece.id}
+                    isDraggingThis={activeDragPiece?.id === piece.id}
                     imageFailed={activePhotoFailed}
                     errorLabel={t('photoJigsaw.imageError.tileLabel')}
                     accessibilityLabel={t('photoJigsaw.tray.pieceLabel', {
                       number: idx + 1,
                     })}
                     accessibilityHint={t('photoJigsaw.tray.pieceHint')}
-                    onTapSelect={handleTapSelectPiece}
                     onDragStart={handleDragStart}
                     onDragMove={handleDragMove}
                     onDragEnd={handleDragEnd}
@@ -967,28 +1032,30 @@ export function PhotoJigsawBoard({
         </View>
       ) : null}
 
-      {dragSession && game ? (
-        <View
+      {activeDragPiece && game ? (
+        <Animated.View
           pointerEvents="none"
           style={[
             styles.dragOverlay,
             {
-              left: dragSession.localX - slotSize / 2,
-              top: dragSession.localY - slotSize / 2,
+              transform: [
+                { translateX: dragTranslate.x },
+                { translateY: dragTranslate.y },
+              ],
             },
           ]}
         >
           <JigsawPieceTile
             signedUrl={activeSignedUrl}
-            row={dragSession.piece.correctRow}
-            col={dragSession.piece.correctCol}
+            row={activeDragPiece.correctRow}
+            col={activeDragPiece.correctCol}
             gridSize={game.gridSize}
             tileSize={slotSize}
             variant="dragging"
             imageFailed={activePhotoFailed}
             errorLabel={t('photoJigsaw.imageError.tileLabel')}
           />
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -1038,13 +1105,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.lg,
     gap: spacing.sm,
-  },
-  title: {
-    ...typography.heroTitle,
-    fontSize: 28,
-    lineHeight: 34,
-    color: colors.text.primary,
-    textAlign: 'center',
   },
   instruction: {
     ...typography.body,
@@ -1145,22 +1205,6 @@ const styles = StyleSheet.create({
     color: colors.text.muted,
     fontSize: 18,
   },
-  thumbSelectedBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.accent.starlight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  thumbSelectedCheck: {
-    color: colors.text.inverse,
-    fontSize: 12,
-    fontWeight: '700',
-  },
   statsCard: {
     gap: spacing.md,
   },
@@ -1200,18 +1244,15 @@ const styles = StyleSheet.create({
   },
   controlsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  inlineDifficultyGroup: {
-    flexDirection: 'row',
-    gap: spacing.xs,
+    gap: 6,
+    width: '100%',
   },
   miniPill: {
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
+    height: 34,
+    paddingHorizontal: 8,
     borderRadius: radius.pill,
     backgroundColor: colors.surface.pill,
     borderWidth: 1,
@@ -1219,12 +1260,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  miniPillCompact: {
+    paddingHorizontal: 9,
+    flexShrink: 0,
+  },
+  miniPillFlex: {
+    flex: 1,
+    minWidth: 0,
+  },
   miniPillActive: {
     backgroundColor: colors.surface.pillActive,
     borderColor: colors.border.accent,
   },
   miniPillText: {
     ...typography.caption,
+    fontSize: 12,
+    lineHeight: 15,
     color: colors.text.secondary,
     fontWeight: '600',
   },
@@ -1290,9 +1341,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(214, 224, 255, 0.18)',
     backgroundColor: 'rgba(14, 21, 48, 0.45)',
   },
-  targetableSlot: {
-    borderColor: 'rgba(247, 208, 138, 0.32)',
-  },
   hoveredSlot: {
     borderWidth: 2,
     borderColor: colors.accent.starlight,
@@ -1338,10 +1386,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  trayHint: {
-    ...typography.caption,
-    color: colors.text.secondary,
-  },
   trayGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1357,6 +1401,9 @@ const styles = StyleSheet.create({
   },
   dragOverlay: {
     position: 'absolute',
-    zIndex: 50,
+    top: 0,
+    left: 0,
+    zIndex: 100,
+    elevation: 20,
   },
 });
