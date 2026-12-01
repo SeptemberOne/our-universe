@@ -109,7 +109,6 @@ export default function AuthScreen() {
           >
             <View style={styles.innerColumn}>
               <View style={styles.topBar}>
-                <OrbitBadge label={t('auth.badge')} tone="subtle" />
                 <View style={styles.topBarRight}>
                   <AmbientMusicButton />
                   <LanguageToggle
@@ -259,7 +258,7 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.xxl,
