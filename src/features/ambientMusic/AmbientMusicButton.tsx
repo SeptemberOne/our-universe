@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -14,18 +14,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { useAmbientMusic } from './AmbientMusicContext';
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
-
-const PENDING_HINT_DURATION_MS = 2800;
+import { colors, spacing } from '@/theme/tokens';
 
 export function AmbientMusicButton() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion() ?? false;
-  const { assetStatus, visualState, toggleMusic } = useAmbientMusic();
-
-  const [showMissingHint, setShowMissingHint] = useState(false);
-  const missingHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { visualState, toggleMusic } = useAmbientMusic();
 
   const pulseScale = useSharedValue(1);
   const pulseOpacity = useSharedValue(0.82);
@@ -56,33 +51,13 @@ export function AmbientMusicButton() {
     );
   }, [pulseOpacity, pulseScale, reduceMotion, visualState]);
 
-  useEffect(() => {
-    return () => {
-      if (missingHintTimerRef.current !== null) {
-        clearTimeout(missingHintTimerRef.current);
-      }
-    };
-  }, []);
-
   const animatedHaloStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pulseScale.value }],
     opacity: pulseOpacity.value,
   }));
 
-  const handlePress = useCallback(async () => {
-    if (missingHintTimerRef.current !== null) {
-      clearTimeout(missingHintTimerRef.current);
-      missingHintTimerRef.current = null;
-    }
-    const nextStatus = await toggleMusic();
-    if (nextStatus === 'missing') {
-      setShowMissingHint(true);
-      missingHintTimerRef.current = setTimeout(() => {
-        setShowMissingHint(false);
-      }, PENDING_HINT_DURATION_MS);
-    } else {
-      setShowMissingHint(false);
-    }
+  const handlePress = useCallback(() => {
+    void toggleMusic();
   }, [toggleMusic]);
 
   const isActive = visualState === 'playing';
@@ -128,7 +103,7 @@ export function AmbientMusicButton() {
         ) : null}
 
         <Pressable
-          onPress={() => void handlePress()}
+          onPress={handlePress}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={accessibilityLabel}
@@ -202,12 +177,6 @@ export function AmbientMusicButton() {
           />
         </Pressable>
       </View>
-
-      {showMissingHint && assetStatus === 'missing' ? (
-        <View style={styles.hintPill} pointerEvents="none">
-          <Text style={styles.hintText}>{t('ambientMusic.assetPendingHint')}</Text>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -296,21 +265,5 @@ const styles = StyleSheet.create({
   },
   stateDotMuted: {
     backgroundColor: 'rgba(146, 148, 173, 0.55)',
-  },
-  hintPill: {
-    maxWidth: 210,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(13, 16, 34, 0.9)',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 214, 174, 0.3)',
-  },
-  hintText: {
-    fontFamily: fonts.sans,
-    fontSize: 11,
-    lineHeight: 14,
-    color: colors.text.accent,
-    textAlign: 'right',
   },
 });

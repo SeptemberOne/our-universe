@@ -805,7 +805,6 @@ export const en = {
     enableHint: 'Double tap to gently play Chinese instrumental background music',
     disableHint: 'Double tap to gently fade out and pause background music',
     resumeHint: 'Music was enabled previously. Double tap to start playback',
-    assetPendingHint: 'Instrumental audio file not added yet',
   },
 } as const;
 

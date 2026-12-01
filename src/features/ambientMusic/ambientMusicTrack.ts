@@ -12,21 +12,17 @@ export const AMBIENT_TRACK_REQUIREMENTS = {
 } as const;
 
 /**
- * Resolves the native audio source without breaking Metro bundling before the
- * original instrumental MP3 asset is added to the repository.
+ * Resolves the native audio source for Expo / React Native (`expo-audio`).
  *
- * Once you place an original/licensed file at:
- *   - Web:    public/audio/our-universe-ambient.mp3
+ * Connected assets:
+ *   - Web:    public/audio/our-universe-ambient.mp3 (served at /audio/our-universe-ambient.mp3)
  *   - Native: assets/audio/our-universe-ambient.mp3
- * uncomment the local require below (or configure EXPO_PUBLIC_AMBIENT_MUSIC_URL).
  */
-export function resolveAmbientNativeSource(): string | number | null {
+export function resolveAmbientNativeSource(): string | number {
   const remoteUrl = process.env.EXPO_PUBLIC_AMBIENT_MUSIC_URL?.trim();
   if (remoteUrl) {
     return remoteUrl;
   }
 
-  // Drop-in native asset hook (keep commented until assets/audio/our-universe-ambient.mp3 exists):
-  // return require('../../../assets/audio/our-universe-ambient.mp3') as number;
-  return null;
+  return require('../../../assets/audio/our-universe-ambient.mp3') as number;
 }

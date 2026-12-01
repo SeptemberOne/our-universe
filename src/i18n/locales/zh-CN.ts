@@ -806,6 +806,5 @@ export const zhCN: TranslationSchema = {
     enableHint: '轻触开启舒缓的中国风纯音乐伴奏',
     disableHint: '轻触渐弱并暂停背景音乐',
     resumeHint: '已记住上次的音乐偏好，轻触即可开始播放',
-    assetPendingHint: '尚未放入纯音乐音频文件',
   },
 };

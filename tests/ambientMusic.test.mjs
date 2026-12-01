@@ -19,7 +19,6 @@ import {
   AMBIENT_NATIVE_ASSET_DOC_PATH,
   AMBIENT_TRACK_REQUIREMENTS,
   AMBIENT_WEB_TRACK_PATH,
-  resolveAmbientNativeSource,
 } from '../src/features/ambientMusic/ambientMusicTrack.ts';
 import { en } from '../src/i18n/locales/en.ts';
 import { zhCN } from '../src/i18n/locales/zh-CN.ts';
@@ -90,14 +89,25 @@ test('toggle resolution respects explicit-start autoplay rule and visual state c
   assert.equal(resolveAmbientVisualState({ isPlaying: false, preferredEnabled: false }), 'muted');
 });
 
-test('track metadata and localization keys remain aligned without broken native requires', () => {
+test('track assets, metadata, button, and localization keys are connected cleanly', () => {
   assert.equal(AMBIENT_TRACK_REQUIREMENTS.vocals, false);
   assert.equal(AMBIENT_TRACK_REQUIREMENTS.seamlessLoop, true);
   assert.equal(AMBIENT_WEB_TRACK_PATH, '/audio/our-universe-ambient.mp3');
   assert.equal(AMBIENT_NATIVE_ASSET_DOC_PATH, 'assets/audio/our-universe-ambient.mp3');
 
-  // Unless EXPO_PUBLIC_AMBIENT_MUSIC_URL is set or local asset is added, resolves cleanly to null.
-  assert.equal(resolveAmbientNativeSource(), null);
+  const webAssetStat = fs.statSync(path.resolve('public/audio/our-universe-ambient.mp3'));
+  const nativeAssetStat = fs.statSync(path.resolve('assets/audio/our-universe-ambient.mp3'));
+  assert.ok(webAssetStat.size > 0, 'Web ambient MP3 should be present and non-empty');
+  assert.ok(nativeAssetStat.size > 0, 'Native ambient MP3 should be present and non-empty');
+
+  const trackSource = fs.readFileSync(
+    path.resolve('src/features/ambientMusic/ambientMusicTrack.ts'),
+    'utf8',
+  );
+  assert.match(
+    trackSource,
+    /^\s*return require\('\.\.\/\.\.\/\.\.\/assets\/audio\/our-universe-ambient\.mp3'\)/m,
+  );
 
   for (const key of [
     'enableLabel',
@@ -105,11 +115,16 @@ test('track metadata and localization keys remain aligned without broken native 
     'enableHint',
     'disableHint',
     'resumeHint',
-    'assetPendingHint',
   ]) {
     assert.ok(en.ambientMusic[key]?.trim().length > 0, `Missing EN key: ${key}`);
     assert.ok(zhCN.ambientMusic[key]?.trim().length > 0, `Missing ZH key: ${key}`);
   }
+
+  const buttonSource = fs.readFileSync(
+    path.resolve('src/features/ambientMusic/AmbientMusicButton.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(buttonSource, /assetPendingHint|showMissingHint/);
 
   const rootLayoutSource = fs.readFileSync(path.resolve('src/app/_layout.tsx'), 'utf8');
   assert.match(rootLayoutSource, /AmbientMusicProvider/);
