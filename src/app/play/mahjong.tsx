@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
@@ -12,8 +13,15 @@ import type { CompanionAnimationState, CompanionId } from '@/features/companions
 import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
 import type { StarRewardBannerState } from '@/features/dreamGarden/StarRewardBanner';
 import { MahjongBoard } from '@/features/mahjong/MahjongBoard';
+import {
+  didPlayerBeatSpirit,
+  getSpiritTurnDurations,
+  type MahjongTurnPhase,
+  pickSpiritMoveReactionKey,
+} from '@/features/mahjong/mahjongCompanion';
 import { MahjongGardenBackdrop } from '@/features/mahjong/MahjongGardenBackdrop';
 import { MahjongHowToPlayModal } from '@/features/mahjong/MahjongHowToPlayModal';
+import { MahjongScoreboardHud } from '@/features/mahjong/MahjongScoreboardHud';
 import {
   fetchMahjongStats,
   fetchMahjongTutorialCompleted,
@@ -35,7 +43,6 @@ import {
   createMahjongGameState,
   createPracticeGameState,
   diagnosePracticeSelectionIssue,
-  getGardenSpiritMoveIntervalMs,
   isTileFree,
   requestMahjongHint,
   selectMahjongTile,
@@ -52,6 +59,7 @@ import type {
   MahjongDifficulty,
   MahjongGameState,
   MahjongStatsRecord,
+  MahjongTileKind,
 } from '@/features/mahjong/types';
 import { colors, fonts, layout, radius, spacing } from '@/theme/tokens';
 
@@ -65,10 +73,12 @@ export default function MahjongScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { user } = useAuth();
+  const reduceMotion = useReducedMotion() ?? false;
   const { setMahjongAnchors, setMahjongDialogue } = useCompanionContext();
 
   const [difficulty, setDifficulty] = useState<MahjongDifficulty>('clever');
   const [playMode, setPlayMode] = useState<MahjongPlayMode>('standard');
+  const [turnPhase, setTurnPhase] = useState<MahjongTurnPhase>('player_turn');
   const [howToPlayVisible, setHowToPlayVisible] = useState(false);
   const [isFirstTimeIntro, setIsFirstTimeIntro] = useState(false);
   const [tutorialCompleted, setTutorialCompleted] = useState(true);
@@ -91,12 +101,30 @@ export default function MahjongScreen() {
   const recordedStatsRoundRef = useRef<number | null>(null);
   const elapsedRef = useRef(0);
   const gameRef = useRef(game);
+  const spiritRef = useRef(spirit);
   const dialogueSeqRef = useRef(0);
+  const dialogueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spiritThinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spiritMoveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     gameRef.current = game;
   }, [game]);
-  const dialogueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    spiritRef.current = spirit;
+  }, [spirit]);
+
+  const clearSpiritTimers = useCallback(() => {
+    if (spiritThinkTimerRef.current !== null) {
+      clearTimeout(spiritThinkTimerRef.current);
+      spiritThinkTimerRef.current = null;
+    }
+    if (spiritMoveTimerRef.current !== null) {
+      clearTimeout(spiritMoveTimerRef.current);
+      spiritMoveTimerRef.current = null;
+    }
+  }, []);
   const layoutMetricsRef = useRef({
     safeY: 0,
     hudBottom: 0,
@@ -193,10 +221,11 @@ export default function MahjongScreen() {
       if (dialogueTimerRef.current !== null) {
         clearTimeout(dialogueTimerRef.current);
       }
+      clearSpiritTimers();
       setMahjongAnchors(null);
       setMahjongDialogue(null);
     };
-  }, [setMahjongAnchors, setMahjongDialogue]);
+  }, [clearSpiritTimers, setMahjongAnchors, setMahjongDialogue]);
 
   useEffect(() => {
     elapsedRef.current = elapsedSeconds;
@@ -235,23 +264,66 @@ export default function MahjongScreen() {
     return () => clearInterval(timer);
   }, [game.status, howToPlayVisible, playMode]);
 
-  // Garden Spirit AI independent decision loop (standard mode only)
+  // Clear pending AI turn timers if paused or leaving standard mode
   useEffect(() => {
-    if (
-      playMode !== 'standard' ||
-      game.status !== 'playing' ||
-      howToPlayVisible ||
-      spirit.completed ||
-      spirit.stuck
-    ) {
-      return;
+    if (playMode !== 'standard' || game.status !== 'playing' || howToPlayVisible) {
+      clearSpiritTimers();
     }
-    const intervalMs = getGardenSpiritMoveIntervalMs(difficulty);
-    const botTimer = setInterval(() => {
-      setSpirit((prev) => stepGardenSpiritAi(prev, elapsedRef.current));
-    }, intervalMs);
-    return () => clearInterval(botTimer);
-  }, [difficulty, game.status, howToPlayVisible, playMode, spirit.completed, spirit.stuck]);
+  }, [clearSpiritTimers, game.status, howToPlayVisible, playMode]);
+
+  const triggerSpiritTurn = useCallback(
+    (nextPlayerScore: number, nextPlayerMoves: number) => {
+      const currentSpirit = spiritRef.current;
+      if (currentSpirit.completed || currentSpirit.stuck) {
+        setTurnPhase('player_turn');
+        return;
+      }
+
+      clearSpiritTimers();
+      setTurnPhase('spirit_thinking');
+      speakCompanion(
+        'luna',
+        nextPlayerMoves % 2 === 1
+          ? 'mahjong.reactions.spiritTurnStart'
+          : 'mahjong.reactions.spiritTurnWatch',
+        'looking_at_partner',
+      );
+
+      const { thinkingMs, moveDisplayMs } = getSpiritTurnDurations(difficulty, reduceMotion);
+
+      spiritThinkTimerRef.current = setTimeout(() => {
+        const nextSpirit = stepGardenSpiritAi(spiritRef.current, elapsedRef.current);
+        spiritRef.current = nextSpirit;
+        setSpirit(nextSpirit);
+        setTurnPhase('spirit_moving');
+
+        const nextRemaining = nextSpirit.tiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
+        const reactionKey = pickSpiritMoveReactionKey({
+          playerScore: nextPlayerScore,
+          spiritScore: nextSpirit.score,
+          spiritMoves: nextSpirit.moves,
+          spiritRemaining: nextRemaining,
+          spiritCompleted: nextSpirit.completed,
+          spiritStuck: nextSpirit.stuck,
+        });
+        speakCompanion('sol', reactionKey, nextSpirit.completed ? 'surprised' : 'playful');
+
+        spiritMoveTimerRef.current = setTimeout(() => {
+          setTurnPhase('player_turn');
+          if (gameRef.current.status === 'playing') {
+            speakCompanion(
+              'luna',
+              nextPlayerMoves % 3 === 0
+                ? 'mahjong.reactions.thinkCarefully'
+                : 'mahjong.reactions.yourTurn',
+              'gentle_floating',
+            );
+          }
+        }, moveDisplayMs);
+      }, thinkingMs);
+    },
+    [clearSpiritTimers, difficulty, reduceMotion, speakCompanion],
+  );
 
   // Sync Luna & Sol tutorial dialogue directly to the active speech bubble
   useEffect(() => {
@@ -287,7 +359,7 @@ export default function MahjongScreen() {
       return;
     }
 
-    const beatSpirit = !spirit.completed || game.score >= spirit.score;
+    const beatSpirit = didPlayerBeatSpirit(game.score, spirit.score, spirit.completed);
     speakCompanion(
       'sol',
       beatSpirit ? 'mahjong.reactions.beatSpirit' : 'mahjong.reactions.lostToSpirit',
@@ -348,9 +420,11 @@ export default function MahjongScreen() {
 
   const startFreshRound = useCallback(
     (nextDiff: MahjongDifficulty) => {
+      clearSpiritTimers();
       const nextSeed = makeSeed();
       const nextGame = createMahjongGameState({ seed: nextSeed, difficulty: nextDiff });
       setPlayMode('standard');
+      setTurnPhase('player_turn');
       setMahjongDialogue(null);
       setDifficulty(nextDiff);
       setGame(nextGame);
@@ -360,7 +434,7 @@ export default function MahjongScreen() {
       setRoundGeneration((prev) => prev + 1);
       setRoundCompletionId(Crypto.randomUUID());
     },
-    [setMahjongDialogue],
+    [clearSpiritTimers, setMahjongDialogue],
   );
 
   const startTutorialMode = useCallback(() => {
@@ -407,6 +481,10 @@ export default function MahjongScreen() {
         return;
       }
 
+      if (playMode === 'standard' && turnPhase !== 'player_turn') {
+        return;
+      }
+
       const issue = diagnosePracticeSelectionIssue(prev.tiles, prev.selectedTileId, tileId);
       if (issue === 'blocked_above') {
         speakCompanion('luna', 'mahjong.reactions.blockedAbove', 'surprised');
@@ -425,23 +503,27 @@ export default function MahjongScreen() {
       } else if (outcome.event === 'mismatch') {
         speakCompanion('sol', 'mahjong.reactions.mismatch', 'surprised');
       } else if (outcome.event === 'matched') {
-        const uncoveredLayer =
-          outcome.matchedPair &&
-          (outcome.matchedPair[0].layer > 0 || outcome.matchedPair[1].layer > 0);
-        speakCompanion(
-          'sol',
-          uncoveredLayer
-            ? 'mahjong.reactions.layerUncovered'
-            : 'mahjong.reactions.pairMatched',
-          'happy',
-        );
+        if (playMode === 'standard') {
+          triggerSpiritTurn(outcome.state.score, outcome.state.moves);
+        } else {
+          const uncoveredLayer =
+            outcome.matchedPair &&
+            (outcome.matchedPair[0].layer > 0 || outcome.matchedPair[1].layer > 0);
+          speakCompanion(
+            'sol',
+            uncoveredLayer
+              ? 'mahjong.reactions.layerUncovered'
+              : 'mahjong.reactions.pairMatched',
+            'happy',
+          );
+        }
       } else if (outcome.event === 'won' && playMode === 'practice') {
         speakCompanion('sol', 'mahjong.reactions.boardCompleted', 'happy');
       } else if (outcome.event === 'stuck' && playMode === 'practice') {
         speakCompanion('sol', 'mahjong.reactions.outOfMoves', 'surprised');
       }
     },
-    [playMode, speakCompanion],
+    [playMode, speakCompanion, triggerSpiritTurn, turnPhase],
   );
 
   const handleTogglePause = useCallback(() => {
@@ -511,9 +593,32 @@ export default function MahjongScreen() {
     [spirit.tiles],
   );
 
+  const spiritLastMatchedKinds = useMemo<
+    readonly [MahjongTileKind, MahjongTileKind] | null
+  >(() => {
+    if (!spirit.lastMatchedTileIds) {
+      return null;
+    }
+    const [idA, idB] = spirit.lastMatchedTileIds;
+    const tileA = spirit.tiles.find((t) => t.id === idA);
+    const tileB = spirit.tiles.find((t) => t.id === idB);
+    return tileA && tileB ? [tileA.kind, tileB.kind] : null;
+  }, [spirit.lastMatchedTileIds, spirit.tiles]);
+
   const isStandard = playMode === 'standard';
   const isTutorial = playMode === 'tutorial';
   const isPractice = playMode === 'practice';
+  const effectiveTurnPhase: MahjongTurnPhase =
+    isStandard && game.status === 'stuck'
+      ? 'stuck'
+      : isStandard && game.status === 'won'
+        ? didPlayerBeatSpirit(game.score, spirit.score, spirit.completed)
+          ? 'player_won'
+          : 'spirit_won'
+        : turnPhase;
+  const isSpiritTurn =
+    isStandard &&
+    (effectiveTurnPhase === 'spirit_thinking' || effectiveTurnPhase === 'spirit_moving');
   const currentTutorialStep = isTutorial ? getTutorialStep(tutorialProgress.stepIndex) : null;
   const isPaused = isStandard && game.status === 'paused';
   const showModal = isStandard && (game.status === 'won' || game.status === 'stuck');
@@ -584,41 +689,22 @@ export default function MahjongScreen() {
           </View>
         </View>
 
-        {/* Compact HUD or Tutorial / Practice Control Strip */}
+        {/* Clearly Labelled Scoreboard HUD or Tutorial / Practice Control Strip */}
         {isStandard ? (
-          <View onLayout={handleHudLayout} style={styles.hudCard}>
-            <View style={styles.hudItem}>
-              <Text style={styles.hudLabel}>{t('mahjong.hud.yourScore')}</Text>
-              <Text style={styles.hudValue}>
-                {game.score} <Text style={styles.hudSub}>({game.moves})</Text>
-              </Text>
-            </View>
-
-            <View style={styles.hudDivider} />
-
-            <View style={styles.hudItem}>
-              <Text style={styles.hudLabel}>{t('mahjong.hud.time')}</Text>
-              <Text style={styles.hudValue}>{formatMahjongDuration(elapsedSeconds)}</Text>
-            </View>
-
-            <View style={styles.hudDivider} />
-
-            <View style={styles.hudItem}>
-              <Text style={styles.hudLabel}>{t('mahjong.hud.tilesLeft')}</Text>
-              <Text style={styles.hudValue}>{remainingTiles}</Text>
-            </View>
-
-            <View style={styles.hudDivider} />
-
-            <View style={styles.hudItem}>
-              <Text style={styles.hudLabel}>{t('mahjong.hud.spiritScore')}</Text>
-              <Text style={[styles.hudValue, styles.spiritValue]}>
-                {spirit.score}{' '}
-                <Text style={styles.hudSub}>
-                  ({spirit.moves} · {spiritRemaining})
-                </Text>
-              </Text>
-            </View>
+          <View onLayout={handleHudLayout} style={styles.hudOuter}>
+            <MahjongScoreboardHud
+              playerScore={game.score}
+              playerMoves={game.moves}
+              playerRemaining={remainingTiles}
+              spiritScore={spirit.score}
+              spiritMoves={spirit.moves}
+              spiritRemaining={spiritRemaining}
+              spiritCompleted={spirit.completed}
+              spiritStuck={spirit.stuck}
+              spiritLastMatchedKinds={spiritLastMatchedKinds}
+              elapsedSeconds={elapsedSeconds}
+              turnPhase={effectiveTurnPhase}
+            />
           </View>
         ) : (
           <View onLayout={handleHudLayout} style={styles.modeStrip}>
@@ -691,10 +777,16 @@ export default function MahjongScreen() {
               allowBlockedPress
               gridColsHalf={isTutorial ? 12 : isPractice ? 12 : undefined}
               gridRowsHalf={isTutorial ? 8 : isPractice ? 6 : undefined}
-              isPaused={isPaused || showModal || showPracticeWon}
+              isPaused={isPaused || isSpiritTurn || showModal || showPracticeWon}
               onSelectTile={handleSelectTile}
             />
           </View>
+
+          {isSpiritTurn ? (
+            <View style={styles.spiritTurnPill} pointerEvents="none">
+              <Text style={styles.spiritTurnPillText}>{t('mahjong.turns.spiritTurnBanner')}</Text>
+            </View>
+          ) : null}
 
           {isPaused ? (
             <View style={styles.pauseOverlay}>
@@ -1020,6 +1112,28 @@ const styles = StyleSheet.create({
   },
   diffChipTextActive: {
     color: '#FFFDF5',
+  },
+  hudOuter: {
+    width: '100%',
+    maxWidth: 940,
+  },
+  spiritTurnPill: {
+    position: 'absolute',
+    top: 8,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(12, 34, 30, 0.92)',
+    borderWidth: 1,
+    borderColor: '#7ADEC2',
+    zIndex: 25,
+  },
+  spiritTurnPillText: {
+    fontFamily: fonts.sans,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#A6F4DD',
   },
   hudCard: {
     width: '100%',

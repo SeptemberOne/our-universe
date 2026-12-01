@@ -31,6 +31,9 @@ import {
   computeMahjongBubbleLayout,
   computeMahjongCompanionZones,
   createMahjongAnchoredActor,
+  didPlayerBeatSpirit,
+  getSpiritTurnDurations,
+  pickSpiritMoveReactionKey,
   planMahjongCompanionStep,
 } from '../src/features/mahjong/mahjongCompanion.ts';
 import {
@@ -443,4 +446,68 @@ test('Mahjong speech bubbles position cleanly for both Luna and Sol without clip
   assert.match(screenSrc, /speakCompanion\('sol', 'mahjong\.reactions\.hintUsed'/);
   assert.match(screenSrc, /speakCompanion\('sol', 'mahjong\.reactions\.undoUsed'/);
   assert.match(screenSrc, /speakCompanion\(\s*'sol',\s*beatSpirit \? 'mahjong\.reactions\.beatSpirit' : 'mahjong\.reactions\.lostToSpirit'/);
+});
+
+test('Garden Spirit turn system, win condition, and scoreboard labels are clear and contextual', () => {
+  // Turn durations respect difficulty and reduced motion
+  assert.ok(getSpiritTurnDurations('gentle', false).thinkingMs > getSpiritTurnDurations('master', false).thinkingMs);
+  assert.equal(getSpiritTurnDurations('clever', true).thinkingMs, 140);
+
+  // Win condition: beat Spirit if Spirit hasn't finished OR playerScore >= spiritScore
+  assert.equal(didPlayerBeatSpirit(100, 9999, false), true);
+  assert.equal(didPlayerBeatSpirit(2000, 2000, true), true);
+  assert.equal(didPlayerBeatSpirit(1800, 2200, true), false);
+
+  // Contextual Sol reactions
+  assert.equal(
+    pickSpiritMoveReactionKey({
+      playerScore: 200,
+      spiritScore: 100,
+      spiritMoves: 1,
+      spiritRemaining: 142,
+      spiritCompleted: false,
+      spiritStuck: false,
+    }),
+    'mahjong.reactions.spiritMatched',
+  );
+  assert.equal(
+    pickSpiritMoveReactionKey({
+      playerScore: 200,
+      spiritScore: 400,
+      spiritMoves: 3,
+      spiritRemaining: 100,
+      spiritCompleted: false,
+      spiritStuck: false,
+    }),
+    'mahjong.reactions.spiritCatchUp',
+  );
+  assert.equal(
+    pickSpiritMoveReactionKey({
+      playerScore: 500,
+      spiritScore: 300,
+      spiritMoves: 54,
+      spiritRemaining: 30,
+      spiritCompleted: false,
+      spiritStuck: false,
+    }),
+    'mahjong.reactions.spiritCloser',
+  );
+  assert.equal(
+    pickSpiritMoveReactionKey({
+      playerScore: 500,
+      spiritScore: 900,
+      spiritMoves: 72,
+      spiritRemaining: 0,
+      spiritCompleted: true,
+      spiritStuck: false,
+    }),
+    'mahjong.reactions.spiritCompletedBoard',
+  );
+
+  // Verify clear English & Simplified Chinese turn/scoreboard labels
+  assert.equal(en.mahjong.turns.yourTurn, 'Your Turn!');
+  assert.equal(zhCN.mahjong.turns.yourTurn, '轮到你啦！');
+  assert.equal(en.mahjong.hud.scoreLabel, 'Score');
+  assert.equal(en.mahjong.hud.movesLabel, 'Moves');
+  assert.ok(en.mahjong.welcome.winRulesDesc.includes('+5 ★'));
 });

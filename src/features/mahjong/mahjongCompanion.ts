@@ -5,6 +5,15 @@ import type {
   CompanionRuntimeState,
   ScreenBounds,
 } from '../companions/types';
+import type { MahjongDifficulty } from './types';
+
+export type MahjongTurnPhase =
+  | 'player_turn'
+  | 'spirit_thinking'
+  | 'spirit_moving'
+  | 'player_won'
+  | 'spirit_won'
+  | 'stuck';
 
 export const MAHJONG_COMPANION_SIZE = 58;
 
@@ -273,4 +282,54 @@ export function computeMahjongBubbleLayout(input: {
   const top = Math.max(minTop, Math.min(maxTop, rawTop));
 
   return { left, top, maxWidth, placeOnRight };
+}
+
+export function getSpiritTurnDurations(
+  difficulty: MahjongDifficulty,
+  reduceMotion: boolean,
+): { readonly thinkingMs: number; readonly moveDisplayMs: number } {
+  if (reduceMotion) {
+    return { thinkingMs: 140, moveDisplayMs: 320 };
+  }
+  switch (difficulty) {
+    case 'gentle':
+      return { thinkingMs: 950, moveDisplayMs: 900 };
+    case 'clever':
+      return { thinkingMs: 750, moveDisplayMs: 850 };
+    case 'master':
+      return { thinkingMs: 580, moveDisplayMs: 750 };
+  }
+}
+
+export function didPlayerBeatSpirit(
+  playerScore: number,
+  spiritScore: number,
+  spiritCompleted: boolean,
+): boolean {
+  return !spiritCompleted || playerScore >= spiritScore;
+}
+
+export function pickSpiritMoveReactionKey(input: {
+  readonly playerScore: number;
+  readonly spiritScore: number;
+  readonly spiritMoves: number;
+  readonly spiritRemaining: number;
+  readonly spiritCompleted: boolean;
+  readonly spiritStuck: boolean;
+}): string {
+  if (input.spiritCompleted) {
+    return 'mahjong.reactions.spiritCompletedBoard';
+  }
+  if (input.spiritStuck) {
+    return 'mahjong.reactions.spiritStuck';
+  }
+  if (input.spiritRemaining <= 36) {
+    return 'mahjong.reactions.spiritCloser';
+  }
+  if (input.spiritScore > input.playerScore) {
+    return 'mahjong.reactions.spiritCatchUp';
+  }
+  return input.spiritMoves % 2 === 0
+    ? 'mahjong.reactions.spiritClever'
+    : 'mahjong.reactions.spiritMatched';
 }

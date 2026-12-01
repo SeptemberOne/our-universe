@@ -174,6 +174,11 @@ export function MahjongHowToPlayModal({
 
             <Text style={styles.ruleTip}>{t('mahjong.welcome.freeTileRule')}</Text>
 
+            <View style={styles.competitionCard}>
+              <Text style={styles.competitionTitle}>{t('mahjong.welcome.winRulesTitle')}</Text>
+              <Text style={styles.competitionText}>{t('mahjong.welcome.winRulesDesc')}</Text>
+            </View>
+
             <View style={styles.actions}>
               <Pressable
                 onPress={onStartTutorial}
@@ -328,6 +333,28 @@ const styles = StyleSheet.create({
     color: '#9BE8CE',
     textAlign: 'center',
     marginTop: spacing.sm + 2,
+  },
+  competitionCard: {
+    width: '100%',
+    marginTop: spacing.sm + 2,
+    backgroundColor: 'rgba(18, 42, 36, 0.85)',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(122, 222, 194, 0.3)',
+    padding: spacing.sm + 2,
+    gap: 4,
+  },
+  competitionTitle: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#7ADEC2',
+  },
+  competitionText: {
+    fontFamily: fonts.sans,
+    fontSize: 11.5,
+    lineHeight: 16.5,
+    color: 'rgba(218, 238, 228, 0.88)',
   },
   actions: {
     width: '100%',
