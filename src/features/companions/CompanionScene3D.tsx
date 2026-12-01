@@ -1,12 +1,16 @@
 import { type ExpoWebGLRenderingContext, GLView } from 'expo-gl';
-import { memo, useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import * as THREE from 'three';
 
 import {
   CompanionSceneController,
   type CompanionSceneStateInput,
 } from './companionSceneController';
+import {
+  createNativeCompanionRenderer,
+  type NativeGLContextLike,
+  type NativeSceneRendererHandle,
+} from './nativeGl3DRenderer';
 import type { CompanionPoint, CompanionRuntimeState } from './types';
 
 export interface CompanionScene3DProps {
@@ -25,8 +29,11 @@ export interface CompanionScene3DProps {
 const TARGET_FRAME_INTERVAL_MS = 33; // ~30fps for smooth mobile animation & battery efficiency
 
 /**
- * Native iOS/Android Expo Go Three.js renderer using a single transparent expo-gl GLView
+ * Native iOS/Android Expo Go 3D renderer using a single transparent expo-gl GLView
  * hosting both 3D Luna & Sol + 3D sparkle/comet particle trails.
+ * Uses Three.js WebGL2 when supported, automatically falls back to NativeGLES2SceneRenderer
+ * (OpenGL ES 2.0 / WebGL 1 3D GPU shader renderer), and isolates all GL errors so the app
+ * can never crash if a device's GL context fails.
  */
 export const CompanionScene3D = memo(function CompanionScene3D({
   luna,
@@ -38,9 +45,11 @@ export const CompanionScene3D = memo(function CompanionScene3D({
   onLivePositions,
 }: CompanionScene3DProps) {
   const glRef = useRef<ExpoWebGLRenderingContext | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const rendererRef = useRef<NativeSceneRendererHandle | null>(null);
   const controllerRef = useRef<CompanionSceneController | null>(null);
   const rafRef = useRef<number>(0);
+  const hasFailedRef = useRef<boolean>(false);
+  const [rendererDisabled, setRendererDisabled] = useState(false);
 
   const latestInputRef = useRef<CompanionSceneStateInput>({
     luna,
@@ -71,21 +80,54 @@ export const CompanionScene3D = memo(function CompanionScene3D({
     }
   }, []);
 
+  const disposeResources = useCallback(() => {
+    stopLoop();
+    try {
+      rendererRef.current?.dispose();
+    } catch {
+      // Ignore cleanup errors if context is already lost.
+    }
+    try {
+      controllerRef.current?.dispose();
+    } catch {
+      // Ignore cleanup errors.
+    }
+    rendererRef.current = null;
+    controllerRef.current = null;
+    glRef.current = null;
+  }, [stopLoop]);
+
+  const disableAfterFailure = useCallback(() => {
+    hasFailedRef.current = true;
+    disposeResources();
+    setRendererDisabled(true);
+  }, [disposeResources]);
+
   const renderSingleFrame = useCallback(() => {
+    if (hasFailedRef.current) {
+      return;
+    }
     const gl = glRef.current;
     const renderer = rendererRef.current;
     const controller = controllerRef.current;
     if (!gl || !renderer || !controller) {
       return;
     }
-    controller.step(latestInputRef.current, 0);
-    renderer.render(controller.scene, controller.camera);
-    gl.endFrameEXP();
-    onLivePositionsRef.current?.(controller.getLivePositions());
-  }, []);
+    try {
+      controller.step(latestInputRef.current, 0);
+      renderer.render(controller.scene, controller.camera);
+      gl.endFrameEXP();
+      onLivePositionsRef.current?.(controller.getLivePositions());
+    } catch {
+      disableAfterFailure();
+    }
+  }, [disableAfterFailure]);
 
   const startLoop = useCallback(() => {
     stopLoop();
+    if (hasFailedRef.current) {
+      return;
+    }
     const gl = glRef.current;
     const renderer = rendererRef.current;
     const controller = controllerRef.current;
@@ -102,6 +144,10 @@ export const CompanionScene3D = memo(function CompanionScene3D({
     let lastPosSync = lastTime;
 
     const tick = () => {
+      if (hasFailedRef.current) {
+        rafRef.current = 0;
+        return;
+      }
       rafRef.current = requestAnimationFrame(tick);
       if (!isActiveRef.current || latestInputRef.current.reduceMotion) {
         return;
@@ -113,62 +159,92 @@ export const CompanionScene3D = memo(function CompanionScene3D({
       }
       lastTime = now;
 
-      controller.step(latestInputRef.current, elapsedMs / 1000);
-      renderer.render(controller.scene, controller.camera);
-      gl.endFrameEXP();
+      try {
+        controller.step(latestInputRef.current, elapsedMs / 1000);
+        renderer.render(controller.scene, controller.camera);
+        gl.endFrameEXP();
 
-      if (now - lastPosSync >= 180) {
-        lastPosSync = now;
-        onLivePositionsRef.current?.(controller.getLivePositions());
+        if (now - lastPosSync >= 180) {
+          lastPosSync = now;
+          onLivePositionsRef.current?.(controller.getLivePositions());
+        }
+      } catch {
+        disableAfterFailure();
       }
     };
 
     rafRef.current = requestAnimationFrame(tick);
-  }, [renderSingleFrame, stopLoop]);
+  }, [disableAfterFailure, renderSingleFrame, stopLoop]);
 
   const handleContextCreate = useCallback(
     (gl: ExpoWebGLRenderingContext) => {
+      if (hasFailedRef.current) {
+        return;
+      }
+
+      // Clean up any previous surface resources before initializing a new one.
+      disposeResources();
       glRef.current = gl;
 
-      // Shim minimal canvas properties Three.js expects on Expo GL context.
-      const mockCanvas = {
-        width: gl.drawingBufferWidth,
-        height: gl.drawingBufferHeight,
-        style: {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        clientWidth: latestInputRef.current.width,
-        clientHeight: latestInputRef.current.height,
-      } as unknown as HTMLCanvasElement;
+      let controller: CompanionSceneController;
+      try {
+        controller = new CompanionSceneController(latestInputRef.current);
+      } catch {
+        disableAfterFailure();
+        return;
+      }
 
-      const renderer = new THREE.WebGLRenderer({
-        canvas: mockCanvas,
-        context: gl as unknown as WebGLRenderingContext,
-        alpha: true,
-        antialias: false,
+      const initResult = createNativeCompanionRenderer({
+        gl: gl as unknown as NativeGLContextLike,
+        controller,
+        viewportWidth: latestInputRef.current.width,
+        viewportHeight: latestInputRef.current.height,
       });
-      renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
-      renderer.setClearColor(0x000000, 0);
 
-      const controller = new CompanionSceneController(latestInputRef.current);
-      rendererRef.current = renderer;
+      if (!initResult.ok) {
+        try {
+          controller.dispose();
+        } catch {
+          // Ignore cleanup errors.
+        }
+        disableAfterFailure();
+        return;
+      }
+
+      rendererRef.current = initResult.handle;
       controllerRef.current = controller;
+
+      try {
+        gl.endFrameEXP();
+      } catch {
+        disableAfterFailure();
+        return;
+      }
 
       startLoop();
     },
-    [startLoop],
+    [disableAfterFailure, disposeResources, startLoop],
   );
 
   useEffect(() => {
     const controller = controllerRef.current;
-    if (!controller) {
+    const renderer = rendererRef.current;
+    const gl = glRef.current;
+    if (!controller || !renderer || !gl || hasFailedRef.current) {
       return;
     }
+    renderer.setViewport(
+      gl.drawingBufferWidth || width,
+      gl.drawingBufferHeight || height,
+    );
     controller.resize(width, height);
     renderSingleFrame();
   }, [height, renderSingleFrame, width]);
 
   useEffect(() => {
+    if (hasFailedRef.current) {
+      return;
+    }
     if (isActive && !reduceMotion) {
       startLoop();
     } else {
@@ -179,14 +255,13 @@ export const CompanionScene3D = memo(function CompanionScene3D({
 
   useEffect(() => {
     return () => {
-      stopLoop();
-      controllerRef.current?.dispose();
-      rendererRef.current?.dispose();
-      controllerRef.current = null;
-      rendererRef.current = null;
-      glRef.current = null;
+      disposeResources();
     };
-  }, [stopLoop]);
+  }, [disposeResources]);
+
+  if (rendererDisabled) {
+    return null;
+  }
 
   return (
     <View style={styles.container} pointerEvents="none" accessible={false}>

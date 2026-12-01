@@ -1,5 +1,14 @@
 import { usePathname } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AccessibilityInfo,
   AppState,
@@ -30,6 +39,28 @@ import type {
   CompanionRuntimeState,
   ScreenBounds,
 } from './types';
+
+class CompanionSceneErrorBoundary extends Component<
+  { readonly children: ReactNode },
+  { readonly hasError: boolean }
+> {
+  override state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(): void {
+    // Isolate 3D renderer errors so navigation and core screens keep working.
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return null;
+    }
+    return this.props.children;
+  }
+}
 
 /**
  * Permanent root-level 3D overlay hosting Luna and Sol across the entire application.
@@ -315,23 +346,25 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
 
   return (
     <View style={styles.overlay} pointerEvents="box-none" accessible={false}>
-      <CompanionScene3D
-        luna={
-          reduceMotion
-            ? { ...companions.luna, animation: 'sitting', moveDurationMs: 0 }
-            : companions.luna
-        }
-        sol={
-          reduceMotion
-            ? { ...companions.sol, animation: 'idle_breathing', moveDurationMs: 0 }
-            : companions.sol
-        }
-        width={bounds.width}
-        height={bounds.height}
-        isActive={isRunning}
-        reduceMotion={reduceMotion}
-        onLivePositions={handleLivePositions}
-      />
+      <CompanionSceneErrorBoundary>
+        <CompanionScene3D
+          luna={
+            reduceMotion
+              ? { ...companions.luna, animation: 'sitting', moveDurationMs: 0 }
+              : companions.luna
+          }
+          sol={
+            reduceMotion
+              ? { ...companions.sol, animation: 'idle_breathing', moveDurationMs: 0 }
+              : companions.sol
+          }
+          width={bounds.width}
+          height={bounds.height}
+          isActive={isRunning}
+          reduceMotion={reduceMotion}
+          onLivePositions={handleLivePositions}
+        />
+      </CompanionSceneErrorBoundary>
 
       {canTapLuna ? (
         <Pressable

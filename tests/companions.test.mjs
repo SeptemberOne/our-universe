@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
 import {
   ALL_COMPANION_ANIMATION_STATES,
@@ -20,6 +21,11 @@ import {
   shortestAngleDelta,
   startTapFlyAway,
 } from '../src/features/companions/companionEngine.ts';
+import {
+  adaptExpoWebGL2Context,
+  createNativeCompanionRenderer,
+  isGenuineWebGL2Context,
+} from '../src/features/companions/nativeGl3DRenderer.ts';
 
 const IPHONE_390 = { width: 390, height: 844, topInset: 47, bottomInset: 34 };
 const IPHONE_360 = { width: 360, height: 844, topInset: 44, bottomInset: 34 };
@@ -184,4 +190,183 @@ test('tap fly-away lifecycle flies tapped companion off-screen, waits 3-7s, retu
   });
   assert.equal(settled.nextSelf.flightPhase, 'normal');
   assert.equal(settled.nextSelf.flightCurve, null);
+});
+
+function createMockExpoGLContext({ supportsWebGL2 = false, failShaderCompile = false } = {}) {
+  const stats = {
+    drawElementsCalls: 0,
+    drawArraysCalls: 0,
+    createdBuffers: 0,
+    deletedBuffers: 0,
+    deletedPrograms: 0,
+    deletedShaders: 0,
+  };
+
+  const gl = {
+    drawingBufferWidth: 780,
+    drawingBufferHeight: 1688,
+    supportsWebGL2,
+    VERTEX_SHADER: 0x8b31,
+    FRAGMENT_SHADER: 0x8b30,
+    COMPILE_STATUS: 0x8b81,
+    LINK_STATUS: 0x8b82,
+    ARRAY_BUFFER: 0x8892,
+    ELEMENT_ARRAY_BUFFER: 0x8893,
+    STATIC_DRAW: 0x88e4,
+    COLOR_BUFFER_BIT: 0x4000,
+    DEPTH_BUFFER_BIT: 0x0100,
+    DEPTH_TEST: 0x0b71,
+    LEQUAL: 0x0203,
+    CULL_FACE: 0x0b44,
+    BLEND: 0x0be2,
+    SRC_ALPHA: 0x0302,
+    ONE_MINUS_SRC_ALPHA: 0x0303,
+    FLOAT: 0x1406,
+    TRIANGLES: 0x0004,
+    UNSIGNED_SHORT: 0x1403,
+    ...(supportsWebGL2
+      ? {
+          createVertexArray: () => ({}),
+          bindVertexArray: () => {},
+          drawBuffers: () => {},
+        }
+      : {}),
+    createShader: () => (failShaderCompile ? null : {}),
+    shaderSource: () => {},
+    compileShader: () => {},
+    getShaderParameter: () => !failShaderCompile,
+    getShaderInfoLog: () => (failShaderCompile ? 'mock_compile_error' : ''),
+    deleteShader: () => {
+      stats.deletedShaders += 1;
+    },
+    createProgram: () => ({}),
+    attachShader: () => {},
+    linkProgram: () => {},
+    getProgramParameter: () => true,
+    getProgramInfoLog: () => '',
+    deleteProgram: () => {
+      stats.deletedPrograms += 1;
+    },
+    getAttribLocation: (_p, name) => (name === 'aPosition' ? 0 : 1),
+    getUniformLocation: (_p, name) => ({ name }),
+    createBuffer: () => {
+      stats.createdBuffers += 1;
+      return {};
+    },
+    deleteBuffer: () => {
+      stats.deletedBuffers += 1;
+    },
+    bindBuffer: () => {},
+    bufferData: () => {},
+    viewport: () => {},
+    clearColor: () => {},
+    depthMask: () => {},
+    clear: () => {},
+    enable: () => {},
+    disable: () => {},
+    depthFunc: () => {},
+    blendFunc: () => {},
+    useProgram: () => {},
+    uniformMatrix4fv: () => {},
+    uniformMatrix3fv: () => {},
+    uniform3f: () => {},
+    uniform1f: () => {},
+    enableVertexAttribArray: () => {},
+    vertexAttribPointer: () => {},
+    drawElements: () => {
+      stats.drawElementsCalls += 1;
+    },
+    drawArrays: () => {
+      stats.drawArraysCalls += 1;
+    },
+    endFrameEXP: () => {},
+  };
+
+  return { gl, stats };
+}
+
+test('native 3D companion renderer falls back to genuine OpenGL ES 2.0 3D on WebGL 1 and never crashes on GL failure', () => {
+  // Build a genuine Three.js 3D scene matching CompanionSceneController's geometry & material mix
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(0, IPHONE_390.width, 0, -IPHONE_390.height, -400, 400);
+  camera.position.set(0, 0, 220);
+
+  const bodyMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.62, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xb69ef5, emissive: 0x3b2678, emissiveIntensity: 0.35 }),
+  );
+  const wingMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 0.82, 10),
+    new THREE.MeshStandardMaterial({ color: 0x6be2f5, transparent: true, opacity: 0.8 }),
+  );
+  const crestMesh = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.13, 0),
+    new THREE.MeshStandardMaterial({ color: 0xf7d08a }),
+  );
+  const haloMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1.18, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xcbb9ff, transparent: true, opacity: 0.14, depthWrite: false }),
+  );
+  scene.add(bodyMesh, wingMesh, crestMesh, haloMesh);
+  const controller = { scene, camera };
+
+  // 1. WebGL 1 context (supportsWebGL2 === false): skips Three.js WebGL2, renders genuine 3D via native-gles2
+  const webgl1 = createMockExpoGLContext({ supportsWebGL2: false });
+  assert.equal(isGenuineWebGL2Context(webgl1.gl), false);
+
+  const webgl1Result = createNativeCompanionRenderer({
+    gl: webgl1.gl,
+    controller,
+    viewportWidth: IPHONE_390.width,
+    viewportHeight: IPHONE_390.height,
+    createThreeRenderer: () => {
+      throw new Error('THREE.WebGLRenderer: WebGL 1 is not supported since r163.');
+    },
+  });
+  assert.equal(webgl1Result.ok, true);
+  if (!webgl1Result.ok) return;
+  assert.equal(webgl1Result.handle.backend, 'native-gles2');
+  assert.equal(webgl1.stats.drawElementsCalls, 3, 'Expected indexed 3D sphere/cone mesh draw calls');
+  assert.equal(webgl1.stats.drawArraysCalls, 1, 'Expected non-indexed 3D octahedron draw call');
+
+  // Verify clean disposal releases every allocated GPU buffer & shader
+  webgl1Result.handle.dispose();
+  assert.equal(webgl1.stats.deletedBuffers, webgl1.stats.createdBuffers);
+  assert.equal(webgl1.stats.deletedPrograms, 1);
+  assert.equal(webgl1.stats.deletedShaders, 2);
+
+  // 2. WebGL 2 context where Three.js WebGLRenderer throws -> gracefully falls back to native-gles2
+  const webgl2 = createMockExpoGLContext({ supportsWebGL2: true });
+  assert.equal(isGenuineWebGL2Context(webgl2.gl), true);
+  const adapted = adaptExpoWebGL2Context(webgl2.gl);
+  assert.equal(typeof adapted.getContextAttributes, 'function');
+
+  const webgl2Fallback = createNativeCompanionRenderer({
+    gl: webgl2.gl,
+    controller,
+    viewportWidth: IPHONE_390.width,
+    viewportHeight: IPHONE_390.height,
+    createThreeRenderer: () => {
+      throw new Error('THREE.WebGLRenderer: WebGL 1 is not supported since r163.');
+    },
+  });
+  assert.equal(webgl2Fallback.ok, true);
+  if (!webgl2Fallback.ok) return;
+  assert.equal(webgl2Fallback.handle.backend, 'native-gles2');
+  webgl2Fallback.handle.dispose();
+
+  // 3. Broken GL context (shader creation fails) -> returns { ok: false } without throwing
+  const broken = createMockExpoGLContext({ supportsWebGL2: false, failShaderCompile: true });
+  const brokenResult = createNativeCompanionRenderer({
+    gl: broken.gl,
+    controller,
+    viewportWidth: IPHONE_390.width,
+    viewportHeight: IPHONE_390.height,
+  });
+  assert.equal(brokenResult.ok, false);
+
+  for (const m of [bodyMesh, wingMesh, crestMesh, haloMesh]) {
+    m.geometry.dispose();
+    m.material.dispose();
+  }
 });
