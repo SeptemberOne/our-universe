@@ -2,16 +2,25 @@ import { type ExpoWebGLRenderingContext, GLView } from 'expo-gl';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { loadNativeCompanionGlbRig } from './companionGlbNative';
 import {
   CompanionSceneController,
   type CompanionSceneStateInput,
 } from './companionSceneController';
 import {
   createNativeCompanionRenderer,
+  isGenuineWebGL2Context,
   type NativeGLContextLike,
   type NativeSceneRendererHandle,
 } from './nativeGl3DRenderer';
-import type { CompanionPoint, CompanionRuntimeState } from './types';
+import type { CompanionId, CompanionPoint, CompanionRuntimeState } from './types';
+
+const NATIVE_GLB_MODULES: Record<CompanionId, number> = {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  luna: require('../../../assets/models-native/luna.glb') as number,
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  sol: require('../../../assets/models-native/sol.glb') as number,
+};
 
 export interface CompanionScene3DProps {
   readonly luna: CompanionRuntimeState;
@@ -186,9 +195,18 @@ export const CompanionScene3D = memo(function CompanionScene3D({
       disposeResources();
       glRef.current = gl;
 
+      const useGlbModels = isGenuineWebGL2Context(gl);
       let controller: CompanionSceneController;
       try {
-        controller = new CompanionSceneController(latestInputRef.current);
+        controller = new CompanionSceneController(latestInputRef.current, {
+          enableGlbModels: useGlbModels,
+          loadGlbModel: (id) => loadNativeCompanionGlbRig(id, NATIVE_GLB_MODULES[id]),
+          onModelLoaded: () => {
+            if (!hasFailedRef.current && controllerRef.current === controller) {
+              renderSingleFrame();
+            }
+          },
+        });
       } catch {
         disableAfterFailure();
         return;
@@ -223,7 +241,7 @@ export const CompanionScene3D = memo(function CompanionScene3D({
 
       startLoop();
     },
-    [disableAfterFailure, disposeResources, startLoop],
+    [disableAfterFailure, disposeResources, renderSingleFrame, startLoop],
   );
 
   useEffect(() => {

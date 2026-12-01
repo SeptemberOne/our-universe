@@ -279,14 +279,14 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
+    paddingHorizontal: spacing.xs + 4,
+    paddingTop: spacing.xs + 4,
     paddingBottom: layout.bottomNavClearance,
     alignItems: 'center',
   },
   innerColumn: {
     width: '100%',
-    maxWidth: 720,
+    maxWidth: 1380,
     flex: 1,
   },
   topBar: {
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.sm,
-    marginBottom: spacing.md,
+    marginBottom: spacing.xs + 2,
   },
   topBarRight: {
     flexDirection: 'row',
@@ -323,18 +323,20 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
   albumStage: {
+    flex: 1,
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
   },
   albumTitleBlock: {
     alignItems: 'center',
-    gap: 2,
-    marginBottom: 2,
+    gap: 1,
+    marginBottom: 0,
   },
   albumTitle: {
     fontFamily: fonts.serif,
-    fontSize: 25,
-    lineHeight: 30,
+    fontSize: 21,
+    lineHeight: 25,
     color: '#F7EAD2',
     fontWeight: '700',
     letterSpacing: 0.4,

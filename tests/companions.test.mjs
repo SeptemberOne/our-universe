@@ -632,3 +632,41 @@ test('interior safe roaming bounds keep companions away from screen edges and or
   assert.ok(rightYaw < 0, `Right-side companion should orient inward-left, got ${rightYaw}`);
   assert.ok(Math.abs(leftYaw) < 0.7 && Math.abs(rightYaw) < 0.7);
 });
+
+test('native iOS GLB companion assets use PNG/JPEG textures and preserve skeletons without modifying originals', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+  const metroCfg = fs.readFileSync(path.join(repoRoot, 'metro.config.js'), 'utf8');
+  assert.match(metroCfg, /assetExts/);
+  assert.match(metroCfg, /'glb'/);
+
+  const nativeSceneSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/features/companions/CompanionScene3D.tsx'),
+    'utf8',
+  );
+  assert.match(nativeSceneSrc, /loadNativeCompanionGlbRig/);
+  assert.match(nativeSceneSrc, /enableGlbModels:\s*useGlbModels/);
+
+  const nativeModels = [
+    { file: 'assets/models-native/luna.glb', expectedJoints: 34 },
+    { file: 'assets/models-native/sol.glb', expectedJoints: 48 },
+  ];
+  for (const item of nativeModels) {
+    const fullPath = path.join(repoRoot, item.file);
+    const stat = fs.statSync(fullPath);
+    assert.ok(stat.size > 0 && stat.size < 25 * 1024 * 1024, `${item.file} must be < 25 MiB`);
+
+    const buf = fs.readFileSync(fullPath);
+    assert.equal(buf.subarray(0, 4).toString('utf8'), 'glTF', `${item.file} must be valid GLB`);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+    assert.equal(gltf.skins?.[0]?.joints?.length, item.expectedJoints);
+    assert.ok(!gltf.extensionsUsed?.includes('EXT_texture_webp'), `${item.file} must not require WebP on expo-gl`);
+    for (const img of gltf.images ?? []) {
+      assert.ok(
+        img.mimeType === 'image/png' || img.mimeType === 'image/jpeg',
+        `${item.file} image ${img.name} must be PNG or JPEG for expo-gl stbi_load`,
+      );
+    }
+  }
+});

@@ -539,6 +539,9 @@ export function createNativeCompanionRenderer(input: {
 
       threeRenderer.setSize(bufferWidth, bufferHeight, false);
       threeRenderer.setClearColor(0x000000, 0);
+      threeRenderer.outputColorSpace = THREE.SRGBColorSpace;
+      threeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+      threeRenderer.toneMappingExposure = 1.22;
       // Verify initial render succeeds before committing to the Three.js path.
       threeRenderer.render(controller.scene, controller.camera);
 

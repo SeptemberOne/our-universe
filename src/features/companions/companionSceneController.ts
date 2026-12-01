@@ -27,6 +27,7 @@ import type { CompanionId, CompanionPoint, CompanionRuntimeState } from './types
 
 export interface CompanionSceneControllerOptions {
   readonly enableGlbModels?: boolean;
+  readonly loadGlbModel?: (id: CompanionId) => Promise<GlbCompanionRig>;
   readonly onModelLoaded?: () => void;
 }
 
@@ -149,14 +150,20 @@ export class CompanionSceneController {
     this.step(initial, 0);
 
     if (this.enableGlbModels) {
-      void this.loadGlbCompanion('luna', options?.onModelLoaded);
-      void this.loadGlbCompanion('sol', options?.onModelLoaded);
+      void this.loadGlbCompanion('luna', options?.loadGlbModel, options?.onModelLoaded);
+      void this.loadGlbCompanion('sol', options?.loadGlbModel, options?.onModelLoaded);
     }
   }
 
-  private async loadGlbCompanion(id: CompanionId, onModelLoaded?: () => void): Promise<void> {
+  private async loadGlbCompanion(
+    id: CompanionId,
+    customLoader?: (id: CompanionId) => Promise<GlbCompanionRig>,
+    onModelLoaded?: () => void,
+  ): Promise<void> {
     try {
-      const rig = await loadCompanionGlbRig(id, COMPANION_GLB_URLS[id]);
+      const rig = customLoader
+        ? await customLoader(id)
+        : await loadCompanionGlbRig(id, COMPANION_GLB_URLS[id]);
       if (this.isDisposed) {
         rig.dispose();
         return;

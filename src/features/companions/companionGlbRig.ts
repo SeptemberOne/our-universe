@@ -93,6 +93,73 @@ function applyBoneQuatDelta(
 }
 
 /**
+ * Normalizes a parsed GLTF scene into a centered, scaled, bone-indexed companion rig.
+ * Shared identically between web and native iOS/Android GLB loaders.
+ */
+export function buildGlbCompanionRigFromScene(
+  id: CompanionId,
+  modelScene: THREE.Group,
+): GlbCompanionRig {
+  const root = new THREE.Group();
+  const modelPivot = new THREE.Group();
+  const boneMap = new Map<string, BoneRestPose>();
+
+  modelScene.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(modelScene);
+  const rawSize = new THREE.Vector3();
+  const rawCenter = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  rawBox.getCenter(rawCenter);
+
+  const safeHeight = rawSize.y > 0.01 ? rawSize.y : 1.7;
+  const baseScale = TARGET_NORMALIZED_HEIGHT / safeHeight;
+
+  modelScene.scale.setScalar(baseScale);
+  modelScene.position.set(
+    -rawCenter.x * baseScale,
+    -rawCenter.y * baseScale,
+    -rawCenter.z * baseScale,
+  );
+
+  modelScene.traverse((obj) => {
+    if (obj instanceof THREE.Bone) {
+      const key = normalizeBoneName(obj.name);
+      if (key && !boneMap.has(key)) {
+        boneMap.set(key, {
+          bone: obj,
+          restQuaternion: obj.quaternion.clone(),
+        });
+      }
+    }
+
+    if (obj instanceof THREE.SkinnedMesh || obj instanceof THREE.Mesh) {
+      obj.frustumCulled = false;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+    }
+  });
+
+  modelPivot.add(modelScene);
+  root.add(modelPivot);
+
+  return {
+    id,
+    root,
+    modelPivot,
+    modelScene,
+    bones: boneMap,
+    baseScale,
+    locomotion: createInitialLocomotionState(id, 0),
+    currentYawRad: 0,
+    currentPitchRad: 0,
+    currentRollRad: 0,
+    dispose: () => {
+      disposeObjectSubtree(modelScene);
+    },
+  };
+}
+
+/**
  * Loads an optimized rigged GLB companion model via Three.js GLTFLoader,
  * centers and scales it to match the scene unit height, and indexes bones
  * relative to their Blender rest quaternions for smooth skeletal animation.
@@ -102,65 +169,7 @@ export function loadCompanionGlbRig(id: CompanionId, url: string): Promise<GlbCo
     sharedLoader.load(
       url,
       (gltf) => {
-        const root = new THREE.Group();
-        const modelPivot = new THREE.Group();
-        const modelScene = gltf.scene;
-
-        const boneMap = new Map<string, BoneRestPose>();
-
-        modelScene.updateMatrixWorld(true);
-        const rawBox = new THREE.Box3().setFromObject(modelScene);
-        const rawSize = new THREE.Vector3();
-        const rawCenter = new THREE.Vector3();
-        rawBox.getSize(rawSize);
-        rawBox.getCenter(rawCenter);
-
-        const safeHeight = rawSize.y > 0.01 ? rawSize.y : 1.7;
-        const baseScale = TARGET_NORMALIZED_HEIGHT / safeHeight;
-
-        modelScene.scale.setScalar(baseScale);
-        modelScene.position.set(
-          -rawCenter.x * baseScale,
-          -rawCenter.y * baseScale,
-          -rawCenter.z * baseScale,
-        );
-
-        modelScene.traverse((obj) => {
-          if (obj instanceof THREE.Bone) {
-            const key = normalizeBoneName(obj.name);
-            if (key && !boneMap.has(key)) {
-              boneMap.set(key, {
-                bone: obj,
-                restQuaternion: obj.quaternion.clone(),
-              });
-            }
-          }
-
-          if (obj instanceof THREE.SkinnedMesh || obj instanceof THREE.Mesh) {
-            obj.frustumCulled = false;
-            obj.castShadow = false;
-            obj.receiveShadow = false;
-          }
-        });
-
-        modelPivot.add(modelScene);
-        root.add(modelPivot);
-
-        resolve({
-          id,
-          root,
-          modelPivot,
-          modelScene,
-          bones: boneMap,
-          baseScale,
-          locomotion: createInitialLocomotionState(id, 0),
-          currentYawRad: 0,
-          currentPitchRad: 0,
-          currentRollRad: 0,
-          dispose: () => {
-            disposeObjectSubtree(modelScene);
-          },
-        });
+        resolve(buildGlbCompanionRigFromScene(id, gltf.scene));
       },
       undefined,
       (err) => {

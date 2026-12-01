@@ -61,20 +61,34 @@ export function ScrapbookBook({
   const flipProgress = useSharedValue(0);
   const isTurning = turningDirection !== null;
 
-  // Compute responsive two-page spread dimensions fitting mobile phones and desktop cleanly.
+  // Compute responsive two-page spread dimensions filling ~92-95% of viewport width
+  // and most of the available vertical height on both desktop and iPhone.
   const dimensions = useMemo(() => {
-    const horizontalPadding = viewportWidth < 400 ? 20 : 36;
-    const maxBookWidth = Math.min(680, Math.max(300, viewportWidth - horizontalPadding));
-    const maxBookHeight = Math.min(480, Math.max(255, viewportHeight * 0.56));
+    const isNarrowMobile = viewportWidth < 520;
+    const targetBookWidth = isNarrowMobile
+      ? Math.max(316, Math.floor(viewportWidth * 0.94))
+      : Math.min(1340, Math.floor(viewportWidth * 0.93));
 
-    // Preserve classic open-book aspect (~1.38 width:height for a full 2-page spread)
-    const idealHeightFromWidth = maxBookWidth / 1.32;
-    const spreadHeight = Math.min(maxBookHeight, idealHeightFromWidth);
-    const spreadWidth = Math.min(maxBookWidth, spreadHeight * 1.38);
+    // Reserve vertical space for top header, compact title, turn controls, sync indicator, and bottom nav.
+    const reservedVerticalChrome = isNarrowMobile ? 236 : 206;
+    const availableHeight = Math.max(350, Math.floor(viewportHeight - reservedVerticalChrome));
 
-    const coverPadX = 9;
-    const coverPadY = 8;
-    const spineGap = 2;
+    let spreadWidth: number;
+    let spreadHeight: number;
+    if (isNarrowMobile) {
+      // Portrait two-page spread on phones: maximize height so photos are large and uncramped.
+      spreadWidth = targetBookWidth;
+      spreadHeight = Math.min(availableHeight, Math.floor(targetBookWidth * 1.32));
+    } else {
+      // Landscape two-page spread on tablet/desktop: fill available content area cleanly.
+      const maxDesktopHeight = Math.min(840, availableHeight);
+      spreadHeight = Math.min(maxDesktopHeight, Math.floor(targetBookWidth / 1.36));
+      spreadWidth = Math.min(targetBookWidth, Math.floor(spreadHeight * 1.56));
+    }
+
+    const coverPadX = isNarrowMobile ? 10 : 16;
+    const coverPadY = isNarrowMobile ? 9 : 14;
+    const spineGap = isNarrowMobile ? 8 : 14;
     const pageWidth = Math.floor((spreadWidth - coverPadX * 2 - spineGap) / 2);
     const pageHeight = Math.floor(spreadHeight - coverPadY * 2);
 
@@ -266,7 +280,7 @@ export function ScrapbookBook({
 
   return (
     <View style={styles.outer}>
-      {/* Open Book Surface with Drop Shadow & Linen Cover */}
+      {/* Open Book Surface with Drop Shadow, Layered Page Thickness & Linen/Leather Cover */}
       <View
         {...panResponder.panHandlers}
         style={[
@@ -279,7 +293,33 @@ export function ScrapbookBook({
           },
         ]}
       >
-        {/* Subtle stacked page-edge layers on outer sides */}
+        {/* Layered underlying page-stack thickness edges */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.pageStackUnderlayOuter,
+            {
+              top: dimensions.coverPadY - 3,
+              bottom: dimensions.coverPadY - 4,
+              left: dimensions.coverPadX - 4,
+              right: dimensions.coverPadX - 4,
+            },
+          ]}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.pageStackUnderlayInner,
+            {
+              top: dimensions.coverPadY - 1.5,
+              bottom: dimensions.coverPadY - 2,
+              left: dimensions.coverPadX - 2,
+              right: dimensions.coverPadX - 2,
+            },
+          ]}
+        />
+
+        {/* Open two-page spread */}
         <View style={styles.stackedPagesRow}>
           <View
             style={[
@@ -300,9 +340,15 @@ export function ScrapbookBook({
             />
           </View>
 
-          {/* Stitched central leather spine & velvet bookmark ribbon */}
+          {/* Stitched central leather spine */}
           <View style={[styles.centerBinding, { width: dimensions.spineGap }]}>
-            <View style={styles.spineThread} />
+            <View style={styles.spineCreaseLeft} />
+            <View style={styles.spineStitchTrack}>
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((idx) => (
+                <View key={idx} style={styles.spineStitchDash} />
+              ))}
+            </View>
+            <View style={styles.spineCreaseRight} />
           </View>
 
           <View
@@ -472,7 +518,7 @@ export function ScrapbookBook({
       </View>
 
       {/* Handcrafted subtle page navigation footer */}
-      <View style={styles.footerControls}>
+      <View style={[styles.footerControls, { maxWidth: Math.max(320, Math.min(dimensions.bookWidth, 640)) }]}>
         <Pressable
           onPress={() => triggerPageTurn('prev')}
           disabled={!canGoPrev}
@@ -527,40 +573,72 @@ export function ScrapbookBook({
 const styles = StyleSheet.create({
   outer: {
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   bookCover: {
     position: 'relative',
-    backgroundColor: '#4A2B1D',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#69412C',
-    shadowColor: '#0A0401',
-    shadowOpacity: 0.62,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 14,
+    backgroundColor: '#3B281B',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#6C4730',
+    shadowColor: '#060301',
+    shadowOpacity: 0.72,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 14 },
+    elevation: 18,
+  },
+  pageStackUnderlayOuter: {
+    position: 'absolute',
+    backgroundColor: '#CBB894',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(72, 48, 28, 0.55)',
+  },
+  pageStackUnderlayInner: {
+    position: 'absolute',
+    backgroundColor: '#DECBA7',
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: 'rgba(84, 58, 34, 0.45)',
   },
   stackedPagesRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
     flex: 1,
-    backgroundColor: '#3A2116',
+    backgroundColor: '#2E1A10',
     borderRadius: 6,
   },
   pageSideSlot: {
     position: 'relative',
   },
   centerBinding: {
-    backgroundColor: '#2E190F',
+    backgroundColor: '#2B180E',
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     zIndex: 12,
   },
-  spineThread: {
-    width: 1,
+  spineCreaseLeft: {
+    width: 1.5,
+    height: '100%',
+    backgroundColor: 'rgba(18, 9, 4, 0.72)',
+  },
+  spineStitchTrack: {
+    flex: 1,
     height: '92%',
-    backgroundColor: 'rgba(218, 190, 146, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+  spineStitchDash: {
+    width: 1.5,
+    height: '4.5%',
+    borderRadius: 1,
+    backgroundColor: 'rgba(226, 198, 154, 0.5)',
+  },
+  spineCreaseRight: {
+    width: 1.5,
+    height: '100%',
+    backgroundColor: 'rgba(18, 9, 4, 0.72)',
   },
   flipLayerHost: {
     position: 'absolute',

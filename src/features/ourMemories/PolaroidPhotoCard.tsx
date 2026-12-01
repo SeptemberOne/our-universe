@@ -33,27 +33,28 @@ function getFrameDimensions(
   pageWidth: number,
   pageHeight: number,
 ): { readonly width: number; readonly height: number } {
-  const maxCardW = pageWidth * 0.72;
-  const maxCardH = pageHeight * 0.37;
+  const isTallMobilePage = pageHeight > pageWidth * 1.45;
+  const maxCardW = pageWidth * (isTallMobilePage ? 0.84 : 0.78);
+  const maxCardH = pageHeight * (isTallMobilePage ? 0.42 : 0.43);
 
   if (variant === 'landscape') {
-    const width = Math.min(maxCardW, pageWidth * 0.68);
+    const width = Math.min(maxCardW, pageWidth * (isTallMobilePage ? 0.84 : 0.75));
     const height = Math.min(maxCardH, width * 0.86);
     return { width, height };
   }
   if (variant === 'tall') {
-    const height = Math.min(maxCardH, pageHeight * 0.36);
-    const width = Math.min(maxCardW * 0.88, height * 0.78);
+    const height = Math.min(maxCardH, pageHeight * 0.42);
+    const width = Math.min(maxCardW * 0.9, height * 0.78);
     return { width, height };
   }
   if (variant === 'square') {
-    const side = Math.min(maxCardW * 0.88, maxCardH * 0.94);
+    const side = Math.min(maxCardW * 0.92, maxCardH * 0.94);
     return { width: side, height: side * 1.1 };
   }
 
   // portrait
-  const height = Math.min(maxCardH, pageHeight * 0.35);
-  const width = Math.min(maxCardW * 0.92, height * 0.84);
+  const height = Math.min(maxCardH, pageHeight * 0.41);
+  const width = Math.min(maxCardW * 0.94, height * 0.84);
   return { width, height };
 }
 
@@ -93,12 +94,19 @@ export const PolaroidPhotoCard = memo(function PolaroidPhotoCard({
     onRequestUrlRefresh();
   }, [onRequestUrlRefresh]);
 
+  const scaleFactor = Math.max(0.95, Math.min(1.65, pageWidth / 210));
+  const framePad = Math.round(5 * scaleFactor);
+  const chinHeight = Math.round(16 * scaleFactor);
+  const dateFontSize = Math.round(9.5 * scaleFactor);
+  const tapeWidth = Math.round(44 * scaleFactor);
+  const tapeHeight = Math.round(13 * scaleFactor);
+
   const tapeLeft =
     slot.tapePlacement === 'top_left'
       ? 6
       : slot.tapePlacement === 'top_right'
-        ? cardWidth - 46
-        : (cardWidth - 42) / 2;
+        ? cardWidth - tapeWidth - 6
+        : (cardWidth - tapeWidth) / 2;
 
   return (
     <View
@@ -118,7 +126,15 @@ export const PolaroidPhotoCard = memo(function PolaroidPhotoCard({
         accessibilityRole="button"
         accessibilityLabel={t('ourMemories.photoCardAccessibility', { date: dateLabel })}
         accessibilityHint={t('ourMemories.photoCardHint')}
-        style={({ pressed }) => [styles.polaroidFrame, pressed && styles.polaroidPressed]}
+        style={({ pressed }) => [
+          styles.polaroidFrame,
+          {
+            paddingTop: framePad,
+            paddingHorizontal: framePad,
+            paddingBottom: Math.max(4, framePad - 1),
+          },
+          pressed && styles.polaroidPressed,
+        ]}
       >
         <View style={styles.photoWell}>
           <Image
@@ -145,8 +161,14 @@ export const PolaroidPhotoCard = memo(function PolaroidPhotoCard({
           <View style={styles.innerPhotoFrame} pointerEvents="none" />
         </View>
 
-        <View style={styles.chin}>
-          <Text style={styles.handwrittenDate} numberOfLines={1}>
+        <View style={[styles.chin, { height: chinHeight }]}>
+          <Text
+            style={[
+              styles.handwrittenDate,
+              { fontSize: dateFontSize, lineHeight: Math.round(dateFontSize * 1.25) },
+            ]}
+            numberOfLines={1}
+          >
             {dateLabel}
           </Text>
         </View>
@@ -159,15 +181,15 @@ export const PolaroidPhotoCard = memo(function PolaroidPhotoCard({
           styles.tapeAnchor,
           {
             left: tapeLeft,
-            top: -7,
+            top: -Math.round(tapeHeight * 0.52),
           },
         ]}
       >
         <WashiTapeStrip
           tone={slot.tapeTone}
           rotationDeg={slot.tapeRotationDeg}
-          width={42}
-          height={13}
+          width={tapeWidth}
+          height={tapeHeight}
         />
       </View>
     </View>
