@@ -95,9 +95,8 @@ export const PolaroidPhotoCard = memo(function PolaroidPhotoCard({
   }, [onRequestUrlRefresh]);
 
   const scaleFactor = Math.max(0.95, Math.min(1.65, pageWidth / 210));
-  const framePad = Math.round(5 * scaleFactor);
-  const chinHeight = Math.round(16 * scaleFactor);
-  const dateFontSize = Math.round(9.5 * scaleFactor);
+  const framePad = Math.round(5.5 * scaleFactor);
+  const bottomFramePad = Math.round(framePad * 1.9);
   const tapeWidth = Math.round(44 * scaleFactor);
   const tapeHeight = Math.round(13 * scaleFactor);
 
@@ -131,7 +130,7 @@ export const PolaroidPhotoCard = memo(function PolaroidPhotoCard({
           {
             paddingTop: framePad,
             paddingHorizontal: framePad,
-            paddingBottom: Math.max(4, framePad - 1),
+            paddingBottom: bottomFramePad,
           },
           pressed && styles.polaroidPressed,
         ]}
@@ -159,18 +158,6 @@ export const PolaroidPhotoCard = memo(function PolaroidPhotoCard({
           ) : null}
 
           <View style={styles.innerPhotoFrame} pointerEvents="none" />
-        </View>
-
-        <View style={[styles.chin, { height: chinHeight }]}>
-          <Text
-            style={[
-              styles.handwrittenDate,
-              { fontSize: dateFontSize, lineHeight: Math.round(dateFontSize * 1.25) },
-            ]}
-            numberOfLines={1}
-          >
-            {dateLabel}
-          </Text>
         </View>
       </Pressable>
 
@@ -252,20 +239,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.serif,
     fontSize: 16,
     color: '#8D6E4E',
-  },
-  chin: {
-    height: 15,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 2,
-  },
-  handwrittenDate: {
-    fontFamily: fonts.serif,
-    fontStyle: 'italic',
-    fontSize: 9,
-    lineHeight: 11,
-    color: '#5C4432',
-    letterSpacing: 0.2,
   },
   tapeAnchor: {
     position: 'absolute',
