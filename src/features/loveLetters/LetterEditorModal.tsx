@@ -111,7 +111,7 @@ export function LetterEditorModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        style={styles.backdrop}
+        style={styles.modalRoot}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.shell}>
@@ -213,9 +213,8 @@ export function LetterEditorModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
+  modalRoot: {
     flex: 1,
-    backgroundColor: 'rgba(7, 11, 26, 0.46)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,

@@ -707,4 +707,14 @@ test('Love Letters screen removes intro header and category filters, and editor 
   assert.doesNotMatch(lettersScreen, /FILTER_OPTIONS/);
   assert.doesNotMatch(editorModal, /LOVE_LETTER_TYPES/);
   assert.doesNotMatch(editorModal, /OPEN_WHEN_PRESETS/);
+
+  const readerModal = fs.readFileSync(
+    path.join(REPO_ROOT, 'src/features/loveLetters/LetterReaderModal.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(readerModal, /backdropScrim/);
+  assert.doesNotMatch(readerModal, /backdropFilter/);
+  assert.doesNotMatch(readerModal, /modalRoot:\s*\{[^}]*backgroundColor/);
+  assert.doesNotMatch(editorModal, /backdropFilter/);
+  assert.doesNotMatch(editorModal, /modalRoot:\s*\{[^}]*backgroundColor/);
 });

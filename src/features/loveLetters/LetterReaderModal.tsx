@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -100,15 +99,6 @@ export function LetterReaderModal({
     };
   });
 
-  const backdropAnimatedStyle = useAnimatedStyle(() => {
-    if (reduceMotion) {
-      return { opacity: 1 };
-    }
-    return {
-      opacity: interpolate(openProgress.value, [0, 0.7, 1], [0, 0.9, 1]),
-    };
-  });
-
   const letterAnimatedStyle = useAnimatedStyle(() => {
     if (reduceMotion) {
       return { opacity: 1 };
@@ -154,11 +144,7 @@ export function LetterReaderModal({
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
-      <View style={styles.backdropRoot}>
-        <Animated.View
-          style={[styles.backdropScrim, backdropAnimatedStyle]}
-          pointerEvents="none"
-        />
+      <View style={styles.modalRoot}>
         <View style={styles.shell}>
           <Animated.View style={[styles.envelopeFlap, flapAnimatedStyle]} pointerEvents="none">
             <View style={styles.waxSeal}>
@@ -344,23 +330,11 @@ export function LetterReaderModal({
 }
 
 const styles = StyleSheet.create({
-  backdropRoot: {
+  modalRoot: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,
-    position: 'relative',
-  },
-  backdropScrim: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(7, 11, 26, 0.42)',
-    ...(Platform.OS === 'web'
-      ? ({ backdropFilter: 'blur(4px)' } as Record<string, unknown>)
-      : null),
   },
   shell: {
     width: '100%',
