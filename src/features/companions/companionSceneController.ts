@@ -2,9 +2,11 @@ import * as THREE from 'three';
 
 import {
   COMPANION_HALF,
+  computeInwardViewerYaw,
   computeYawForVector,
   evaluateQuadraticBezier,
   evaluateQuadraticBezierTangent,
+  shortestAngleDelta,
 } from './companionEngine';
 import {
   COMPANION_GLB_URLS,
@@ -213,6 +215,7 @@ export class CompanionSceneController {
       this.lunaTrail,
       input.luna,
       safeDt,
+      input.width,
       input.reduceMotion,
     );
     this.updateOne(
@@ -222,6 +225,7 @@ export class CompanionSceneController {
       this.solTrail,
       input.sol,
       safeDt,
+      input.width,
       input.reduceMotion,
     );
 
@@ -236,6 +240,7 @@ export class CompanionSceneController {
     trail: ParticleTrail3D,
     state: CompanionRuntimeState,
     dtSec: number,
+    viewportWidth: number,
     reduceMotion: boolean,
   ): void {
     const track = this.tracks[id];
@@ -280,6 +285,20 @@ export class CompanionSceneController {
     if (reduceMotion || state.moveDurationMs <= 0) {
       track.currentX = state.targetX;
       track.currentY = state.targetY;
+      if (state.flightPhase === 'normal' && state.animation !== 'interacting' && state.animation !== 'looking_at_partner') {
+        const inwardYaw = computeInwardViewerYaw(
+          { x: track.currentX, y: track.currentY },
+          { width: viewportWidth },
+        );
+        // Respect gentle front-inward curiosity turns without ever turning out toward a screen boundary.
+        const actorCenterX = track.currentX + COMPANION_HALF;
+        const isOutward =
+          (actorCenterX < viewportWidth * 0.45 && state.targetYawRad < -0.05) ||
+          (actorCenterX > viewportWidth * 0.55 && state.targetYawRad > 0.05);
+        if (isOutward) {
+          dynamicYaw = inwardYaw;
+        }
+      }
     } else {
       const rawT = Math.min(1, track.elapsedMs / Math.max(1, state.moveDurationMs));
 
@@ -292,7 +311,17 @@ export class CompanionSceneController {
         track.currentY = pos.y;
 
         const tangent = evaluateQuadraticBezierTangent(state.flightCurve, easedT);
-        dynamicYaw = computeYawForVector(tangent.x, tangent.y, activeRig.currentYawRad);
+        const flightYaw = computeYawForVector(tangent.x, tangent.y, activeRig.currentYawRad);
+        if (state.flightPhase === 'returning' && rawT > 0.78) {
+          const settleBlend = (rawT - 0.78) / 0.22;
+          const inwardYaw = computeInwardViewerYaw(
+            { x: track.currentX, y: track.currentY },
+            { width: viewportWidth },
+          );
+          dynamicYaw = flightYaw + shortestAngleDelta(flightYaw, inwardYaw) * settleBlend;
+        } else {
+          dynamicYaw = flightYaw;
+        }
 
         // Emit subtle magical particle trail during flight.
         track.trailAccumSec += dtSec;
@@ -305,6 +334,18 @@ export class CompanionSceneController {
         const easedT = easeInOutCubic(rawT);
         track.currentX = track.startX + (state.targetX - track.startX) * easedT;
         track.currentY = track.startY + (state.targetY - track.startY) * easedT;
+
+        if (rawT > 0.8) {
+          // Turn naturally inward toward the screen center & viewer while decelerating to a stop.
+          const settleBlend = (rawT - 0.8) / 0.2;
+          const inwardYaw = computeInwardViewerYaw(
+            { x: track.currentX, y: track.currentY },
+            { width: viewportWidth },
+          );
+          dynamicYaw =
+            state.targetYawRad +
+            shortestAngleDelta(state.targetYawRad, inwardYaw) * settleBlend;
+        }
       }
     }
 

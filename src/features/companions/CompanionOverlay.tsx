@@ -25,11 +25,10 @@ import { useCompanionContext } from './CompanionContext';
 import {
   clampCompanionPoint,
   COMPANION_SIZE,
-  computeYawForVector,
+  computeInwardViewerYaw,
   createInitialCompanions,
   getCompanionName,
   getScreenBehaviorProfile,
-  pickSafeDestination,
   planNextCompanionStep,
   startTapFlyAway,
 } from './companionEngine';
@@ -155,7 +154,7 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
     };
   }, []);
 
-  // Re-clamp normal-phase positions smoothly when viewport dimensions change.
+  // Re-clamp and re-orient normal-phase positions smoothly when viewport dimensions or orientation change.
   useEffect(() => {
     setCompanions((prev) => {
       const clampActor = (actor: CompanionRuntimeState): CompanionRuntimeState => {
@@ -166,7 +165,15 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
         if (clamped.x === actor.targetX && clamped.y === actor.targetY) {
           return actor;
         }
-        return { ...actor, targetX: clamped.x, targetY: clamped.y, moveDurationMs: 0 };
+        const inwardYaw = computeInwardViewerYaw(clamped, bounds);
+        return {
+          ...actor,
+          targetX: clamped.x,
+          targetY: clamped.y,
+          facing: inwardYaw >= 0 ? 'right' : 'left',
+          targetYawRad: inwardYaw,
+          moveDurationMs: 0,
+        };
       };
       const nextLuna = clampActor(prev.luna);
       const nextSol = clampActor(prev.sol);
@@ -176,56 +183,6 @@ export const CompanionOverlay = memo(function CompanionOverlay() {
       return { luna: nextLuna, sol: nextSol };
     });
   }, [bounds]);
-
-  // Gently glide companions out of central content when entering edge-only screens.
-  useEffect(() => {
-    if (!profile.edgeOnly || reduceMotion) {
-      return;
-    }
-    setCompanions((prev) => {
-      const safeSpan = bounds.width - COMPANION_SIZE;
-      const centerMin = safeSpan * 0.2;
-      const centerMax = safeSpan * 0.8;
-
-      const adjustIfCentral = (actor: CompanionRuntimeState): CompanionRuntimeState => {
-        if (actor.flightPhase !== 'normal') {
-          return actor;
-        }
-        if (actor.targetX > centerMin && actor.targetX < centerMax) {
-          const edgeDest = pickSafeDestination({
-            bounds,
-            profile,
-            exclusionZones: zonesRef.current,
-          });
-          return {
-            ...actor,
-            x: actor.targetX,
-            y: actor.targetY,
-            targetX: edgeDest.x,
-            targetY: edgeDest.y,
-            facing: edgeDest.x >= actor.targetX ? 'right' : 'left',
-            targetYawRad: computeYawForVector(
-              edgeDest.x - actor.targetX,
-              edgeDest.y - actor.targetY,
-              actor.targetYawRad,
-            ),
-            animation: actor.id === 'luna' ? 'gentle_floating' : 'flying',
-            moveDurationMs: 1600,
-            holdDurationMs: 2800,
-            isInteractingWithPartner: false,
-          };
-        }
-        return actor;
-      };
-
-      const nextLuna = adjustIfCentral(prev.luna);
-      const nextSol = adjustIfCentral(prev.sol);
-      if (nextLuna === prev.luna && nextSol === prev.sol) {
-        return prev;
-      }
-      return { luna: nextLuna, sol: nextSol };
-    });
-  }, [bounds, pathname, profile, reduceMotion]);
 
   const isRunning = isAppActive && !reduceMotion && pathname !== '/auth';
 

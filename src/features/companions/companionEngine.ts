@@ -197,7 +197,8 @@ export function getScreenBehaviorProfile(pathname: string): ScreenBehaviorProfil
 }
 
 /**
- * Compute safe visible screen bounds (top-left coordinates for a companion box).
+ * Compute generous visible interior bounds (top-left coordinates for a companion box)
+ * keeping Luna and Sol comfortably away from all four screen boundaries.
  */
 export function getSafeMovementRect(bounds: ScreenBounds): {
   readonly minX: number;
@@ -205,15 +206,53 @@ export function getSafeMovementRect(bounds: ScreenBounds): {
   readonly minY: number;
   readonly maxY: number;
 } {
-  const padX = 8;
-  const minX = padX;
-  const maxX = Math.max(minX, bounds.width - COMPANION_SIZE - padX);
-  const minY = Math.max(12, bounds.topInset + 54);
+  const padX = Math.max(36, Math.round(bounds.width * 0.11));
+  const rawMaxX = bounds.width - COMPANION_SIZE - padX;
+  const fallbackPadX = Math.max(16, Math.floor((bounds.width - COMPANION_SIZE) / 2));
+  const minX = rawMaxX >= padX ? padX : fallbackPadX;
+  const maxX = Math.max(minX, rawMaxX);
+
+  const minY = Math.max(76, bounds.topInset + 72);
   const maxY = Math.max(
     minY,
-    bounds.height - COMPANION_SIZE - Math.max(bounds.bottomInset, 12) - BOTTOM_NAV_CLEARANCE,
+    bounds.height - COMPANION_SIZE - Math.max(bounds.bottomInset, 16) - BOTTOM_NAV_CLEARANCE - 24,
   );
   return { minX, maxX, minY, maxY };
+}
+
+export function isPointInSafeArea(point: CompanionPoint, bounds: ScreenBounds): boolean {
+  const safe = getSafeMovementRect(bounds);
+  return (
+    point.x >= safe.minX &&
+    point.x <= safe.maxX &&
+    point.y >= safe.minY &&
+    point.y <= safe.maxY
+  );
+}
+
+/**
+ * Compute a natural resting yaw pointing gently inward toward the screen center
+ * and viewer so companions never stop facing an outer screen boundary.
+ */
+export function computeInwardViewerYaw(
+  point: CompanionPoint,
+  bounds: Pick<ScreenBounds, 'width'>,
+  subtleOffsetRad = 0,
+): number {
+  const safeCenterX = bounds.width * 0.5;
+  const actorCenterX = point.x + COMPANION_HALF;
+  const halfSpan = Math.max(1, bounds.width * 0.5);
+  const inwardBias = Math.max(-0.48, Math.min(0.48, ((safeCenterX - actorCenterX) / halfSpan) * 0.52));
+
+  // If already biased left/right inward, keep any subtle curiosity offset within front-inward bounds.
+  const combined = inwardBias + subtleOffsetRad;
+  if (actorCenterX < safeCenterX - 18) {
+    return Math.max(0.05, Math.min(0.62, combined));
+  }
+  if (actorCenterX > safeCenterX + 18) {
+    return Math.min(-0.05, Math.max(-0.62, combined));
+  }
+  return Math.max(-0.45, Math.min(0.45, combined));
 }
 
 export function clampCompanionPoint(point: CompanionPoint, bounds: ScreenBounds): CompanionPoint {
@@ -248,95 +287,96 @@ export function isPointInExclusionZone(
 }
 
 /**
- * Generate an organic safe destination respecting screen atmosphere & exclusion zones.
+ * Generate a safe interior roaming destination weighted toward central/middle areas
+ * and nearby wandering steps, strictly rejecting edges and UI exclusion zones.
  */
 export function pickSafeDestination(input: {
   readonly bounds: ScreenBounds;
   readonly profile: ScreenBehaviorProfile;
   readonly exclusionZones: readonly ExclusionZone[];
+  readonly currentPos?: CompanionPoint;
   readonly random?: () => number;
 }): CompanionPoint {
   const rand = input.random ?? Math.random;
   const safe = getSafeMovementRect(input.bounds);
-  const spanX = Math.max(1, safe.maxX - safe.minX);
-  const spanY = Math.max(1, safe.maxY - safe.minY);
+  const spanX = Math.max(0, safe.maxX - safe.minX);
+  const spanY = Math.max(0, safe.maxY - safe.minY);
+  const interiorCenter: CompanionPoint = {
+    x: safe.minX + spanX * 0.5,
+    y: safe.minY + spanY * 0.48,
+  };
 
-  // Curated perimeter/corner perches frame screens cleanly without drifting over interactive controls.
-  const scenicPerches: readonly CompanionPoint[] = [
-    { x: safe.minX + 8, y: safe.minY + 28 },
-    { x: safe.maxX - 8, y: safe.minY + 28 },
-    { x: safe.minX + 6, y: safe.minY + spanY * 0.42 },
-    { x: safe.maxX - 6, y: safe.minY + spanY * 0.42 },
-    { x: safe.minX + 10, y: safe.maxY - 12 },
-    { x: safe.maxX - 10, y: safe.maxY - 12 },
-    { x: safe.minX + spanX * 0.24, y: safe.maxY - 10 },
-    { x: safe.minX + spanX * 0.76, y: safe.maxY - 10 },
-  ];
-
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  for (let attempt = 0; attempt < 18; attempt += 1) {
     let candidate: CompanionPoint;
 
-    if (attempt < 5 && (input.profile.edgeOnly || rand() < 0.72)) {
-      const perch = scenicPerches[Math.floor(rand() * scenicPerches.length)];
-      if (perch) {
-        const jitterX = (rand() - 0.5) * (input.profile.edgeOnly ? 14 : 28);
-        const jitterY = (rand() - 0.5) * 18;
-        candidate = { x: perch.x + jitterX, y: perch.y + jitterY };
-      } else {
-        candidate = { x: safe.minX + 8, y: safe.maxY - 12 };
-      }
-    } else if (input.profile.edgeOnly) {
-      const band = rand();
-      const edgeBandX = Math.min(34, spanX * 0.12);
-      const edgeBandY = Math.min(48, spanY * 0.13);
-
-      if (band < 0.36) {
-        candidate = {
-          x: safe.minX + rand() * edgeBandX,
-          y: safe.minY + rand() * spanY,
-        };
-      } else if (band < 0.72) {
-        candidate = {
-          x: safe.maxX - rand() * edgeBandX,
-          y: safe.minY + rand() * spanY,
-        };
-      } else if (band < 0.88) {
-        candidate = {
-          x: safe.minX + rand() * spanX,
-          y: safe.maxY - rand() * edgeBandY,
-        };
-      } else {
-        candidate = {
-          x: safe.minX + rand() * spanX,
-          y: safe.minY + rand() * edgeBandY,
-        };
-      }
-    } else {
-      const marginW = Math.min(64, spanX * 0.22);
-      const isLeft = rand() < 0.5;
+    if (input.currentPos && attempt < 11 && rand() < 0.65) {
+      // Short nearby flight/walk pulled gently toward the screen center for organic wandering.
+      const radius = 52 + rand() * 96;
+      const angle = rand() * Math.PI * 2;
+      const pulledX = input.currentPos.x + (interiorCenter.x - input.currentPos.x) * 0.22;
+      const pulledY = input.currentPos.y + (interiorCenter.y - input.currentPos.y) * 0.18;
       candidate = {
-        x: isLeft ? safe.minX + rand() * marginW : safe.maxX - rand() * marginW,
-        y: safe.minY + rand() * spanY,
+        x: pulledX + Math.cos(angle) * radius,
+        y: pulledY + Math.sin(angle) * (radius * 0.8),
+      };
+    } else {
+      // Triangular bell weighting strongly favors middle/interior coordinates over outer safe rims.
+      const wx = (rand() + rand()) * 0.5;
+      const wy = (rand() + rand()) * 0.5;
+      candidate = {
+        x: safe.minX + wx * spanX,
+        y: safe.minY + wy * spanY,
       };
     }
 
-    const clamped = clampCompanionPoint(candidate, input.bounds);
-    if (!isPointInExclusionZone(clamped, input.exclusionZones)) {
-      return clamped;
+    if (!isPointInSafeArea(candidate, input.bounds)) {
+      continue;
+    }
+
+    if (!isPointInExclusionZone(candidate, input.exclusionZones)) {
+      return candidate;
     }
   }
 
-  const fallbackCorner: CompanionPoint =
-    rand() < 0.5 ? { x: safe.minX, y: safe.maxY } : { x: safe.maxX, y: safe.maxY };
-  return clampCompanionPoint(fallbackCorner, input.bounds);
+  // Fallback scan across safe interior grid if central zones are occluded (never picks an outer screen edge).
+  for (const wy of [0.48, 0.25, 0.72, 0.04, 0.96, 0, 1]) {
+    for (const wx of [0.5, 0.28, 0.72, 0.08, 0.92, 0, 1]) {
+      const probe: CompanionPoint = {
+        x: safe.minX + wx * spanX,
+        y: safe.minY + wy * spanY,
+      };
+      if (!isPointInExclusionZone(probe, input.exclusionZones)) {
+        return probe;
+      }
+    }
+  }
+
+  // If no unobstructed spot is found, stay calmly at the current safe interior position.
+  if (input.currentPos) {
+    const safeCurrent = clampCompanionPoint(input.currentPos, input.bounds);
+    if (!isPointInExclusionZone(safeCurrent, input.exclusionZones)) {
+      return safeCurrent;
+    }
+    return safeCurrent;
+  }
+
+  return interiorCenter;
 }
 
 export function createInitialCompanions(
   bounds: ScreenBounds,
 ): { readonly luna: CompanionRuntimeState; readonly sol: CompanionRuntimeState } {
   const safe = getSafeMovementRect(bounds);
-  const lunaStart = clampCompanionPoint({ x: safe.minX + 6, y: safe.maxY - 24 }, bounds);
-  const solStart = clampCompanionPoint({ x: safe.maxX - 6, y: safe.minY + 34 }, bounds);
+  const spanX = Math.max(0, safe.maxX - safe.minX);
+  const spanY = Math.max(0, safe.maxY - safe.minY);
+  const lunaStart = clampCompanionPoint(
+    { x: safe.minX + spanX * 0.24, y: safe.minY + spanY * 0.66 },
+    bounds,
+  );
+  const solStart = clampCompanionPoint(
+    { x: safe.minX + spanX * 0.76, y: safe.minY + spanY * 0.26 },
+    bounds,
+  );
 
   return {
     luna: {
@@ -346,12 +386,12 @@ export function createInitialCompanions(
       targetX: lunaStart.x,
       targetY: lunaStart.y,
       facing: 'right',
-      targetYawRad: 0.38, // gentle three-quarter front right
+      targetYawRad: computeInwardViewerYaw(lunaStart, bounds),
       animation: 'gentle_floating',
       flightPhase: 'normal',
       flightCurve: null,
       lastExitEdge: null,
-      speedPxPerSec: 34,
+      speedPxPerSec: 30,
       moveDurationMs: 0,
       holdDurationMs: 3200,
       isInteractingWithPartner: false,
@@ -363,7 +403,7 @@ export function createInitialCompanions(
       targetX: solStart.x,
       targetY: solStart.y,
       facing: 'left',
-      targetYawRad: -0.42, // gentle three-quarter front left
+      targetYawRad: computeInwardViewerYaw(solStart, bounds),
       animation: 'idle_breathing',
       flightPhase: 'normal',
       flightCurve: null,
@@ -686,6 +726,7 @@ export function planNextCompanionStep(input: {
 
   if (self.flightPhase === 'returning') {
     const settled = clampCompanionPoint({ x: self.targetX, y: self.targetY }, bounds);
+    const inwardYaw = computeInwardViewerYaw(settled, bounds);
     return {
       nextSelf: {
         ...self,
@@ -693,12 +734,13 @@ export function planNextCompanionStep(input: {
         y: settled.y,
         targetX: settled.x,
         targetY: settled.y,
-        targetYawRad: self.facing === 'right' ? 0.35 : -0.35,
+        facing: inwardYaw >= 0 ? 'right' : 'left',
+        targetYawRad: inwardYaw,
         animation: self.id === 'sol' ? 'happy' : 'gentle_floating',
         flightPhase: 'normal',
         flightCurve: null,
         moveDurationMs: 0,
-        holdDurationMs: 1800 + Math.round(rand() * 1400),
+        holdDurationMs: 2200 + Math.round(rand() * 1400),
         isInteractingWithPartner: false,
       },
     };
@@ -721,7 +763,7 @@ export function planNextCompanionStep(input: {
           y: currentPos.y,
           targetX: currentPos.x,
           targetY: currentPos.y,
-          targetYawRad: self.facing === 'right' ? 0.3 : -0.3,
+          targetYawRad: computeInwardViewerYaw(currentPos, bounds),
           animation: calmAnim,
           flightPhase: 'normal',
           flightCurve: null,
@@ -773,12 +815,12 @@ export function planNextCompanionStep(input: {
   const roll = rand();
   const calmThreshold = Math.min(0.84, profile.calmWeight + (isLuna ? 0.08 : -0.06));
 
-  // 1. Quiet resting / observing in place with subtle natural 3D yaw turns.
+  // 1. Quiet resting / observing in place with subtle inward-facing 3D turns (never staring out an edge).
   if (roll < calmThreshold) {
     const sub = rand();
     let animation: CompanionAnimationState;
     let facing = self.facing;
-    let targetYawRad = (rand() - 0.5) * 1.1; // gentle front / three-quarter front angles
+    let targetYawRad = computeInwardViewerYaw(currentPos, bounds, (rand() - 0.5) * 0.24);
 
     if (sub < 0.22) {
       animation = 'idle_breathing';
@@ -788,21 +830,21 @@ export function planNextCompanionStep(input: {
       animation = 'sitting';
     } else if (sub < 0.68) {
       animation = isLuna || profile.atmosphere === 'letters' ? 'sleeping' : 'sitting';
-      targetYawRad = facing === 'right' ? 0.45 : -0.45;
+      targetYawRad = computeInwardViewerYaw(currentPos, bounds);
     } else if (sub < 0.8) {
       animation = 'looking_around';
-      targetYawRad = (rand() - 0.5) * Math.PI * 1.3; // can turn to side / three-quarter rear
+      targetYawRad = computeInwardViewerYaw(currentPos, bounds, (rand() - 0.5) * 0.44);
     } else if (sub < 0.91 && partnerIsPresent) {
       animation = 'looking_at_partner';
       facing = resolveFacing(currentPos.x, partner.targetX, self.facing);
       targetYawRad = computeYawForVector(
         partner.targetX - currentPos.x,
         partner.targetY - currentPos.y,
-        self.targetYawRad,
+        computeInwardViewerYaw(currentPos, bounds),
       );
     } else {
       animation = isLuna ? 'happy' : 'playful';
-      targetYawRad = 0;
+      targetYawRad = computeInwardViewerYaw(currentPos, bounds);
     }
 
     return {
@@ -824,7 +866,7 @@ export function planNextCompanionStep(input: {
     };
   }
 
-  // 2. Wander or approach partner with genuine 360° directional yaw.
+  // 2. Short natural roaming or intentional approach toward partner inside the safe interior.
   const wantsToVisitPartner =
     partnerIsPresent && roll < calmThreshold + (1 - calmThreshold) * 0.28;
   let destination: CompanionPoint;
@@ -839,23 +881,57 @@ export function planNextCompanionStep(input: {
       bounds,
     );
     destination = isPointInExclusionZone(rawNear, exclusionZones)
-      ? pickSafeDestination({ bounds, profile, exclusionZones, random: rand })
+      ? pickSafeDestination({
+          bounds,
+          profile,
+          exclusionZones,
+          currentPos,
+          random: rand,
+        })
       : rawNear;
   } else {
-    destination = pickSafeDestination({ bounds, profile, exclusionZones, random: rand });
+    destination = pickSafeDestination({
+      bounds,
+      profile,
+      exclusionZones,
+      currentPos,
+      random: rand,
+    });
   }
 
   const dx = destination.x - currentPos.x;
   const dy = destination.y - currentPos.y;
   const distance = Math.hypot(dx, dy);
-  const baseSpeed = (isLuna ? 30 : 48) * profile.speedMultiplier;
+
+  if (distance < 8) {
+    const calmYaw = computeInwardViewerYaw(currentPos, bounds);
+    return {
+      nextSelf: {
+        ...self,
+        x: currentPos.x,
+        y: currentPos.y,
+        targetX: currentPos.x,
+        targetY: currentPos.y,
+        facing: calmYaw >= 0 ? 'right' : 'left',
+        targetYawRad: calmYaw,
+        animation: isLuna ? 'gentle_floating' : 'idle_breathing',
+        flightPhase: 'normal',
+        flightCurve: null,
+        moveDurationMs: 0,
+        holdDurationMs: 2600 + Math.round(rand() * 1800),
+        isInteractingWithPartner: false,
+      },
+    };
+  }
+
+  const baseSpeed = (isLuna ? 30 : 46) * profile.speedMultiplier;
   const moveDurationMs = Math.max(
     1400,
-    Math.min(6200, Math.round((distance / Math.max(16, baseSpeed)) * 1000)),
+    Math.min(5800, Math.round((distance / Math.max(16, baseSpeed)) * 1000)),
   );
   const isVerticalHeavy = Math.abs(dy) > Math.abs(dx) * 0.9;
   const moveAnim: CompanionAnimationState =
-    isVerticalHeavy || distance > 185
+    isVerticalHeavy || distance > 170
       ? isLuna
         ? 'gentle_floating'
         : 'flying'
@@ -869,7 +945,7 @@ export function planNextCompanionStep(input: {
       targetX: destination.x,
       targetY: destination.y,
       facing: resolveFacing(currentPos.x, destination.x, self.facing),
-      targetYawRad: computeYawForVector(dx, dy, self.targetYawRad),
+      targetYawRad: computeYawForVector(dx, dy, computeInwardViewerYaw(destination, bounds)),
       animation: moveAnim,
       flightPhase: 'normal',
       flightCurve: null,

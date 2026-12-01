@@ -12,6 +12,7 @@ import {
   buildFlyAwayDeparture,
   buildReturnFlightState,
   clampCompanionPoint,
+  computeInwardViewerYaw,
   computeYawForVector,
   createInitialCompanions,
   evaluateQuadraticBezier,
@@ -19,6 +20,7 @@ import {
   getSafeMovementRect,
   getScreenBehaviorProfile,
   isPointInExclusionZone,
+  isPointInSafeArea,
   pickSafeDestination,
   planNextCompanionStep,
   shortestAngleDelta,
@@ -576,4 +578,57 @@ test('skeletal locomotion prevents foot sliding, blends gaits, adds anticipation
   assert.equal(rmPose.leftLegSwing, 0);
   assert.equal(rmPose.leftWingFlap, 0);
   assert.equal(rmPose.tailWaveBase, 0);
+});
+
+test('interior safe roaming bounds keep companions away from screen edges and orient them inward when stopping', () => {
+  const LANDSCAPE_844 = { width: 844, height: 390, topInset: 0, bottomInset: 21 };
+
+  for (const bounds of [IPHONE_390, IPHONE_360, LANDSCAPE_844]) {
+    const safe = getSafeMovementRect(bounds);
+    assert.ok(safe.minX >= 36, `Left margin must stay clear of edge (${safe.minX})`);
+    assert.ok(
+      safe.maxX <= bounds.width - COMPANION_SIZE - 36,
+      `Right margin must stay clear of edge (${safe.maxX})`,
+    );
+    assert.ok(safe.minY >= 76, `Top margin must stay clear (${safe.minY})`);
+
+    const profile = getScreenBehaviorProfile('/');
+    let seed = 0.27;
+    const detRand = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+
+    for (let i = 0; i < 20; i += 1) {
+      const dest = pickSafeDestination({
+        bounds,
+        profile,
+        exclusionZones: [],
+        currentPos: { x: safe.minX + (safe.maxX - safe.minX) * 0.5, y: safe.minY + 40 },
+        random: detRand,
+      });
+      assert.equal(isPointInSafeArea(dest, bounds), true);
+    }
+  }
+
+  // When all space is covered by an exclusion zone, stays at currentPos inside safe interior rather than escaping to edge
+  const safe390 = getSafeMovementRect(IPHONE_390);
+  const fullBlocker = { id: 'full', x: 0, y: 0, width: 390, height: 844 };
+  const currentInterior = { x: 165, y: 340 };
+  const held = pickSafeDestination({
+    bounds: IPHONE_390,
+    profile: getScreenBehaviorProfile('/'),
+    exclusionZones: [fullBlocker],
+    currentPos: currentInterior,
+    random: () => 0.4,
+  });
+  assert.deepEqual(held, clampCompanionPoint(currentInterior, IPHONE_390));
+  assert.ok(held.x >= safe390.minX && held.x <= safe390.maxX);
+
+  // Stopping orientation always faces inward toward screen center and viewer
+  const leftYaw = computeInwardViewerYaw({ x: safe390.minX, y: 320 }, IPHONE_390);
+  const rightYaw = computeInwardViewerYaw({ x: safe390.maxX, y: 320 }, IPHONE_390);
+  assert.ok(leftYaw > 0, `Left-side companion should orient inward-right, got ${leftYaw}`);
+  assert.ok(rightYaw < 0, `Right-side companion should orient inward-left, got ${rightYaw}`);
+  assert.ok(Math.abs(leftYaw) < 0.7 && Math.abs(rightYaw) < 0.7);
 });
