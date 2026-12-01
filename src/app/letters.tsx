@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { LetterEditorModal } from '@/features/loveLetters/LetterEditorModal';
@@ -487,21 +488,24 @@ export default function LoveLettersScreen() {
                 <Text style={styles.pillButtonText}>← {t('loveLetters.backLabel')}</Text>
               </Pressable>
 
-              {isConfigured && coupleId ? (
-                <Pressable
-                  onPress={() => void refreshLetters()}
-                  disabled={lettersStatus === 'loading'}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('loveLetters.refreshAccessibility')}
-                  style={({ pressed }) => [
-                    styles.pillButton,
-                    lettersStatus === 'loading' && styles.disabledPill,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.pillButtonText}>↻ {t('loveLetters.refreshLabel')}</Text>
-                </Pressable>
-              ) : null}
+              <View style={styles.topBarRight}>
+                <AmbientMusicButton />
+                {isConfigured && coupleId ? (
+                  <Pressable
+                    onPress={() => void refreshLetters()}
+                    disabled={lettersStatus === 'loading'}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('loveLetters.refreshAccessibility')}
+                    style={({ pressed }) => [
+                      styles.pillButton,
+                      lettersStatus === 'loading' && styles.disabledPill,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={styles.pillButtonText}>↻ {t('loveLetters.refreshLabel')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
 
             {bodyContent}
@@ -567,7 +571,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.lg,
     gap: spacing.md,
-    paddingRight: 46,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
   },
   pillButton: {
     minHeight: layout.minTouchTarget,

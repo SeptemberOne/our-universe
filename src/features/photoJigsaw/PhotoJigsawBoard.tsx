@@ -18,6 +18,7 @@ import {
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { OrbitBadge } from '@/components/OrbitBadge';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
 import {
   StarRewardBanner,
@@ -618,20 +619,23 @@ export function PhotoJigsawBoard({
           <Text style={styles.actionPillText}>← {t('photoJigsaw.backLabel')}</Text>
         </Pressable>
 
-        {phase === 'playing' ? (
-          <Pressable
-            onPress={handleRestart}
-            accessibilityRole="button"
-            accessibilityLabel={t('photoJigsaw.restartAccessibility')}
-            style={({ pressed }) => [
-              styles.actionPill,
-              styles.resetPill,
-              pressed && styles.actionPillPressed,
-            ]}
-          >
-            <Text style={styles.resetPillText}>↻ {t('photoJigsaw.restartLabel')}</Text>
-          </Pressable>
-        ) : null}
+        <View style={styles.topBarRight}>
+          <AmbientMusicButton />
+          {phase === 'playing' ? (
+            <Pressable
+              onPress={handleRestart}
+              accessibilityRole="button"
+              accessibilityLabel={t('photoJigsaw.restartAccessibility')}
+              style={({ pressed }) => [
+                styles.actionPill,
+                styles.resetPill,
+                pressed && styles.actionPillPressed,
+              ]}
+            >
+              <Text style={styles.resetPillText}>↻ {t('photoJigsaw.restartLabel')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {activePhotoFailed ? (
@@ -1073,6 +1077,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.lg,
     gap: spacing.md,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
   },
   actionPill: {
     minHeight: layout.minTouchTarget,

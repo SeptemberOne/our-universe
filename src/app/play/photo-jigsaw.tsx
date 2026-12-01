@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import {
@@ -134,6 +135,8 @@ export default function PhotoJigsawScreen() {
         >
           <Text style={styles.actionPillText}>← {t('photoJigsaw.backLabel')}</Text>
         </Pressable>
+
+        <AmbientMusicButton />
       </View>
 
       {card}
@@ -302,7 +305,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.lg,
     gap: spacing.md,
-    paddingRight: 46,
   },
   actionPill: {
     minHeight: layout.minTouchTarget,

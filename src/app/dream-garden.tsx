@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { DreamGardenBackdrop } from '@/features/dreamGarden/DreamGardenBackdrop';
@@ -274,6 +275,8 @@ export default function DreamGardenScreen() {
         >
           <Text style={styles.actionPillText}>← {t('dreamGarden.backLabel')}</Text>
         </Pressable>
+
+        <AmbientMusicButton />
       </View>
 
       {card}
@@ -377,11 +380,14 @@ export default function DreamGardenScreen() {
             <Text style={styles.actionPillText}>← {t('dreamGarden.backLabel')}</Text>
           </Pressable>
 
-          <View style={styles.starBalancePill} accessibilityLiveRegion="polite">
-            <Text style={styles.starSymbol}>★</Text>
-            <Text style={styles.starBalanceText}>
-              {t('dreamGarden.starBalanceValue', { count: starBalance })}
-            </Text>
+          <View style={styles.topBarRight}>
+            <AmbientMusicButton />
+            <View style={styles.starBalancePill} accessibilityLiveRegion="polite">
+              <Text style={styles.starSymbol}>★</Text>
+              <Text style={styles.starBalanceText}>
+                {t('dreamGarden.starBalanceValue', { count: starBalance })}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -787,7 +793,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
-    paddingRight: 46,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
   },
   actionPill: {
     minHeight: layout.minTouchTarget,

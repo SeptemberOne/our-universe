@@ -10,7 +10,6 @@ import { BottomNavBar } from '@/components/BottomNavBar';
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
-import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { AmbientMusicProvider } from '@/features/ambientMusic/AmbientMusicContext';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
 import { resolveProtectedRoute } from '@/features/auth/routeGuard';
@@ -59,9 +58,6 @@ function AuthNavigationShell() {
       />
       {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
         <CompanionOverlay />
-      ) : null}
-      {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
-        <AmbientMusicButton />
       ) : null}
       {!showSessionLoader && !showSessionError && (!isConfigured || authStatus === 'authenticated') ? (
         <BottomNavBar />

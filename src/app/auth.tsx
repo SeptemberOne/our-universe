@@ -18,6 +18,7 @@ import { CelestialCard } from '@/components/CelestialCard';
 import { CelestialInput } from '@/components/CelestialInput';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { OrbitBadge } from '@/components/OrbitBadge';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { validateAuthInput, type AuthMode } from '@/features/auth/validation';
 import { getAppLanguage, setAppLanguage, type AppLanguage } from '@/i18n';
@@ -109,11 +110,14 @@ export default function AuthScreen() {
             <View style={styles.innerColumn}>
               <View style={styles.topBar}>
                 <OrbitBadge label={t('auth.badge')} tone="subtle" />
-                <LanguageToggle
-                  currentLanguage={currentLanguage}
-                  onSelectLanguage={handleSelectLanguage}
-                  groupAccessibilityLabel={t('language.groupLabel')}
-                />
+                <View style={styles.topBarRight}>
+                  <AmbientMusicButton />
+                  <LanguageToggle
+                    currentLanguage={currentLanguage}
+                    onSelectLanguage={handleSelectLanguage}
+                    groupAccessibilityLabel={t('language.groupLabel')}
+                  />
+                </View>
               </View>
 
               <View style={styles.header}>
@@ -259,6 +263,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.xxl,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
   },
   header: {
     alignItems: 'center',

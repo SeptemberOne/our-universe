@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialCard } from '@/components/CelestialCard';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
   GAME_STAR_REWARDS,
@@ -73,6 +74,7 @@ export default function GamesHubScreen() {
         >
           <View style={styles.innerColumn}>
             <View style={styles.topRow}>
+              <AmbientMusicButton />
               <Pressable
                 onPress={() => {
                   router.push('/dream-garden');
@@ -181,7 +183,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.md,
     gap: spacing.sm,
-    paddingRight: 46,
   },
   starPill: {
     flexDirection: 'row',

@@ -8,6 +8,7 @@ import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { OrbitBadge } from '@/components/OrbitBadge';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
@@ -224,18 +225,21 @@ function MemoryMatchBoard({
           <Text style={styles.actionPillText}>← {t('memoryMatch.backLabel')}</Text>
         </Pressable>
 
-        <Pressable
-          onPress={handleReset}
-          accessibilityRole="button"
-          accessibilityLabel={t('memoryMatch.resetAccessibility')}
-          style={({ pressed }) => [
-            styles.actionPill,
-            styles.resetPill,
-            pressed && styles.actionPillPressed,
-          ]}
-        >
-          <Text style={styles.resetPillText}>↻ {t('memoryMatch.resetLabel')}</Text>
-        </Pressable>
+        <View style={styles.topBarRight}>
+          <AmbientMusicButton />
+          <Pressable
+            onPress={handleReset}
+            accessibilityRole="button"
+            accessibilityLabel={t('memoryMatch.resetAccessibility')}
+            style={({ pressed }) => [
+              styles.actionPill,
+              styles.resetPill,
+              pressed && styles.actionPillPressed,
+            ]}
+          >
+            <Text style={styles.resetPillText}>↻ {t('memoryMatch.resetLabel')}</Text>
+          </Pressable>
+        </View>
       </View>
 
       <CelestialCard style={styles.statsCard}>
@@ -476,6 +480,8 @@ export default function MemoryMatchScreen() {
           >
             <Text style={styles.actionPillText}>← {t('memoryMatch.backLabel')}</Text>
           </Pressable>
+
+          <AmbientMusicButton />
         </View>
 
         <View style={styles.header}>
@@ -515,6 +521,8 @@ export default function MemoryMatchScreen() {
           >
             <Text style={styles.actionPillText}>← {t('memoryMatch.backLabel')}</Text>
           </Pressable>
+
+          <AmbientMusicButton />
         </View>
 
         <View style={styles.header}>
@@ -547,6 +555,8 @@ export default function MemoryMatchScreen() {
           >
             <Text style={styles.actionPillText}>← {t('memoryMatch.backLabel')}</Text>
           </Pressable>
+
+          <AmbientMusicButton />
         </View>
 
         <View style={styles.header}>
@@ -584,6 +594,8 @@ export default function MemoryMatchScreen() {
           >
             <Text style={styles.actionPillText}>← {t('memoryMatch.backLabel')}</Text>
           </Pressable>
+
+          <AmbientMusicButton />
         </View>
 
         <View style={styles.header}>
@@ -626,6 +638,8 @@ export default function MemoryMatchScreen() {
           >
             <Text style={styles.actionPillText}>← {t('memoryMatch.backLabel')}</Text>
           </Pressable>
+
+          <AmbientMusicButton />
         </View>
 
         <View style={styles.header}>
@@ -659,6 +673,8 @@ export default function MemoryMatchScreen() {
           >
             <Text style={styles.actionPillText}>← {t('memoryMatch.backLabel')}</Text>
           </Pressable>
+
+          <AmbientMusicButton />
         </View>
 
         <View style={styles.header}>
@@ -753,7 +769,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.lg,
     gap: spacing.md,
-    paddingRight: 46,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
   },
   actionPill: {
     minHeight: layout.minTouchTarget,

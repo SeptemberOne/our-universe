@@ -20,6 +20,7 @@ import { CelestialCard } from '@/components/CelestialCard';
 import { CelestialInput } from '@/components/CelestialInput';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { OrbitBadge } from '@/components/OrbitBadge';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import {
@@ -327,11 +328,14 @@ export default function CoupleSpaceScreen() {
                   ) : null}
                 </View>
 
-                <LanguageToggle
-                  currentLanguage={currentLanguage}
-                  onSelectLanguage={handleSelectLanguage}
-                  groupAccessibilityLabel={t('language.groupLabel')}
-                />
+                <View style={styles.topActions}>
+                  <AmbientMusicButton />
+                  <LanguageToggle
+                    currentLanguage={currentLanguage}
+                    onSelectLanguage={handleSelectLanguage}
+                    groupAccessibilityLabel={t('language.groupLabel')}
+                  />
+                </View>
               </View>
 
               <View style={styles.header}>
@@ -646,7 +650,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
-    paddingRight: 46,
     marginBottom: spacing.xl,
   },
   topActions: {

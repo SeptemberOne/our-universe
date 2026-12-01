@@ -10,15 +10,13 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { useAmbientMusic } from './AmbientMusicContext';
-import { colors, spacing } from '@/theme/tokens';
+import { colors } from '@/theme/tokens';
 
 export function AmbientMusicButton() {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion() ?? false;
   const { visualState, toggleMusic } = useAmbientMusic();
 
@@ -80,119 +78,103 @@ export function AmbientMusicButton() {
       : '#A4A2BF';
 
   return (
-    <View
-      pointerEvents="box-none"
-      style={[
-        styles.wrapper,
-        {
-          top: Math.max(insets.top, 10) + 3,
-          right: spacing.lg,
-        },
-      ]}
-    >
-      <View style={styles.buttonAnchor}>
-        {isActive || isPendingTap ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.activeHalo,
-              isActive ? styles.activeHaloPlaying : styles.activeHaloPending,
-              animatedHaloStyle,
-            ]}
-          />
-        ) : null}
-
-        <Pressable
-          onPress={handlePress}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel}
-          accessibilityHint={accessibilityHint}
-          accessibilityState={{ selected: isActive || isPendingTap }}
-          testID="ambient-music-toggle"
-          style={({ pressed }) => [
-            styles.button,
-            isActive
-              ? styles.buttonPlaying
-              : isPendingTap
-                ? styles.buttonPending
-                : styles.buttonMuted,
-            pressed && styles.buttonPressed,
+    <View style={styles.buttonAnchor}>
+      {isActive || isPendingTap ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.activeHalo,
+            isActive ? styles.activeHaloPlaying : styles.activeHaloPending,
+            animatedHaloStyle,
           ]}
-        >
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" aria-hidden>
-            <Path
-              d="M9.5 16.5V6.6C9.5 6.08 9.86 5.63 10.36 5.51L17.9 3.7C18.54 3.55 19.15 4.04 19.15 4.7V14.7"
-              stroke={noteStrokeColor}
-              strokeWidth={1.85}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <Path
-              d="M9.5 9.1L19.15 6.8"
-              stroke={noteStrokeColor}
-              strokeWidth={1.65}
-              strokeLinecap="round"
-            />
-            <Circle
-              cx={7.2}
-              cy={17.3}
-              r={2.55}
-              fill={isActive ? noteStrokeColor : 'none'}
-              fillOpacity={isActive ? 0.28 : 0}
-              stroke={noteStrokeColor}
-              strokeWidth={1.85}
-            />
-            <Circle
-              cx={16.85}
-              cy={15.5}
-              r={2.55}
-              fill={isActive ? noteStrokeColor : 'none'}
-              fillOpacity={isActive ? 0.28 : 0}
-              stroke={noteStrokeColor}
-              strokeWidth={1.85}
-            />
-            {!isActive ? (
-              <Line
-                x1={4.2}
-                y1={4.4}
-                x2={19.8}
-                y2={20}
-                stroke={isPendingTap ? colors.accent.starlight : '#C8C5DF'}
-                strokeWidth={1.9}
-                strokeLinecap="round"
-              />
-            ) : null}
-          </Svg>
+        />
+      ) : null}
 
-          <View
-            style={[
-              styles.stateDot,
-              isActive
-                ? styles.stateDotPlaying
-                : isPendingTap
-                  ? styles.stateDotPending
-                  : styles.stateDotMuted,
-            ]}
+      <Pressable
+        onPress={handlePress}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ selected: isActive || isPendingTap }}
+        testID="ambient-music-toggle"
+        style={({ pressed }) => [
+          styles.button,
+          isActive
+            ? styles.buttonPlaying
+            : isPendingTap
+              ? styles.buttonPending
+              : styles.buttonMuted,
+          pressed && styles.buttonPressed,
+        ]}
+      >
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" aria-hidden>
+          <Path
+            d="M9.5 16.5V6.6C9.5 6.08 9.86 5.63 10.36 5.51L17.9 3.7C18.54 3.55 19.15 4.04 19.15 4.7V14.7"
+            stroke={noteStrokeColor}
+            strokeWidth={1.85}
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
-        </Pressable>
-      </View>
+          <Path
+            d="M9.5 9.1L19.15 6.8"
+            stroke={noteStrokeColor}
+            strokeWidth={1.65}
+            strokeLinecap="round"
+          />
+          <Circle
+            cx={7.2}
+            cy={17.3}
+            r={2.55}
+            fill={isActive ? noteStrokeColor : 'none'}
+            fillOpacity={isActive ? 0.28 : 0}
+            stroke={noteStrokeColor}
+            strokeWidth={1.85}
+          />
+          <Circle
+            cx={16.85}
+            cy={15.5}
+            r={2.55}
+            fill={isActive ? noteStrokeColor : 'none'}
+            fillOpacity={isActive ? 0.28 : 0}
+            stroke={noteStrokeColor}
+            strokeWidth={1.85}
+          />
+          {!isActive ? (
+            <Line
+              x1={4.2}
+              y1={4.4}
+              x2={19.8}
+              y2={20}
+              stroke={isPendingTap ? colors.accent.starlight : '#C8C5DF'}
+              strokeWidth={1.9}
+              strokeLinecap="round"
+            />
+          ) : null}
+        </Svg>
+
+        <View
+          style={[
+            styles.stateDot,
+            isActive
+              ? styles.stateDotPlaying
+              : isPendingTap
+                ? styles.stateDotPending
+                : styles.stateDotMuted,
+          ]}
+        />
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    zIndex: 60,
-    alignItems: 'flex-end',
-    gap: 6,
-  },
   buttonAnchor: {
     width: 38,
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   activeHalo: {
     position: 'absolute',

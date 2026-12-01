@@ -17,6 +17,7 @@ import { CelestialCard } from '@/components/CelestialCard';
 import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { OrbitBadge } from '@/components/OrbitBadge';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { GAME_STAR_REWARDS } from '@/features/dreamGarden/dreamGardenLogic';
@@ -201,7 +202,7 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.innerColumn}>
-            {/* Top Bar: Couple Space Pill + Language Toggle */}
+            {/* Top Bar: Couple Space Pill + Ambient Music + Language Toggle */}
             <View style={styles.topBar}>
               <Pressable
                 onPress={handleOpenCoupleSpace}
@@ -219,11 +220,14 @@ export default function HomeScreen() {
                 <View style={styles.coupleStatusDot} />
               </Pressable>
 
-              <LanguageToggle
-                currentLanguage={currentLanguage}
-                onSelectLanguage={handleSelectLanguage}
-                groupAccessibilityLabel={t('language.groupLabel')}
-              />
+              <View style={styles.topBarRight}>
+                <AmbientMusicButton />
+                <LanguageToggle
+                  currentLanguage={currentLanguage}
+                  onSelectLanguage={handleSelectLanguage}
+                  groupAccessibilityLabel={t('language.groupLabel')}
+                />
+              </View>
             </View>
 
             {/* Celestial Hero */}
@@ -438,14 +442,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingRight: 46,
     marginBottom: spacing.xl,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
   },
   couplePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs + 2,
-    maxWidth: '48%',
+    flexShrink: 1,
+    minWidth: 0,
     minHeight: layout.minTouchTarget - 4,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,

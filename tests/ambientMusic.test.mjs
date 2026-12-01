@@ -125,8 +125,12 @@ test('track assets, metadata, button, and localization keys are connected cleanl
     'utf8',
   );
   assert.doesNotMatch(buttonSource, /assetPendingHint|showMissingHint/);
+  assert.doesNotMatch(buttonSource, /useSafeAreaInsets/);
 
   const rootLayoutSource = fs.readFileSync(path.resolve('src/app/_layout.tsx'), 'utf8');
   assert.match(rootLayoutSource, /AmbientMusicProvider/);
-  assert.match(rootLayoutSource, /AmbientMusicButton/);
+  assert.doesNotMatch(rootLayoutSource, /<AmbientMusicButton\s*\/>/);
+
+  const homeSource = fs.readFileSync(path.resolve('src/app/index.tsx'), 'utf8');
+  assert.match(homeSource, /<AmbientMusicButton\s*\/>\s*<LanguageToggle/);
 });

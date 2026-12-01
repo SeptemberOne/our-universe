@@ -19,6 +19,7 @@ import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { formatFileSize } from '@/features/photos/photoLogic';
@@ -223,11 +224,14 @@ export default function PhotoLibraryScreen() {
                 ) : null}
               </View>
 
-              <LanguageToggle
-                currentLanguage={currentLanguage}
-                onSelectLanguage={handleSelectLanguage}
-                groupAccessibilityLabel={t('language.groupLabel')}
-              />
+              <View style={styles.topActions}>
+                <AmbientMusicButton />
+                <LanguageToggle
+                  currentLanguage={currentLanguage}
+                  onSelectLanguage={handleSelectLanguage}
+                  groupAccessibilityLabel={t('language.groupLabel')}
+                />
+              </View>
             </View>
 
             {couple && status === 'loaded' ? (
@@ -472,7 +476,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
-    paddingRight: 46,
     marginBottom: spacing.xl,
   },
   topActions: {
