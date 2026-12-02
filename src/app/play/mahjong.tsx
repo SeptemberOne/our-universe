@@ -21,7 +21,6 @@ import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
 import type { StarRewardBannerState } from '@/features/dreamGarden/StarRewardBanner';
 import { MahjongBoard } from '@/features/mahjong/MahjongBoard';
 import {
-  didPlayerBeatSpirit,
   getSpiritTurnDurations,
   type MahjongTurnPhase,
   pickSpiritMoveReactionKey,
@@ -49,6 +48,7 @@ import {
   createInitialGardenSpiritState,
   createMahjongGameState,
   createPracticeGameState,
+  determineMahjongWinner,
   diagnosePracticeSelectionIssue,
   isTileFree,
   requestMahjongHint,
@@ -88,6 +88,7 @@ export default function MahjongScreen() {
   const [difficulty, setDifficulty] = useState<MahjongDifficulty>('clever');
   const [playMode, setPlayMode] = useState<MahjongPlayMode>('standard');
   const [turnPhase, setTurnPhase] = useState<MahjongTurnPhase>('player_turn');
+  const [comparedResults, setComparedResults] = useState(false);
   const [howToPlayVisible, setHowToPlayVisible] = useState(false);
   const [isFirstTimeIntro, setIsFirstTimeIntro] = useState(false);
   const [tutorialCompleted, setTutorialCompleted] = useState(true);
@@ -281,7 +282,11 @@ export default function MahjongScreen() {
   }, [clearSpiritTimers, game.status, howToPlayVisible, playMode]);
 
   const triggerSpiritTurn = useCallback(
-    (nextPlayerScore: number, nextPlayerMoves: number) => {
+    (
+      nextPlayerScore: number,
+      nextPlayerMoves: number,
+      lastBreakdown: MahjongGameState['lastMoveBreakdown'],
+    ) => {
       const currentSpirit = spiritRef.current;
       if (currentSpirit.completed || currentSpirit.stuck) {
         setTurnPhase('player_turn');
@@ -290,13 +295,23 @@ export default function MahjongScreen() {
 
       clearSpiritTimers();
       setTurnPhase('spirit_thinking');
-      speakCompanion(
-        'luna',
-        nextPlayerMoves % 2 === 1
-          ? 'mahjong.reactions.spiritTurnStart'
-          : 'mahjong.reactions.spiritTurnWatch',
-        'looking_at_partner',
-      );
+
+      // Luna explains notable player scoring events or announces Spirit's turn
+      if (lastBreakdown && lastBreakdown.revealBonus > 0) {
+        speakCompanion('luna', 'mahjong.reactions.lunaUncoveredBonus', 'happy');
+      } else if (lastBreakdown && lastBreakdown.baseReason !== 'pair') {
+        speakCompanion('luna', 'mahjong.reactions.lunaSpecialPair', 'happy');
+      } else if (nextPlayerMoves === 1) {
+        speakCompanion('luna', 'mahjong.reactions.lunaMatched100', 'happy');
+      } else {
+        speakCompanion(
+          'luna',
+          nextPlayerMoves % 2 === 1
+            ? 'mahjong.reactions.spiritTurnStart'
+            : 'mahjong.reactions.spiritTurnWatch',
+          'looking_at_partner',
+        );
+      }
 
       const { thinkingMs, moveDisplayMs } = getSpiritTurnDurations(difficulty, reduceMotion);
 
@@ -307,19 +322,27 @@ export default function MahjongScreen() {
         setTurnPhase('spirit_moving');
 
         const nextRemaining = nextSpirit.tiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
-        const reactionKey = pickSpiritMoveReactionKey({
-          playerScore: nextPlayerScore,
-          spiritScore: nextSpirit.score,
-          spiritMoves: nextSpirit.moves,
-          spiritRemaining: nextRemaining,
-          spiritCompleted: nextSpirit.completed,
-          spiritStuck: nextSpirit.stuck,
-        });
+        const playerRem = gameRef.current.tiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
+        const reactionKey =
+          nextSpirit.completed
+            ? 'mahjong.reactions.spiritCompletedBoard'
+            : !nextSpirit.stuck && nextRemaining < playerRem && nextSpirit.moves % 3 === 0
+              ? 'mahjong.reactions.solSpiritFewerTiles'
+              : nextPlayerScore >= nextSpirit.score + 200 && nextSpirit.moves % 3 === 0
+                ? 'mahjong.reactions.solPlayerAhead'
+                : pickSpiritMoveReactionKey({
+                    playerScore: nextPlayerScore,
+                    spiritScore: nextSpirit.score,
+                    spiritMoves: nextSpirit.moves,
+                    spiritRemaining: nextRemaining,
+                    spiritCompleted: nextSpirit.completed,
+                    spiritStuck: nextSpirit.stuck,
+                  });
         speakCompanion('sol', reactionKey, nextSpirit.completed ? 'surprised' : 'playful');
 
         spiritMoveTimerRef.current = setTimeout(() => {
           setTurnPhase('player_turn');
-          if (gameRef.current.status === 'playing') {
+          if (gameRef.current.status === 'playing' && !nextSpirit.completed) {
             speakCompanion(
               'luna',
               nextPlayerMoves % 3 === 0
@@ -368,7 +391,15 @@ export default function MahjongScreen() {
       return;
     }
 
-    const beatSpirit = didPlayerBeatSpirit(game.score, spirit.score, spirit.completed);
+    const winnerRes = determineMahjongWinner({
+      playerTiles: game.tiles,
+      spiritTiles: spirit.tiles,
+      playerScore: game.score,
+      spiritScore: spirit.score,
+      playerCompleted: true,
+      spiritCompleted: spirit.completed,
+    });
+    const beatSpirit = winnerRes.winner !== 'spirit';
     speakCompanion(
       'sol',
       beatSpirit ? 'mahjong.reactions.beatSpirit' : 'mahjong.reactions.lostToSpirit',
@@ -394,7 +425,6 @@ export default function MahjongScreen() {
 
     if (recordedStatsRoundRef.current !== roundGeneration) {
       recordedStatsRoundRef.current = roundGeneration;
-      const beatSpirit = !spirit.completed || game.score >= spirit.score;
       void recordMahjongStatsResult({
         userId: user?.id ?? null,
         completed: true,
@@ -412,12 +442,14 @@ export default function MahjongScreen() {
     difficulty,
     game.score,
     game.status,
+    game.tiles,
     playMode,
     roundCompletionId,
     roundGeneration,
     speakCompanion,
     spirit.completed,
     spirit.score,
+    spirit.tiles,
     user?.id,
   ]);
 
@@ -434,6 +466,7 @@ export default function MahjongScreen() {
       const nextGame = createMahjongGameState({ seed: nextSeed, difficulty: nextDiff });
       setPlayMode('standard');
       setTurnPhase('player_turn');
+      setComparedResults(false);
       setMahjongDialogue(null);
       setDifficulty(nextDiff);
       setGame(nextGame);
@@ -513,7 +546,11 @@ export default function MahjongScreen() {
         speakCompanion('sol', 'mahjong.reactions.mismatch', 'surprised');
       } else if (outcome.event === 'matched') {
         if (playMode === 'standard') {
-          triggerSpiritTurn(outcome.state.score, outcome.state.moves);
+          triggerSpiritTurn(
+            outcome.state.score,
+            outcome.state.moves,
+            outcome.state.lastMoveBreakdown,
+          );
         } else {
           const uncoveredLayer =
             outcome.matchedPair &&
@@ -614,6 +651,19 @@ export default function MahjongScreen() {
     return tileA && tileB ? [tileA.kind, tileB.kind] : null;
   }, [spirit.lastMatchedTileIds, spirit.tiles]);
 
+  const winnerResult = useMemo(
+    () =>
+      determineMahjongWinner({
+        playerTiles: game.tiles,
+        spiritTiles: spirit.tiles,
+        playerScore: game.score,
+        spiritScore: spirit.score,
+        playerCompleted: game.status === 'won',
+        spiritCompleted: spirit.completed,
+      }),
+    [game.score, game.status, game.tiles, spirit.completed, spirit.score, spirit.tiles],
+  );
+
   const isStandard = playMode === 'standard';
   const isTutorial = playMode === 'tutorial';
   const isPractice = playMode === 'practice';
@@ -621,16 +671,32 @@ export default function MahjongScreen() {
     isStandard && game.status === 'stuck'
       ? 'stuck'
       : isStandard && game.status === 'won'
-        ? didPlayerBeatSpirit(game.score, spirit.score, spirit.completed)
-          ? 'player_won'
-          : 'spirit_won'
-        : turnPhase;
+        ? winnerResult.winner === 'spirit'
+          ? 'spirit_won'
+          : 'player_won'
+        : isStandard && spirit.completed
+          ? 'spirit_won'
+          : turnPhase;
   const isSpiritTurn =
     isStandard &&
+    !spirit.completed &&
     (effectiveTurnPhase === 'spirit_thinking' || effectiveTurnPhase === 'spirit_moving');
   const currentTutorialStep = isTutorial ? getTutorialStep(tutorialProgress.stepIndex) : null;
   const isPaused = isStandard && game.status === 'paused';
-  const showModal = isStandard && (game.status === 'won' || game.status === 'stuck');
+  const showModal =
+    isStandard &&
+    (game.status === 'won' ||
+      spirit.completed ||
+      comparedResults ||
+      game.status === 'stuck');
+  const modalMode: 'won' | 'spirit_won' | 'compared' | 'stuck' =
+    game.status === 'won'
+      ? 'won'
+      : spirit.completed
+        ? 'spirit_won'
+        : comparedResults || (game.status === 'stuck' && spirit.stuck)
+          ? 'compared'
+          : 'stuck';
   const showPracticeWon = isPractice && game.status === 'won';
   const winRatePct =
     stats && stats.gamesPlayed > 0
@@ -709,11 +775,13 @@ export default function MahjongScreen() {
               playerScore={game.score}
               playerMoves={game.moves}
               playerRemaining={remainingTiles}
+              playerLastMove={game.lastMoveBreakdown}
               spiritScore={spirit.score}
               spiritMoves={spirit.moves}
               spiritRemaining={spiritRemaining}
               spiritCompleted={spirit.completed}
               spiritStuck={spirit.stuck}
+              spiritLastMove={spirit.lastMoveBreakdown}
               spiritLastMatchedKinds={spiritLastMatchedKinds}
               elapsedSeconds={elapsedSeconds}
               turnPhase={effectiveTurnPhase}
@@ -924,12 +992,14 @@ export default function MahjongScreen() {
 
       <MahjongVictoryModal
         visible={showModal}
-        mode={game.status === 'won' ? 'won' : 'stuck'}
+        mode={modalMode}
         playerScore={game.score}
         playerMoves={game.moves}
+        playerBreakdown={game.scoreBreakdown}
         spiritScore={spirit.score}
         spiritMoves={spirit.moves}
-        spiritCompleted={spirit.completed}
+        spiritBreakdown={spirit.scoreBreakdown}
+        winnerResult={winnerResult}
         elapsedSeconds={elapsedSeconds}
         remainingTiles={remainingTiles}
         canUndo={game.undoStack.length > 0}
@@ -938,6 +1008,7 @@ export default function MahjongScreen() {
         onReturnMenu={handleReturnMenu}
         onUndo={handleUndo}
         onShuffle={handleShuffle}
+        onCompareResults={() => setComparedResults(true)}
       />
     </View>
   );

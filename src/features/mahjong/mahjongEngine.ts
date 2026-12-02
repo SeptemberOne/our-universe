@@ -1,15 +1,26 @@
 import type {
   GardenSpiritState,
+  MahjongBaseMatchReason,
   MahjongBoardTile,
   MahjongDifficulty,
   MahjongDragon,
   MahjongFlower,
   MahjongGameState,
+  MahjongMoveScoreBreakdown,
   MahjongPair,
+  MahjongScoreBreakdownTotals,
   MahjongSeason,
   MahjongTileKind,
   MahjongWind,
+  MahjongWinnerResult,
 } from './types';
+
+export const EMPTY_SCORE_BREAKDOWN: MahjongScoreBreakdownTotals = {
+  basePoints: 0,
+  revealBonuses: 0,
+  unlockBonuses: 0,
+  finalPairBonus: 0,
+};
 
 export interface TurtleSlot {
   readonly col2: number;
@@ -382,6 +393,9 @@ export function createMahjongGameState(input: {
     tiles,
     selectedTileId: null,
     score: 0,
+    scoreBreakdown: EMPTY_SCORE_BREAKDOWN,
+    lastMoveBreakdown: null,
+    discoveredTileIds: [],
     moves: 0,
     comboStreak: 0,
     status: available.length > 0 ? 'playing' : 'stuck',
@@ -392,11 +406,120 @@ export function createMahjongGameState(input: {
   };
 }
 
-export function computeMatchPoints(tileA: MahjongBoardTile, comboStreak: number): number {
-  const layerBonus = tileA.layer * 10;
-  const specialBonus = tileA.kind.suit === 'flower' || tileA.kind.suit === 'season' ? 20 : 0;
-  const comboBonus = Math.min(40, comboStreak * 5);
-  return 100 + layerBonus + specialBonus + comboBonus;
+function pairCanonicalKey(pair: MahjongPair): string {
+  return pair.tileA.id < pair.tileB.id
+    ? `${pair.tileA.id}|${pair.tileB.id}`
+    : `${pair.tileB.id}|${pair.tileA.id}`;
+}
+
+export interface EvaluatedMoveScore {
+  readonly breakdown: MahjongMoveScoreBreakdown;
+  readonly nextDiscoveredTileIds: readonly string[];
+}
+
+/**
+ * Deterministic, transparent scoring shared identically by the player and Garden Spirit:
+ * - Ordinary pair: +100
+ * - Flower / Season pair: +150
+ * - Reveal previously covered tile(s): +50 (once per tile, never duplicated)
+ * - Unlock 2+ new available pairs: +25
+ * - Clear the final pair: +200
+ */
+export function evaluateMahjongMoveScore(
+  tilesBefore: readonly MahjongBoardTile[],
+  tilesAfter: readonly MahjongBoardTile[],
+  tileA: MahjongBoardTile,
+  discoveredTileIds: readonly string[] = [],
+): EvaluatedMoveScore {
+  const baseReason: MahjongBaseMatchReason =
+    tileA.kind.suit === 'flower'
+      ? 'flower_pair'
+      : tileA.kind.suit === 'season'
+        ? 'season_pair'
+        : 'pair';
+  const basePoints = baseReason === 'pair' ? 100 : 150;
+
+  const activeBefore = tilesBefore.filter((t) => !t.removed);
+  const activeAfter = tilesAfter.filter((t) => !t.removed);
+  const discoveredSet = new Set(discoveredTileIds);
+  const newlyDiscovered: string[] = [];
+
+  for (const tile of activeAfter) {
+    if (
+      !discoveredSet.has(tile.id) &&
+      isTileBlockedAbove(tile, activeBefore) &&
+      !isTileBlockedAbove(tile, activeAfter)
+    ) {
+      newlyDiscovered.push(tile.id);
+    }
+  }
+
+  const revealBonus = newlyDiscovered.length > 0 ? 50 : 0;
+  const nextDiscoveredTileIds =
+    newlyDiscovered.length > 0
+      ? [...discoveredTileIds, ...newlyDiscovered]
+      : discoveredTileIds;
+
+  const beforePairKeys = new Set(getAvailablePairs(tilesBefore).map(pairCanonicalKey));
+  const afterPairs = getAvailablePairs(tilesAfter);
+  let unlockedPairsCount = 0;
+  for (const pair of afterPairs) {
+    if (!beforePairKeys.has(pairCanonicalKey(pair))) {
+      unlockedPairsCount += 1;
+    }
+  }
+  const unlockBonus = unlockedPairsCount >= 2 ? 25 : 0;
+
+  const finalPairBonus = activeAfter.length === 0 ? 200 : 0;
+  const total = basePoints + revealBonus + unlockBonus + finalPairBonus;
+
+  return {
+    breakdown: {
+      total,
+      basePoints,
+      baseReason,
+      revealBonus,
+      revealedCount: newlyDiscovered.length,
+      unlockBonus,
+      unlockedPairsCount,
+      finalPairBonus,
+    },
+    nextDiscoveredTileIds,
+  };
+}
+
+function addBreakdownTotals(
+  totals: MahjongScoreBreakdownTotals = EMPTY_SCORE_BREAKDOWN,
+  move: MahjongMoveScoreBreakdown,
+): MahjongScoreBreakdownTotals {
+  return {
+    basePoints: totals.basePoints + move.basePoints,
+    revealBonuses: totals.revealBonuses + move.revealBonus,
+    unlockBonuses: totals.unlockBonuses + move.unlockBonus,
+    finalPairBonus: totals.finalPairBonus + move.finalPairBonus,
+  };
+}
+
+function subtractBreakdownTotals(
+  totals: MahjongScoreBreakdownTotals = EMPTY_SCORE_BREAKDOWN,
+  move?: MahjongMoveScoreBreakdown,
+): MahjongScoreBreakdownTotals {
+  if (!move) {
+    return totals;
+  }
+  return {
+    basePoints: Math.max(0, totals.basePoints - move.basePoints),
+    revealBonuses: Math.max(0, totals.revealBonuses - move.revealBonus),
+    unlockBonuses: Math.max(0, totals.unlockBonuses - move.unlockBonus),
+    finalPairBonus: Math.max(0, totals.finalPairBonus - move.finalPairBonus),
+  };
+}
+
+/**
+ * Legacy-compatible helper returning base + special points for a single tile pair.
+ */
+export function computeMatchPoints(tileA: MahjongBoardTile): number {
+  return tileA.kind.suit === 'flower' || tileA.kind.suit === 'season' ? 150 : 100;
 }
 
 export interface TileSelectionOutcome {
@@ -448,10 +571,16 @@ export function selectMahjongTile(
     };
   }
 
-  const points = computeMatchPoints(first, state.comboStreak);
   const nextTiles = state.tiles.map((t) =>
     t.id === first.id || t.id === target.id ? { ...t, removed: true } : t,
   );
+  const scored = evaluateMahjongMoveScore(
+    state.tiles,
+    nextTiles,
+    first,
+    state.discoveredTileIds ?? [],
+  );
+  const points = scored.breakdown.total;
   const remainingCount = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
   const nextPairs = remainingCount > 0 ? getAvailablePairs(nextTiles) : [];
 
@@ -463,13 +592,21 @@ export function selectMahjongTile(
     tiles: nextTiles,
     selectedTileId: null,
     score: state.score + points,
+    scoreBreakdown: addBreakdownTotals(state.scoreBreakdown, scored.breakdown),
+    lastMoveBreakdown: scored.breakdown,
+    discoveredTileIds: scored.nextDiscoveredTileIds,
     moves: state.moves + 1,
     comboStreak: state.comboStreak + 1,
     status: nextStatus,
     hintPairIds: null,
     undoStack: [
       ...state.undoStack,
-      { tileAId: first.id, tileBId: target.id, pointsEarned: points },
+      {
+        tileAId: first.id,
+        tileBId: target.id,
+        pointsEarned: points,
+        breakdown: scored.breakdown,
+      },
     ],
   };
 
@@ -499,6 +636,8 @@ export function undoMahjongMove(state: MahjongGameState): MahjongGameState {
     tiles: nextTiles,
     selectedTileId: null,
     score: Math.max(0, state.score - last.pointsEarned),
+    scoreBreakdown: subtractBreakdownTotals(state.scoreBreakdown, last.breakdown),
+    lastMoveBreakdown: null,
     moves: Math.max(0, state.moves - 1),
     comboStreak: 0,
     status: 'playing',
@@ -698,6 +837,9 @@ export function createInitialGardenSpiritState(
     difficulty,
     tiles: initialTiles.map((t) => ({ ...t })),
     score: 0,
+    scoreBreakdown: EMPTY_SCORE_BREAKDOWN,
+    lastMoveBreakdown: null,
+    discoveredTileIds: [],
     moves: 0,
     completed: false,
     completionTimeSec: null,
@@ -722,7 +864,13 @@ export function stepGardenSpiritAi(
 
   const nextTiles = applyPairRemoval(spirit.tiles, chosen);
   const remaining = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
-  const points = computeMatchPoints(chosen.tileA, Math.min(4, spirit.moves));
+  const scored = evaluateMahjongMoveScore(
+    spirit.tiles,
+    nextTiles,
+    chosen.tileA,
+    spirit.discoveredTileIds,
+  );
+  const points = scored.breakdown.total;
   const completed = remaining === 0;
   const nextAvailable = completed ? [] : getAvailablePairs(nextTiles);
 
@@ -730,12 +878,76 @@ export function stepGardenSpiritAi(
     ...spirit,
     tiles: nextTiles,
     score: spirit.score + points,
+    scoreBreakdown: addBreakdownTotals(spirit.scoreBreakdown, scored.breakdown),
+    lastMoveBreakdown: scored.breakdown,
+    discoveredTileIds: scored.nextDiscoveredTileIds,
     moves: spirit.moves + 1,
     completed,
     completionTimeSec: completed ? elapsedSec : null,
     stuck: !completed && nextAvailable.length === 0,
     lastMatchedKindIds: [chosen.tileA.kind.kindId, chosen.tileB.kind.kindId],
     lastMatchedTileIds: [chosen.tileA.id, chosen.tileB.id],
+  };
+}
+
+/**
+ * Transparent 4-rule competitive winner determination:
+ * 1. First player to clear their entire board wins.
+ * 2. If neither cleared, the player who removed more tiles wins.
+ * 3. If both removed the same number of tiles, the higher score wins.
+ * 4. If all results are equal, the game is a draw.
+ */
+export function determineMahjongWinner(input: {
+  readonly playerTiles: readonly MahjongBoardTile[];
+  readonly spiritTiles: readonly MahjongBoardTile[];
+  readonly playerScore: number;
+  readonly spiritScore: number;
+  readonly playerCompleted: boolean;
+  readonly spiritCompleted: boolean;
+}): MahjongWinnerResult {
+  const playerTilesRemoved = input.playerTiles.reduce((acc, t) => acc + (t.removed ? 1 : 0), 0);
+  const spiritTilesRemoved = input.spiritTiles.reduce((acc, t) => acc + (t.removed ? 1 : 0), 0);
+
+  if (input.playerCompleted && !input.spiritCompleted) {
+    return {
+      winner: 'player',
+      reason: 'cleared_first',
+      playerTilesRemoved,
+      spiritTilesRemoved,
+    };
+  }
+  if (input.spiritCompleted && !input.playerCompleted) {
+    return {
+      winner: 'spirit',
+      reason: 'cleared_first',
+      playerTilesRemoved,
+      spiritTilesRemoved,
+    };
+  }
+
+  if (!input.playerCompleted && !input.spiritCompleted && playerTilesRemoved !== spiritTilesRemoved) {
+    return {
+      winner: playerTilesRemoved > spiritTilesRemoved ? 'player' : 'spirit',
+      reason: 'more_tiles',
+      playerTilesRemoved,
+      spiritTilesRemoved,
+    };
+  }
+
+  if (input.playerScore !== input.spiritScore) {
+    return {
+      winner: input.playerScore > input.spiritScore ? 'player' : 'spirit',
+      reason: 'higher_score',
+      playerTilesRemoved,
+      spiritTilesRemoved,
+    };
+  }
+
+  return {
+    winner: 'draw',
+    reason: 'draw',
+    playerTilesRemoved,
+    spiritTilesRemoved,
   };
 }
 
@@ -915,6 +1127,9 @@ export function createPracticeGameState(seed = 202): MahjongGameState {
     tiles,
     selectedTileId: null,
     score: 0,
+    scoreBreakdown: EMPTY_SCORE_BREAKDOWN,
+    lastMoveBreakdown: null,
+    discoveredTileIds: [],
     moves: 0,
     comboStreak: 0,
     status: getAvailablePairs(tiles).length > 0 ? 'playing' : 'stuck',

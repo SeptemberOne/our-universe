@@ -18,14 +18,18 @@ import {
 } from '@/features/dreamGarden/StarRewardBanner';
 import { colors, fonts, radius, spacing } from '@/theme/tokens';
 
+import type { MahjongScoreBreakdownTotals, MahjongWinnerResult } from './types';
+
 export interface MahjongVictoryModalProps {
   readonly visible: boolean;
-  readonly mode: 'won' | 'stuck';
+  readonly mode: 'won' | 'spirit_won' | 'compared' | 'stuck';
   readonly playerScore: number;
   readonly playerMoves: number;
+  readonly playerBreakdown: MahjongScoreBreakdownTotals;
   readonly spiritScore: number;
   readonly spiritMoves: number;
-  readonly spiritCompleted: boolean;
+  readonly spiritBreakdown: MahjongScoreBreakdownTotals;
+  readonly winnerResult: MahjongWinnerResult;
   readonly elapsedSeconds: number;
   readonly remainingTiles: number;
   readonly canUndo: boolean;
@@ -34,6 +38,7 @@ export interface MahjongVictoryModalProps {
   readonly onReturnMenu: () => void;
   readonly onUndo: () => void;
   readonly onShuffle: () => void;
+  readonly onCompareResults?: () => void;
 }
 
 export function formatMahjongDuration(totalSec: number): string {
@@ -48,9 +53,11 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
   mode,
   playerScore,
   playerMoves,
+  playerBreakdown,
   spiritScore,
   spiritMoves,
-  spiritCompleted,
+  spiritBreakdown,
+  winnerResult,
   elapsedSeconds,
   remainingTiles,
   canUndo,
@@ -59,6 +66,7 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
   onReturnMenu,
   onUndo,
   onShuffle,
+  onCompareResults,
 }: MahjongVictoryModalProps) {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion() ?? false;
@@ -87,16 +95,42 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
     return null;
   }
 
-  const isWon = mode === 'won';
-  const beatSpirit = isWon && (!spiritCompleted || playerScore >= spiritScore);
+  const isFinished = mode !== 'stuck';
+  const playerWon = winnerResult.winner === 'player';
+  const isDraw = winnerResult.winner === 'draw';
+  const playerBonusTotal =
+    playerBreakdown.revealBonuses + playerBreakdown.unlockBonuses + playerBreakdown.finalPairBonus;
+  const spiritBonusTotal =
+    spiritBreakdown.revealBonuses + spiritBreakdown.unlockBonuses + spiritBreakdown.finalPairBonus;
+
+  const reasonText =
+    winnerResult.reason === 'cleared_first'
+      ? playerWon
+        ? t('mahjong.result.reasonPlayerClearedFirst')
+        : t('mahjong.result.reasonSpiritClearedFirst')
+      : winnerResult.reason === 'more_tiles'
+        ? playerWon
+          ? t('mahjong.result.reasonPlayerMoreTiles', {
+              you: winnerResult.playerTilesRemoved,
+              spirit: winnerResult.spiritTilesRemoved,
+            })
+          : t('mahjong.result.reasonSpiritMoreTiles', {
+              you: winnerResult.playerTilesRemoved,
+              spirit: winnerResult.spiritTilesRemoved,
+            })
+        : winnerResult.reason === 'higher_score'
+          ? playerWon
+            ? t('mahjong.result.reasonPlayerHigherScore')
+            : t('mahjong.result.reasonSpiritHigherScore')
+          : t('mahjong.result.reasonDraw');
 
   return (
     <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'fade'}>
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          {isWon ? (
+          {isFinished ? (
             <Animated.View style={[styles.spiritEmblem, spiritAnimStyle]}>
-              <Svg width={56} height={56} viewBox="0 0 64 64">
+              <Svg width={50} height={50} viewBox="0 0 64 64">
                 <Circle cx={32} cy={32} r={28} fill="rgba(99, 212, 158, 0.16)" stroke="#7ADEC2" strokeWidth={2} />
                 <Path
                   d="M32 14 C36 24, 42 28, 50 32 C42 36, 36 40, 32 50 C28 40, 22 36, 14 32 C22 28, 28 24, 32 14 Z"
@@ -108,35 +142,39 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
           ) : null}
 
           <Text style={styles.title} accessibilityRole="header">
-            {isWon
-              ? beatSpirit
-                ? t('mahjong.victory.titleBeatSpirit')
-                : t('mahjong.victory.titleCompleted')
+            {isFinished
+              ? isDraw
+                ? t('mahjong.result.titleDraw')
+                : playerWon
+                  ? t('mahjong.victory.titleBeatSpirit')
+                  : t('mahjong.result.titleSpiritWon')
               : t('mahjong.stuck.title')}
           </Text>
 
           <Text style={styles.subtitle}>
-            {isWon
-              ? beatSpirit
-                ? t('mahjong.victory.subtitleBeatSpirit')
-                : t('mahjong.victory.subtitleCompleted')
-              : t('mahjong.stuck.subtitle', { remaining: remainingTiles })}
+            {isFinished ? reasonText : t('mahjong.stuck.subtitle', { remaining: remainingTiles })}
           </Text>
 
-          {isWon ? (
+          {isFinished ? (
             <>
               <View style={styles.statsGrid}>
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>{t('mahjong.hud.time')}</Text>
-                  <Text style={styles.statValue}>{formatMahjongDuration(elapsedSeconds)}</Text>
+                  <Text style={styles.statLabel}>{t('mahjong.result.tilesRemovedLabel')}</Text>
+                  <Text style={styles.statValue}>
+                    {winnerResult.playerTilesRemoved} / {winnerResult.spiritTilesRemoved}
+                  </Text>
                 </View>
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>{t('mahjong.hud.yourScore')}</Text>
-                  <Text style={styles.statValue}>{playerScore}</Text>
+                  <Text style={styles.statLabel}>{t('mahjong.result.totalScoreLabel')}</Text>
+                  <Text style={styles.statValue}>
+                    {playerScore} / {spiritScore}
+                  </Text>
                 </View>
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>{t('mahjong.hud.spiritScore')}</Text>
-                  <Text style={styles.statValue}>{spiritScore}</Text>
+                  <Text style={styles.statLabel}>{t('mahjong.result.bonusesLabel')}</Text>
+                  <Text style={styles.statValue}>
+                    +{playerBonusTotal} / +{spiritBonusTotal}
+                  </Text>
                 </View>
                 <View style={styles.statBox}>
                   <Text style={styles.statLabel}>{t('mahjong.victory.movesLabel')}</Text>
@@ -144,33 +182,49 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
                     {playerMoves} / {spiritMoves}
                   </Text>
                 </View>
+                <View style={styles.statBoxFull}>
+                  <Text style={styles.statLabel}>{t('mahjong.hud.time')}</Text>
+                  <Text style={styles.statValue}>{formatMahjongDuration(elapsedSeconds)}</Text>
+                </View>
               </View>
 
-              <StarRewardBanner state={rewardState} />
+              {mode === 'won' ? <StarRewardBanner state={rewardState} /> : null}
             </>
           ) : null}
 
           <View style={styles.actionsColumn}>
-            {!isWon ? (
-              <View style={styles.stuckRow}>
-                <Pressable
-                  onPress={onUndo}
-                  disabled={!canUndo}
-                  style={({ pressed }) => [
-                    styles.secondaryButton,
-                    !canUndo && styles.disabledBtn,
-                    pressed && canUndo && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.secondaryButtonText}>{t('mahjong.controls.undo')}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={onShuffle}
-                  style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-                >
-                  <Text style={styles.secondaryButtonText}>{t('mahjong.controls.shuffle')}</Text>
-                </Pressable>
-              </View>
+            {mode === 'stuck' ? (
+              <>
+                <View style={styles.stuckRow}>
+                  <Pressable
+                    onPress={onUndo}
+                    disabled={!canUndo}
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      !canUndo && styles.disabledBtn,
+                      pressed && canUndo && styles.pressed,
+                    ]}
+                  >
+                    <Text style={styles.secondaryButtonText}>{t('mahjong.controls.undo')}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={onShuffle}
+                    style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.secondaryButtonText}>{t('mahjong.controls.shuffle')}</Text>
+                  </Pressable>
+                </View>
+                {onCompareResults ? (
+                  <Pressable
+                    onPress={onCompareResults}
+                    style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.secondaryButtonText}>
+                      {t('mahjong.result.finishAndCompare')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
             ) : null}
 
             <Pressable
@@ -249,6 +303,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(130, 200, 172, 0.22)',
     paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    gap: 2,
+  },
+  statBoxFull: {
+    width: '100%',
+    backgroundColor: 'rgba(8, 17, 24, 0.72)',
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(130, 200, 172, 0.22)',
+    paddingVertical: spacing.xs + 2,
     paddingHorizontal: spacing.md,
     alignItems: 'center',
     gap: 2,

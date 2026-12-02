@@ -16,7 +16,9 @@ import {
   createMahjongGameState,
   createPracticeGameState,
   createTraditional144TileSet,
+  determineMahjongWinner,
   diagnosePracticeSelectionIssue,
+  evaluateMahjongMoveScore,
   getAvailablePairs,
   getGardenSpiritMoveIntervalMs,
   isTileFree,
@@ -510,4 +512,142 @@ test('Garden Spirit turn system, win condition, and scoreboard labels are clear 
   assert.equal(en.mahjong.hud.scoreLabel, 'Score');
   assert.equal(en.mahjong.hud.movesLabel, 'Moves');
   assert.ok(en.mahjong.welcome.winRulesDesc.includes('+5 ★'));
+});
+
+test('Fair scoring system awards transparent points, prevents duplicate discovery bonuses, and applies identically to player and AI', () => {
+  // 1. Ordinary pair (+100), Flower pair (+150), Season pair (+150), Mismatch (0), Final pair (+200)
+  const tut = createTutorialGameState();
+  // Ordinary Circle 1 pair: tut-c1-a + tut-c1-b
+  const s1 = selectMahjongTile(tut, 'tut-c1-a').state;
+  const o1 = selectMahjongTile(s1, 'tut-c1-b');
+  assert.equal(o1.event, 'matched');
+  assert.equal(o1.state.lastMoveBreakdown?.basePoints, 100);
+  assert.equal(o1.state.lastMoveBreakdown?.revealBonus, 0);
+  assert.equal(o1.state.score, o1.state.lastMoveBreakdown?.total);
+
+  // Mismatch awards 0 points
+  const sSel = selectMahjongTile(o1.state, 'tut-b2-a').state;
+  const mis = selectMahjongTile(sSel, 'tut-fl-plum');
+  assert.equal(mis.event, 'mismatch');
+  assert.equal(mis.state.score, o1.state.score);
+
+  // Flower pair awards +150 base
+  const sFl = selectMahjongTile(o1.state, 'tut-fl-plum').state;
+  const flMatch = selectMahjongTile(sFl, 'tut-fl-orchid');
+  assert.equal(flMatch.event, 'matched');
+  assert.equal(flMatch.state.lastMoveBreakdown?.basePoints, 150);
+  assert.equal(flMatch.state.lastMoveBreakdown?.baseReason, 'flower_pair');
+
+  // Season pair awards +150 base
+  const sSn = selectMahjongTile(flMatch.state, 'tut-sn-spring').state;
+  const snMatch = selectMahjongTile(sSn, 'tut-sn-summer');
+  assert.equal(snMatch.event, 'matched');
+  assert.equal(snMatch.state.lastMoveBreakdown?.basePoints, 150);
+  assert.equal(snMatch.state.lastMoveBreakdown?.baseReason, 'season_pair');
+
+  // Reveal covered tile (+50 bonus) only ONCE even if undone and re-matched
+  const sTop = selectMahjongTile(snMatch.state, 'tut-top-a').state;
+  const revealMatch = selectMahjongTile(sTop, 'tut-top-b');
+  assert.equal(revealMatch.event, 'matched');
+  assert.equal(revealMatch.state.lastMoveBreakdown?.revealBonus, 50);
+  assert.ok(revealMatch.state.discoveredTileIds.includes('tut-under-a'));
+
+  const undone = undoMahjongMove(revealMatch.state);
+  assert.equal(undone.score, snMatch.state.score);
+  assert.ok(undone.discoveredTileIds.includes('tut-under-a'));
+
+  const sTopAgain = selectMahjongTile(undone, 'tut-top-a').state;
+  const replayReveal = selectMahjongTile(sTopAgain, 'tut-top-b');
+  assert.equal(replayReveal.state.lastMoveBreakdown?.revealBonus, 0);
+
+  // Clear final pair (+200 bonus)
+  let finishState = replayReveal.state;
+  for (const [a, b] of [
+    ['tut-b2-a', 'tut-b2-b'],
+    ['tut-c5-a', 'tut-c5-b'],
+  ]) {
+    finishState = selectMahjongTile(finishState, a).state;
+    finishState = selectMahjongTile(finishState, b).state;
+  }
+  finishState = selectMahjongTile(finishState, 'tut-under-a').state;
+  const finalOutcome = selectMahjongTile(finishState, 'tut-under-b');
+  assert.equal(finalOutcome.event, 'won');
+  assert.equal(finalOutcome.state.lastMoveBreakdown?.finalPairBonus, 200);
+
+  // 2. Player and AI use identical scoring calculations on the same move
+  const stdGame = createMahjongGameState({ seed: 1234, difficulty: 'clever' });
+  const aiInitial = createInitialGardenSpiritState(stdGame.tiles, 'clever');
+  const aiAfter = stepGardenSpiritAi(aiInitial, 5);
+  assert.ok(aiAfter.lastMatchedTileIds);
+  const [aiA, aiB] = aiAfter.lastMatchedTileIds;
+  const pMove1 = selectMahjongTile(stdGame, aiA).state;
+  const pMove2 = selectMahjongTile(pMove1, aiB).state;
+  assert.equal(pMove2.score, aiAfter.score);
+  assert.deepEqual(pMove2.scoreBreakdown, aiAfter.scoreBreakdown);
+  assert.equal(pMove2.moves, aiAfter.moves);
+
+  // 3. 4-tier winner determination rules
+  const allRemoved = stdGame.tiles.map((t) => ({ ...t, removed: true }));
+  const halfRemoved = stdGame.tiles.map((t, i) => ({ ...t, removed: i < 40 }));
+  const quarterRemoved = stdGame.tiles.map((t, i) => ({ ...t, removed: i < 20 }));
+
+  assert.equal(
+    determineMahjongWinner({
+      playerTiles: allRemoved,
+      spiritTiles: halfRemoved,
+      playerScore: 1000,
+      spiritScore: 9999,
+      playerCompleted: true,
+      spiritCompleted: false,
+    }).winner,
+    'player',
+  );
+  assert.equal(
+    determineMahjongWinner({
+      playerTiles: halfRemoved,
+      spiritTiles: allRemoved,
+      playerScore: 9999,
+      spiritScore: 1000,
+      playerCompleted: false,
+      spiritCompleted: true,
+    }).winner,
+    'spirit',
+  );
+  assert.equal(
+    determineMahjongWinner({
+      playerTiles: halfRemoved,
+      spiritTiles: quarterRemoved,
+      playerScore: 500,
+      spiritScore: 900,
+      playerCompleted: false,
+      spiritCompleted: false,
+    }).reason,
+    'more_tiles',
+  );
+  assert.equal(
+    determineMahjongWinner({
+      playerTiles: halfRemoved,
+      spiritTiles: halfRemoved,
+      playerScore: 2400,
+      spiritScore: 2100,
+      playerCompleted: false,
+      spiritCompleted: false,
+    }).reason,
+    'higher_score',
+  );
+  assert.equal(
+    determineMahjongWinner({
+      playerTiles: halfRemoved,
+      spiritTiles: halfRemoved,
+      playerScore: 2400,
+      spiritScore: 2400,
+      playerCompleted: false,
+      spiritCompleted: false,
+    }).winner,
+    'draw',
+  );
+
+  // Verify evaluateMahjongMoveScore export is pure and deterministic
+  const evalCheck = evaluateMahjongMoveScore(stdGame.tiles, pMove2.tiles, stdGame.tiles.find((t) => t.id === aiA), []);
+  assert.equal(evalCheck.breakdown.total, pMove2.score);
 });

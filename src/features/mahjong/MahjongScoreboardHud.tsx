@@ -16,31 +16,58 @@ import { colors, fonts, radius, spacing } from '@/theme/tokens';
 import type { MahjongTurnPhase } from './mahjongCompanion';
 import { MahjongTilePreview } from './MahjongTileView';
 import { formatMahjongDuration } from './MahjongVictoryModal';
-import type { MahjongTileKind } from './types';
+import type { MahjongMoveScoreBreakdown, MahjongTileKind } from './types';
 
 export interface MahjongScoreboardHudProps {
   readonly playerScore: number;
   readonly playerMoves: number;
   readonly playerRemaining: number;
+  readonly playerLastMove: MahjongMoveScoreBreakdown | null;
   readonly spiritScore: number;
   readonly spiritMoves: number;
   readonly spiritRemaining: number;
   readonly spiritCompleted: boolean;
   readonly spiritStuck: boolean;
+  readonly spiritLastMove: MahjongMoveScoreBreakdown | null;
   readonly spiritLastMatchedKinds: readonly [MahjongTileKind, MahjongTileKind] | null;
   readonly elapsedSeconds: number;
   readonly turnPhase: MahjongTurnPhase;
+}
+
+function formatScoreToast(
+  breakdown: MahjongMoveScoreBreakdown,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const parts: string[] = [
+    breakdown.baseReason === 'flower_pair'
+      ? t('mahjong.scoring.flowerPair', { pts: breakdown.basePoints })
+      : breakdown.baseReason === 'season_pair'
+        ? t('mahjong.scoring.seasonPair', { pts: breakdown.basePoints })
+        : t('mahjong.scoring.ordinaryPair', { pts: breakdown.basePoints }),
+  ];
+  if (breakdown.revealBonus > 0) {
+    parts.push(t('mahjong.scoring.revealBonus', { pts: breakdown.revealBonus }));
+  }
+  if (breakdown.unlockBonus > 0) {
+    parts.push(t('mahjong.scoring.unlockBonus', { pts: breakdown.unlockBonus }));
+  }
+  if (breakdown.finalPairBonus > 0) {
+    parts.push(t('mahjong.scoring.finalBonus', { pts: breakdown.finalPairBonus }));
+  }
+  return parts.join(' · ');
 }
 
 export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
   playerScore,
   playerMoves,
   playerRemaining,
+  playerLastMove,
   spiritScore,
   spiritMoves,
   spiritRemaining,
   spiritCompleted,
   spiritStuck,
+  spiritLastMove,
   spiritLastMatchedKinds,
   elapsedSeconds,
   turnPhase,
@@ -111,6 +138,13 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
               <Text style={styles.metricValue}>{playerRemaining}</Text>
             </View>
           </View>
+          {playerLastMove && isPlayerTurn ? (
+            <View style={styles.scoreToastPlayer}>
+              <Text style={styles.scoreToastText} numberOfLines={1}>
+                {formatScoreToast(playerLastMove, t)}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Center Turn Status + Timer + Info Toggle */}
@@ -182,9 +216,11 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
           {spiritLastMatchedKinds ? (
             <View style={styles.spiritMovePreview}>
               <Text style={styles.previewLabel} numberOfLines={1}>
-                {turnPhase === 'spirit_thinking'
-                  ? t('mahjong.turns.thinkingDots')
-                  : t('mahjong.turns.lastMatch')}
+                {spiritLastMove && turnPhase === 'spirit_moving'
+                  ? formatScoreToast(spiritLastMove, t)
+                  : turnPhase === 'spirit_thinking'
+                    ? t('mahjong.turns.thinkingDots')
+                    : t('mahjong.turns.lastMatch')}
               </Text>
               <View style={styles.previewTiles}>
                 <MahjongTilePreview kind={spiritLastMatchedKinds[0]} width={19} />
@@ -199,6 +235,7 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
         <View style={styles.tooltipCard}>
           <Text style={styles.tooltipTitle}>{t('mahjong.hud.tooltipTitle')}</Text>
           <Text style={styles.tooltipLine}>{t('mahjong.hud.tooltipStats')}</Text>
+          <Text style={styles.tooltipLine}>{t('mahjong.scoring.rulesSummary')}</Text>
           <Text style={styles.tooltipLine}>{t('mahjong.welcome.winRulesDesc')}</Text>
         </View>
       ) : null}
@@ -391,6 +428,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+  },
+  scoreToastPlayer: {
+    marginTop: 3,
+    paddingTop: 2,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(247, 208, 138, 0.2)',
+  },
+  scoreToastText: {
+    fontFamily: fonts.sans,
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#F7D08A',
   },
   tooltipCard: {
     backgroundColor: 'rgba(9, 23, 22, 0.96)',

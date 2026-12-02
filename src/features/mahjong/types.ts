@@ -31,10 +31,31 @@ export interface MahjongBoardTile {
   readonly removed: boolean;
 }
 
+export type MahjongBaseMatchReason = 'pair' | 'flower_pair' | 'season_pair';
+
+export interface MahjongMoveScoreBreakdown {
+  readonly total: number;
+  readonly basePoints: number;
+  readonly baseReason: MahjongBaseMatchReason;
+  readonly revealBonus: number;
+  readonly revealedCount: number;
+  readonly unlockBonus: number;
+  readonly unlockedPairsCount: number;
+  readonly finalPairBonus: number;
+}
+
+export interface MahjongScoreBreakdownTotals {
+  readonly basePoints: number;
+  readonly revealBonuses: number;
+  readonly unlockBonuses: number;
+  readonly finalPairBonus: number;
+}
+
 export interface MahjongMoveRecord {
   readonly tileAId: string;
   readonly tileBId: string;
   readonly pointsEarned: number;
+  readonly breakdown: MahjongMoveScoreBreakdown;
 }
 
 export interface MahjongPair {
@@ -50,6 +71,9 @@ export interface MahjongGameState {
   readonly tiles: readonly MahjongBoardTile[];
   readonly selectedTileId: string | null;
   readonly score: number;
+  readonly scoreBreakdown: MahjongScoreBreakdownTotals;
+  readonly lastMoveBreakdown: MahjongMoveScoreBreakdown | null;
+  readonly discoveredTileIds: readonly string[];
   readonly moves: number;
   readonly comboStreak: number;
   readonly status: MahjongGameStatus;
@@ -63,12 +87,25 @@ export interface GardenSpiritState {
   readonly difficulty: MahjongDifficulty;
   readonly tiles: readonly MahjongBoardTile[];
   readonly score: number;
+  readonly scoreBreakdown: MahjongScoreBreakdownTotals;
+  readonly lastMoveBreakdown: MahjongMoveScoreBreakdown | null;
+  readonly discoveredTileIds: readonly string[];
   readonly moves: number;
   readonly completed: boolean;
   readonly completionTimeSec: number | null;
   readonly stuck: boolean;
   readonly lastMatchedKindIds: readonly [string, string] | null;
   readonly lastMatchedTileIds: readonly [string, string] | null;
+}
+
+export type MahjongWinner = 'player' | 'spirit' | 'draw';
+export type MahjongWinReason = 'cleared_first' | 'more_tiles' | 'higher_score' | 'draw';
+
+export interface MahjongWinnerResult {
+  readonly winner: MahjongWinner;
+  readonly reason: MahjongWinReason;
+  readonly playerTilesRemoved: number;
+  readonly spiritTilesRemoved: number;
 }
 
 export interface MahjongStatsRecord {
