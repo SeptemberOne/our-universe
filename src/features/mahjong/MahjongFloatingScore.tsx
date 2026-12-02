@@ -118,7 +118,7 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    zIndex: 40,
+    zIndex: 1200,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
