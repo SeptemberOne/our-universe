@@ -157,7 +157,7 @@ export const MahjongBoard = memo(function MahjongBoard({
     const pA = toPoint(tileA);
     const pB = toPoint(tileB);
     return {
-      x: Math.min(layoutMetrics.boardWidth - 110, Math.round((pA.x + pB.x) / 2)),
+      x: Math.round((pA.x + pB.x) / 2),
       y: Math.round((pA.y + pB.y) / 2),
     };
   }, [floatingScore, layoutMetrics, tiles]);
@@ -214,6 +214,7 @@ export const MahjongBoard = memo(function MahjongBoard({
           breakdown={floatingScore.breakdown}
           x={floatingAnchor.x}
           y={floatingAnchor.y}
+          boardWidth={layoutMetrics.boardWidth}
           tone="player"
         />
       ) : null}

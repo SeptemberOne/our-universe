@@ -1,6 +1,6 @@
 import { memo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -19,6 +19,7 @@ export interface MahjongFloatingScoreProps {
   readonly breakdown: MahjongMoveScoreBreakdown;
   readonly x?: number;
   readonly y?: number;
+  readonly boardWidth?: number;
   readonly tone?: 'player' | 'spirit';
 }
 
@@ -31,6 +32,7 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
   breakdown,
   x,
   y,
+  boardWidth,
   tone = 'player',
 }: MahjongFloatingScoreProps) {
   const { t } = useTranslation();
@@ -87,18 +89,25 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
     bonusParts.push(t('mahjong.scoring.finalBonus', { pts: breakdown.finalPairBonus }));
   }
 
-  const positionStyle =
-    typeof x === 'number' && typeof y === 'number'
-      ? { left: Math.max(8, x - 44), top: Math.max(4, y - 18) }
-      : styles.spiritAnchor;
+  const hasBoardCoords = typeof x === 'number' && typeof y === 'number';
+  const boardAlign =
+    hasBoardCoords && typeof boardWidth === 'number' && boardWidth > 0
+      ? x < boardWidth * 0.34
+        ? 'flex-start'
+        : x > boardWidth * 0.66
+          ? 'flex-end'
+          : 'center'
+      : 'center';
 
-  return (
+  const pill = (
     <Animated.View
       pointerEvents="none"
       accessible={false}
       style={[
         styles.container,
-        positionStyle,
+        hasBoardCoords
+          ? styles.boardPill
+          : styles.spiritAnchor,
         tone === 'spirit' ? styles.spiritBg : styles.playerBg,
         animStyle,
       ]}
@@ -107,15 +116,42 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
         +{breakdown.total}
       </Text>
       {bonusParts.length > 0 ? (
-        <Text style={styles.breakdownText} numberOfLines={1}>
+        <Text style={styles.breakdownText} numberOfLines={2}>
           {bonusParts.join(' · ')}
         </Text>
       ) : null}
     </Animated.View>
   );
+
+  if (hasBoardCoords) {
+    return (
+      <View
+        pointerEvents="none"
+        accessible={false}
+        style={[
+          styles.boardRow,
+          { top: Math.max(4, y - 18), alignItems: boardAlign },
+        ]}
+      >
+        {pill}
+      </View>
+    );
+  }
+
+  return pill;
 });
 
 const styles = StyleSheet.create({
+  boardRow: {
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    zIndex: 1200,
+  },
+  boardPill: {
+    position: 'relative',
+    maxWidth: '100%',
+  },
   container: {
     position: 'absolute',
     zIndex: 1200,
@@ -156,5 +192,6 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '700',
     color: '#EAF7F0',
+    textAlign: 'center',
   },
 });
