@@ -114,6 +114,7 @@ export default function MahjongScreen() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [rewardState, setRewardState] = useState<StarRewardBannerState>({ status: 'idle' });
   const [stats, setStats] = useState<MahjongStatsRecord | null>(null);
+  const [stageHeight, setStageHeight] = useState(0);
 
   const claimedRoundRef = useRef<number | null>(null);
   const recordedStatsRoundRef = useRef<number | null>(null);
@@ -217,6 +218,8 @@ export default function MahjongScreen() {
   const handleStageLayout = useCallback(
     (e: LayoutChangeEvent) => {
       layoutMetricsRef.current.stageY = e.nativeEvent.layout.y;
+      const nextH = Math.round(e.nativeEvent.layout.height);
+      setStageHeight((prev) => (Math.abs(prev - nextH) > 2 ? nextH : prev));
       syncMahjongAnchors();
     },
     [syncMahjongAnchors],
@@ -923,6 +926,7 @@ export default function MahjongScreen() {
               allowBlockedPress
               gridColsHalf={isTutorial ? 12 : isPractice ? 12 : undefined}
               gridRowsHalf={isTutorial ? 8 : isPractice ? 6 : undefined}
+              availableHeight={stageHeight > 0 ? stageHeight : undefined}
               isPaused={isPaused || isSpiritTurn || showModal || showPracticeWon}
               onSelectTile={handleSelectTile}
             />

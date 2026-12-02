@@ -23,6 +23,7 @@ export interface MahjongBoardProps {
   readonly allowBlockedPress?: boolean;
   readonly gridColsHalf?: number;
   readonly gridRowsHalf?: number;
+  readonly availableHeight?: number;
   readonly isPaused: boolean;
   readonly onSelectTile: (tileId: string) => void;
 }
@@ -44,6 +45,7 @@ export const MahjongBoard = memo(function MahjongBoard({
   allowBlockedPress = false,
   gridColsHalf = TURTLE_COLS_HALF,
   gridRowsHalf = TURTLE_ROWS_HALF,
+  availableHeight,
   isPaused,
   onSelectTile,
 }: MahjongBoardProps) {
@@ -56,7 +58,9 @@ export const MahjongBoard = memo(function MahjongBoard({
       ? Math.max(304, Math.floor(viewportWidth - 2))
       : Math.min(920, Math.floor(viewportWidth * 0.92));
     const maxBoardH = isNarrow
-      ? Math.max(260, Math.floor(viewportHeight * (isCompactBoard ? 0.46 : 0.56)))
+      ? availableHeight && availableHeight > 260
+        ? Math.max(260, Math.floor(availableHeight - (isCompactBoard ? 16 : 72)))
+        : Math.max(260, Math.floor(viewportHeight * (isCompactBoard ? 0.46 : 0.64)))
       : Math.min(560, Math.floor(viewportHeight * (isCompactBoard ? 0.5 : 0.54)));
 
     const padX = isNarrow ? 1 : 16;
@@ -66,17 +70,22 @@ export const MahjongBoard = memo(function MahjongBoard({
     const innerW = maxBoardW - padX * 2 - layerShiftX * 4;
     const innerH = maxBoardH - padY * 2 - layerShiftY * 4;
 
-    // 1 tile = 2 half-units wide, 2 half-units tall; upright Mahjong proportions on portrait mobile
-    const tileAspect = isNarrow ? (isCompactBoard ? 1.38 : 1.76) : 1.28;
+    // 1 tile = 2 half-units wide, 2 half-units tall; expand vertically to use available portrait height
+    const tileAspect = isNarrow ? (isCompactBoard ? 1.42 : 2.35) : 1.28;
     const unitFromW = innerW / gridColsHalf;
     const unitFromH = innerH / (gridRowsHalf * tileAspect);
     const maxTileWidth = isCompactBoard ? 72 : 56;
-    const rawTileWidth = Math.min(maxTileWidth, Math.min(unitFromW, unitFromH) * 2);
+    const rawTileWidth = isNarrow
+      ? Math.min(maxTileWidth, unitFromW * 2)
+      : Math.min(maxTileWidth, Math.min(unitFromW, unitFromH) * 2);
     const tileWidth = Math.max(
       19,
       isNarrow ? Math.floor(rawTileWidth * 10) / 10 : Math.floor(rawTileWidth),
     );
-    const tileHeight = Math.round(tileWidth * tileAspect);
+    const maxTileHeightFromStage = Math.floor(innerH / (gridRowsHalf / 2));
+    const tileHeight = isNarrow
+      ? Math.max(24, Math.min(maxTileHeightFromStage, Math.round(tileWidth * tileAspect)))
+      : Math.round(tileWidth * tileAspect);
     const halfStepX = tileWidth / 2;
     const halfStepY = tileHeight / 2;
 
@@ -98,7 +107,7 @@ export const MahjongBoard = memo(function MahjongBoard({
       layerShiftX: finalLayerShiftX,
       layerShiftY: finalLayerShiftY,
     };
-  }, [gridColsHalf, gridRowsHalf, viewportHeight, viewportWidth]);
+  }, [availableHeight, gridColsHalf, gridRowsHalf, viewportHeight, viewportWidth]);
 
   const { activeSorted, freeIds } = useMemo(() => {
     const active = tiles.filter((t) => !t.removed);
