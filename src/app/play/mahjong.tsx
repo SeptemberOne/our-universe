@@ -962,12 +962,12 @@ export default function MahjongScreen() {
         </View>
 
         {/* Controls Bar */}
-        <View onLayout={handleControlsLayout} style={styles.controlsBar}>
+        <View onLayout={handleControlsLayout} style={[styles.controlsBar, isNarrow && styles.controlsBarNarrow]}>
           {isStandard ? (
             <Pressable
               onPress={handleTogglePause}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.actionPill, isNarrow && styles.actionPillNarrow, pressed && styles.pressed]}
             >
               <Text style={styles.actionPillText}>
                 {isPaused ? t('mahjong.controls.resume') : t('mahjong.controls.pause')}
@@ -981,6 +981,7 @@ export default function MahjongScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.actionPill,
+              isNarrow && styles.actionPillNarrow,
               currentTutorialStep?.highlightControl === 'hint' && styles.actionPillHighlighted,
               (isPaused || game.status !== 'playing') && styles.disabledBtn,
               pressed && styles.pressed,
@@ -995,6 +996,7 @@ export default function MahjongScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.actionPill,
+              isNarrow && styles.actionPillNarrow,
               currentTutorialStep?.highlightControl === 'undo' && styles.actionPillHighlighted,
               (game.undoStack.length === 0 || isPaused) && styles.disabledBtn,
               pressed && styles.pressed,
@@ -1010,6 +1012,7 @@ export default function MahjongScreen() {
               accessibilityRole="button"
               style={({ pressed }) => [
                 styles.actionPill,
+                isNarrow && styles.actionPillNarrow,
                 currentTutorialStep?.highlightControl === 'shuffle' && styles.actionPillHighlighted,
                 game.status !== 'playing' && styles.disabledBtn,
                 pressed && styles.pressed,
@@ -1021,7 +1024,7 @@ export default function MahjongScreen() {
             <Pressable
               onPress={() => (isPractice ? startPracticeMode() : startFreshRound(difficulty))}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.actionPill, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.actionPill, isNarrow && styles.actionPillNarrow, pressed && styles.pressed]}
             >
               <Text style={styles.actionPillText}>{t('mahjong.controls.restart')}</Text>
             </Pressable>
@@ -1094,9 +1097,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   safeAreaNarrow: {
-    paddingHorizontal: 3,
+    paddingHorizontal: 1,
     paddingTop: 2,
-    paddingBottom: layout.bottomNavClearance - 14,
+    paddingBottom: layout.bottomNavHeight + 4,
   },
   topBar: {
     width: '100%',
@@ -1107,7 +1110,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   topBarNarrow: {
-    gap: 4,
+    gap: 3,
   },
   howToPlayPill: {
     minHeight: 36,
@@ -1120,8 +1123,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   howToPlayPillNarrow: {
-    minHeight: 34,
-    paddingHorizontal: 8,
+    minHeight: 30,
+    paddingHorizontal: 7,
   },
   howToPlayText: {
     fontFamily: fonts.sans,
@@ -1234,8 +1237,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pillButtonNarrow: {
-    minHeight: 34,
-    paddingHorizontal: 8,
+    minHeight: 30,
+    paddingHorizontal: 7,
   },
   pillText: {
     fontFamily: fonts.sans,
@@ -1376,6 +1379,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
+  controlsBarNarrow: {
+    gap: 6,
+    paddingHorizontal: 4,
+  },
   actionPill: {
     flex: 1,
     minHeight: 40,
@@ -1386,6 +1393,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xs,
+  },
+  actionPillNarrow: {
+    minHeight: 36,
   },
   actionPillHighlighted: {
     borderColor: '#F7D08A',
@@ -1416,7 +1426,7 @@ const styles = StyleSheet.create({
   },
   statsStrip: {
     paddingHorizontal: spacing.md,
-    paddingVertical: 4,
+    paddingVertical: 2,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(8, 18, 22, 0.72)',
     borderWidth: 1,

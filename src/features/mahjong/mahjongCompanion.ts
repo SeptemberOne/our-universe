@@ -15,7 +15,7 @@ export type MahjongTurnPhase =
   | 'spirit_won'
   | 'stuck';
 
-export const MAHJONG_COMPANION_SIZE = 58;
+export const MAHJONG_COMPANION_SIZE = 48;
 
 export interface MahjongCompanionAnchors {
   readonly boardTopY: number;

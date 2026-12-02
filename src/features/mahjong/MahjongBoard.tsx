@@ -53,34 +53,35 @@ export const MahjongBoard = memo(function MahjongBoard({
     const isNarrow = viewportWidth < 520;
     const isCompactBoard = gridColsHalf < TURTLE_COLS_HALF;
     const maxBoardW = isNarrow
-      ? Math.max(304, Math.floor(viewportWidth * 0.985))
+      ? Math.max(304, Math.floor(viewportWidth - 2))
       : Math.min(920, Math.floor(viewportWidth * 0.92));
     const maxBoardH = isNarrow
-      ? Math.max(260, Math.floor(viewportHeight * (isCompactBoard ? 0.48 : 0.56)))
+      ? Math.max(260, Math.floor(viewportHeight * (isCompactBoard ? 0.46 : 0.56)))
       : Math.min(560, Math.floor(viewportHeight * (isCompactBoard ? 0.5 : 0.54)));
 
-    const padX = isNarrow ? 2 : 16;
-    const padY = isNarrow ? 5 : 16;
-    const layerShiftX = isNarrow ? 1.25 : 2;
-    const layerShiftY = isNarrow ? 2 : 3;
+    const padX = isNarrow ? 1 : 16;
+    const padY = isNarrow ? 3 : 16;
+    const layerShiftX = isNarrow ? 0.8 : 2;
+    const layerShiftY = isNarrow ? 1.6 : 3;
     const innerW = maxBoardW - padX * 2 - layerShiftX * 4;
     const innerH = maxBoardH - padY * 2 - layerShiftY * 4;
 
-    // 1 tile = 2 half-units wide, 2 half-units tall; slightly taller aspect on narrow portrait
-    const tileAspect = isNarrow ? (isCompactBoard ? 1.32 : 1.46) : 1.28;
+    // 1 tile = 2 half-units wide, 2 half-units tall; upright Mahjong proportions on portrait mobile
+    const tileAspect = isNarrow ? (isCompactBoard ? 1.38 : 1.76) : 1.28;
     const unitFromW = innerW / gridColsHalf;
     const unitFromH = innerH / (gridRowsHalf * tileAspect);
     const maxTileWidth = isCompactBoard ? 72 : 56;
+    const rawTileWidth = Math.min(maxTileWidth, Math.min(unitFromW, unitFromH) * 2);
     const tileWidth = Math.max(
       19,
-      Math.min(maxTileWidth, Math.floor(Math.min(unitFromW, unitFromH) * 2)),
+      isNarrow ? Math.floor(rawTileWidth * 10) / 10 : Math.floor(rawTileWidth),
     );
-    const tileHeight = Math.floor(tileWidth * tileAspect);
+    const tileHeight = Math.round(tileWidth * tileAspect);
     const halfStepX = tileWidth / 2;
     const halfStepY = tileHeight / 2;
 
-    const finalLayerShiftX = isNarrow ? 1.25 : Math.max(2, Math.round(tileWidth * 0.08));
-    const finalLayerShiftY = isNarrow ? 2 : Math.max(2.5, Math.round(tileHeight * 0.09));
+    const finalLayerShiftX = isNarrow ? 0.8 : Math.max(2, Math.round(tileWidth * 0.08));
+    const finalLayerShiftY = isNarrow ? 1.6 : Math.max(2.5, Math.round(tileHeight * 0.09));
 
     const contentW = Math.ceil(gridColsHalf * halfStepX + finalLayerShiftX * 4);
     const contentH = Math.ceil(gridRowsHalf * halfStepY + finalLayerShiftY * 4);

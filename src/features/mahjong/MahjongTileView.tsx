@@ -371,9 +371,11 @@ export const MahjongTileView = memo(function MahjongTileView({
   accessibilityLabel,
   onPress,
 }: MahjongTileViewProps) {
-  const bevel = Math.max(3, Math.round(tileWidth * 0.13));
+  const bevel = Math.max(2.5, Math.round(tileWidth * 0.11));
   const faceWidth = tileWidth - bevel;
   const faceHeight = tileHeight - bevel;
+  const artScale = Math.round(Math.min(faceWidth * 1.18, faceHeight * 0.72));
+  const isCompactFace = faceWidth < 28;
   const pressDisabled = disabled || (!isFree && !allowBlockedPress);
 
   return (
@@ -418,6 +420,7 @@ export const MahjongTileView = memo(function MahjongTileView({
             width: faceWidth,
             height: faceHeight,
             borderRadius: Math.max(4, Math.round(tileWidth * 0.15)),
+            padding: isCompactFace ? 1 : 2,
           },
           isSelected && styles.tileFaceSelected,
           isHinted && styles.tileFaceHinted,
@@ -425,8 +428,11 @@ export const MahjongTileView = memo(function MahjongTileView({
           isTutorialHighlighted && styles.tileFaceTutorial,
         ]}
       >
-        <View style={styles.tileInnerHairline} pointerEvents="none" />
-        <View style={styles.artArea}>{renderTileArtwork(tile.kind, faceWidth)}</View>
+        <View
+          style={[styles.tileInnerHairline, isCompactFace && styles.tileInnerHairlineCompact]}
+          pointerEvents="none"
+        />
+        <View style={styles.artArea}>{renderTileArtwork(tile.kind, artScale)}</View>
 
         {!isFree ? <View style={styles.blockedShade} pointerEvents="none" /> : null}
       </View>
@@ -551,6 +557,9 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     borderWidth: 0.75,
     borderColor: 'rgba(28, 124, 84, 0.22)',
+  },
+  tileInnerHairlineCompact: {
+    margin: 1,
   },
   artArea: {
     flex: 1,
