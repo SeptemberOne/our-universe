@@ -2,7 +2,14 @@ import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -73,6 +80,8 @@ export default function MahjongScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { user } = useAuth();
+  const { width: viewportWidth } = useWindowDimensions();
+  const isNarrow = viewportWidth < 520;
   const reduceMotion = useReducedMotion() ?? false;
   const { setMahjongAnchors, setMahjongDialogue } = useCompanionContext();
 
@@ -631,7 +640,11 @@ export default function MahjongScreen() {
   return (
     <View style={styles.root}>
       <MahjongGardenBackdrop />
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']} onLayout={handleSafeLayout}>
+      <SafeAreaView
+        style={[styles.safeArea, isNarrow && styles.safeAreaNarrow]}
+        edges={['top', 'bottom']}
+        onLayout={handleSafeLayout}
+      >
         {/* Top Bar */}
         <View style={styles.topBar}>
           <Pressable
@@ -943,6 +956,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  safeAreaNarrow: {
+    paddingHorizontal: 3,
+    paddingTop: 2,
+    paddingBottom: layout.bottomNavClearance - 14,
+  },
   topBar: {
     width: '100%',
     maxWidth: 960,
@@ -950,7 +968,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.xs,
+    gap: 5,
   },
   topRightGroup: {
     flexDirection: 'row',

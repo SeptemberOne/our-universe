@@ -75,16 +75,16 @@ export function computeMahjongCompanionZones(
   let solY: number;
 
   if (anchors) {
-    const upperMin = Math.max(bounds.topInset + 42, anchors.hudBottomY + 2);
-    const upperMax = Math.max(upperMin, anchors.boardTopY - MAHJONG_COMPANION_SIZE - 2);
+    const upperMin = Math.max(bounds.topInset + 40, anchors.hudBottomY + 1);
+    const upperMax = Math.max(upperMin, anchors.boardTopY - MAHJONG_COMPANION_SIZE - 1);
     lunaY = Math.round((upperMin + upperMax) / 2);
 
-    const lowerMin = anchors.boardBottomY + 2;
+    const lowerMin = anchors.boardBottomY + 1;
     const lowerMax = Math.max(
       lowerMin,
       Math.min(
-        bounds.height - bounds.bottomInset - MAHJONG_COMPANION_SIZE - 56,
-        anchors.controlsTopY - MAHJONG_COMPANION_SIZE - 2,
+        bounds.height - bounds.bottomInset - MAHJONG_COMPANION_SIZE - 50,
+        anchors.controlsTopY - MAHJONG_COMPANION_SIZE - 1,
       ),
     );
     solY = Math.round((lowerMin + lowerMax) / 2);
