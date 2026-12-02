@@ -19,7 +19,7 @@ import { useCompanionContext } from '@/features/companions/CompanionContext';
 import type { CompanionAnimationState, CompanionId } from '@/features/companions/types';
 import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
 import type { StarRewardBannerState } from '@/features/dreamGarden/StarRewardBanner';
-import { MahjongBoard } from '@/features/mahjong/MahjongBoard';
+import { MahjongBoard, type MahjongBoardFloatingScore } from '@/features/mahjong/MahjongBoard';
 import {
   getSpiritTurnDurations,
   type MahjongTurnPhase,
@@ -52,6 +52,7 @@ import {
   diagnosePracticeSelectionIssue,
   isTileFree,
   requestMahjongHint,
+  selectGardenSpiritMove,
   selectMahjongTile,
   shuffleRemainingMahjongTiles,
   stepGardenSpiritAi,
@@ -88,6 +89,13 @@ export default function MahjongScreen() {
   const [difficulty, setDifficulty] = useState<MahjongDifficulty>('clever');
   const [playMode, setPlayMode] = useState<MahjongPlayMode>('standard');
   const [turnPhase, setTurnPhase] = useState<MahjongTurnPhase>('player_turn');
+  const [spiritSelectionStage, setSpiritSelectionStage] = useState<0 | 1 | 2>(0);
+  const [spiritPreviewKinds, setSpiritPreviewKinds] = useState<
+    readonly [MahjongTileKind, MahjongTileKind] | null
+  >(null);
+  const [spiritScoreEventId, setSpiritScoreEventId] = useState(0);
+  const [playerFloatingScore, setPlayerFloatingScore] =
+    useState<MahjongBoardFloatingScore | null>(null);
   const [comparedResults, setComparedResults] = useState(false);
   const [howToPlayVisible, setHowToPlayVisible] = useState(false);
   const [isFirstTimeIntro, setIsFirstTimeIntro] = useState(false);
@@ -115,7 +123,9 @@ export default function MahjongScreen() {
   const dialogueSeqRef = useRef(0);
   const dialogueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spiritThinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spiritSelect2TimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spiritMoveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scoreEventSeqRef = useRef(0);
 
   useEffect(() => {
     gameRef.current = game;
@@ -129,6 +139,10 @@ export default function MahjongScreen() {
     if (spiritThinkTimerRef.current !== null) {
       clearTimeout(spiritThinkTimerRef.current);
       spiritThinkTimerRef.current = null;
+    }
+    if (spiritSelect2TimerRef.current !== null) {
+      clearTimeout(spiritSelect2TimerRef.current);
+      spiritSelect2TimerRef.current = null;
     }
     if (spiritMoveTimerRef.current !== null) {
       clearTimeout(spiritMoveTimerRef.current);
@@ -253,10 +267,6 @@ export default function MahjongScreen() {
         return;
       }
       setTutorialCompleted(completed);
-      if (!completed) {
-        setIsFirstTimeIntro(true);
-        setHowToPlayVisible(true);
-      }
     });
     return () => {
       active = false;
@@ -295,6 +305,13 @@ export default function MahjongScreen() {
 
       clearSpiritTimers();
       setTurnPhase('spirit_thinking');
+      const plannedPair = selectGardenSpiritMove(
+        currentSpirit.tiles,
+        currentSpirit.difficulty,
+        currentSpirit.moves,
+      );
+      setSpiritPreviewKinds(plannedPair ? [plannedPair.tileA.kind, plannedPair.tileB.kind] : null);
+      setSpiritSelectionStage(plannedPair ? 1 : 0);
 
       // Luna explains notable player scoring events or announces Spirit's turn
       if (lastBreakdown && lastBreakdown.revealBonus > 0) {
@@ -314,11 +331,21 @@ export default function MahjongScreen() {
       }
 
       const { thinkingMs, moveDisplayMs } = getSpiritTurnDurations(difficulty, reduceMotion);
+      const select2Delay = Math.max(80, Math.floor(thinkingMs * 0.55));
+
+      spiritSelect2TimerRef.current = setTimeout(() => {
+        if (plannedPair) {
+          setSpiritSelectionStage(2);
+        }
+      }, select2Delay);
 
       spiritThinkTimerRef.current = setTimeout(() => {
+        setSpiritSelectionStage(0);
+        setSpiritPreviewKinds(null);
         const nextSpirit = stepGardenSpiritAi(spiritRef.current, elapsedRef.current);
         spiritRef.current = nextSpirit;
         setSpirit(nextSpirit);
+        setSpiritScoreEventId((prev) => prev + 1);
         setTurnPhase('spirit_moving');
 
         const nextRemaining = nextSpirit.tiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
@@ -466,6 +493,10 @@ export default function MahjongScreen() {
       const nextGame = createMahjongGameState({ seed: nextSeed, difficulty: nextDiff });
       setPlayMode('standard');
       setTurnPhase('player_turn');
+      setSpiritSelectionStage(0);
+      setSpiritPreviewKinds(null);
+      setSpiritScoreEventId(0);
+      setPlayerFloatingScore(null);
       setComparedResults(false);
       setMahjongDialogue(null);
       setDifficulty(nextDiff);
@@ -544,27 +575,38 @@ export default function MahjongScreen() {
         speakCompanion('luna', 'mahjong.reactions.tileSelected', 'looking_at_partner');
       } else if (outcome.event === 'mismatch') {
         speakCompanion('sol', 'mahjong.reactions.mismatch', 'surprised');
-      } else if (outcome.event === 'matched') {
-        if (playMode === 'standard') {
-          triggerSpiritTurn(
-            outcome.state.score,
-            outcome.state.moves,
-            outcome.state.lastMoveBreakdown,
-          );
-        } else {
-          const uncoveredLayer =
-            outcome.matchedPair &&
-            (outcome.matchedPair[0].layer > 0 || outcome.matchedPair[1].layer > 0);
-          speakCompanion(
-            'sol',
-            uncoveredLayer
-              ? 'mahjong.reactions.layerUncovered'
-              : 'mahjong.reactions.pairMatched',
-            'happy',
-          );
+      } else if (outcome.event === 'matched' || outcome.event === 'won') {
+        if (outcome.matchedPair && outcome.state.lastMoveBreakdown) {
+          scoreEventSeqRef.current += 1;
+          setPlayerFloatingScore({
+            id: scoreEventSeqRef.current,
+            tileAId: outcome.matchedPair[0].id,
+            tileBId: outcome.matchedPair[1].id,
+            breakdown: outcome.state.lastMoveBreakdown,
+          });
         }
-      } else if (outcome.event === 'won' && playMode === 'practice') {
-        speakCompanion('sol', 'mahjong.reactions.boardCompleted', 'happy');
+        if (outcome.event === 'matched') {
+          if (playMode === 'standard') {
+            triggerSpiritTurn(
+              outcome.state.score,
+              outcome.state.moves,
+              outcome.state.lastMoveBreakdown,
+            );
+          } else {
+            const uncoveredLayer =
+              outcome.matchedPair &&
+              (outcome.matchedPair[0].layer > 0 || outcome.matchedPair[1].layer > 0);
+            speakCompanion(
+              'sol',
+              uncoveredLayer
+                ? 'mahjong.reactions.layerUncovered'
+                : 'mahjong.reactions.pairMatched',
+              'happy',
+            );
+          }
+        } else if (playMode === 'practice') {
+          speakCompanion('sol', 'mahjong.reactions.boardCompleted', 'happy');
+        }
       } else if (outcome.event === 'stuck' && playMode === 'practice') {
         speakCompanion('sol', 'mahjong.reactions.outOfMoves', 'surprised');
       }
@@ -711,19 +753,44 @@ export default function MahjongScreen() {
         edges={['top', 'bottom']}
         onLayout={handleSafeLayout}
       >
-        {/* Top Bar */}
-        <View style={styles.topBar}>
+        {/* Top Bar: Back | How to Play | Music On/Off | Gentle / Clever / Master */}
+        <View style={[styles.topBar, isNarrow && styles.topBarNarrow]}>
           <Pressable
             onPress={handleReturnMenu}
             accessibilityRole="button"
             accessibilityLabel={t('mahjong.controls.backAccessibility')}
-            style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.pillButton,
+              isNarrow && styles.pillButtonNarrow,
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.pillText}>← {t('mahjong.controls.back')}</Text>
+            <Text style={[styles.pillText, isNarrow && styles.pillTextNarrow]} numberOfLines={1}>
+              ← {t('mahjong.controls.back')}
+            </Text>
           </Pressable>
 
+          <Pressable
+            onPress={() => {
+              setIsFirstTimeIntro(false);
+              setHowToPlayVisible(true);
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.howToPlayPill,
+              isNarrow && styles.howToPlayPillNarrow,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={[styles.howToPlayText, isNarrow && styles.howToPlayTextNarrow]} numberOfLines={1}>
+              {t('mahjong.controls.howToPlay')}
+            </Text>
+          </Pressable>
+
+          <AmbientMusicButton />
+
           {isStandard ? (
-            <View style={styles.difficultyRow}>
+            <View style={[styles.difficultyRow, isNarrow && styles.difficultyRowNarrow]}>
               {DIFFICULTIES.map((diff) => {
                 const active = difficulty === diff;
                 return (
@@ -734,11 +801,19 @@ export default function MahjongScreen() {
                     accessibilityState={{ selected: active }}
                     style={({ pressed }) => [
                       styles.diffChip,
+                      isNarrow && styles.diffChipNarrow,
                       active && styles.diffChipActive,
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text style={[styles.diffChipText, active && styles.diffChipTextActive]}>
+                    <Text
+                      style={[
+                        styles.diffChipText,
+                        isNarrow && styles.diffChipTextNarrow,
+                        active && styles.diffChipTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
                       {t(`mahjong.difficulty.${diff}`)}
                     </Text>
                   </Pressable>
@@ -747,25 +822,11 @@ export default function MahjongScreen() {
             </View>
           ) : (
             <View style={styles.modeBadge}>
-              <Text style={styles.modeBadgeText}>
+              <Text style={styles.modeBadgeText} numberOfLines={1}>
                 {isTutorial ? t('mahjong.coach.spiritTeacher') : t('mahjong.practice.modeTitle')}
               </Text>
             </View>
           )}
-
-          <View style={styles.topRightGroup}>
-            <Pressable
-              onPress={() => {
-                setIsFirstTimeIntro(false);
-                setHowToPlayVisible(true);
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.howToPlayPill, pressed && styles.pressed]}
-            >
-              <Text style={styles.howToPlayText}>? {t('mahjong.controls.howToPlay')}</Text>
-            </Pressable>
-            <AmbientMusicButton />
-          </View>
         </View>
 
         {/* Clearly Labelled Scoreboard HUD or Tutorial / Practice Control Strip */}
@@ -782,6 +843,9 @@ export default function MahjongScreen() {
               spiritCompleted={spirit.completed}
               spiritStuck={spirit.stuck}
               spiritLastMove={spirit.lastMoveBreakdown}
+              spiritScoreEventId={spiritScoreEventId}
+              spiritPreviewKinds={spiritPreviewKinds}
+              spiritSelectionStage={spiritSelectionStage}
               spiritLastMatchedKinds={spiritLastMatchedKinds}
               elapsedSeconds={elapsedSeconds}
               turnPhase={effectiveTurnPhase}
@@ -850,6 +914,7 @@ export default function MahjongScreen() {
               selectedTileId={game.selectedTileId}
               hintPairIds={game.hintPairIds}
               spiritMatchedKindIds={isStandard ? spirit.lastMatchedKindIds : null}
+              floatingScore={playerFloatingScore}
               tutorialHighlightIds={
                 isTutorial && !tutorialProgress.completedAll && currentTutorialStep
                   ? currentTutorialStep.highlightTileIds
@@ -1037,15 +1102,12 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 960,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 5,
+    gap: 6,
   },
-  topRightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
+  topBarNarrow: {
+    gap: 4,
   },
   howToPlayPill: {
     minHeight: 36,
@@ -1057,11 +1119,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  howToPlayPillNarrow: {
+    minHeight: 34,
+    paddingHorizontal: 8,
+  },
   howToPlayText: {
     fontFamily: fonts.sans,
     fontSize: 12,
     fontWeight: '700',
     color: '#F7D08A',
+  },
+  howToPlayTextNarrow: {
+    fontSize: 11,
   },
   modeBadge: {
     paddingHorizontal: spacing.md,
@@ -1164,11 +1233,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pillButtonNarrow: {
+    minHeight: 34,
+    paddingHorizontal: 8,
+  },
   pillText: {
     fontFamily: fonts.sans,
     fontSize: 13,
     fontWeight: '600',
     color: '#EAF7F0',
+  },
+  pillTextNarrow: {
+    fontSize: 11.5,
   },
   difficultyRow: {
     flexDirection: 'row',
@@ -1180,10 +1256,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(130, 198, 168, 0.24)',
   },
+  difficultyRowNarrow: {
+    gap: 2,
+    padding: 2,
+  },
   diffChip: {
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 5,
     borderRadius: radius.pill,
+  },
+  diffChipNarrow: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
   },
   diffChipActive: {
     backgroundColor: '#1E6F56',
@@ -1193,6 +1277,9 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
     color: 'rgba(204, 228, 216, 0.78)',
+  },
+  diffChipTextNarrow: {
+    fontSize: 10.5,
   },
   diffChipTextActive: {
     color: '#FFFDF5',

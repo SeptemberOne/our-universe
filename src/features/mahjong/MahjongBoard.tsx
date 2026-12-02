@@ -2,14 +2,23 @@ import { memo, useMemo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { isTileFree } from './mahjongEngine';
+import { MahjongFloatingScore } from './MahjongFloatingScore';
 import { MahjongTileView } from './MahjongTileView';
-import type { MahjongBoardTile } from './types';
+import type { MahjongBoardTile, MahjongMoveScoreBreakdown } from './types';
+
+export interface MahjongBoardFloatingScore {
+  readonly id: number;
+  readonly tileAId: string;
+  readonly tileBId: string;
+  readonly breakdown: MahjongMoveScoreBreakdown;
+}
 
 export interface MahjongBoardProps {
   readonly tiles: readonly MahjongBoardTile[];
   readonly selectedTileId: string | null;
   readonly hintPairIds: readonly [string, string] | null;
   readonly spiritMatchedKindIds: readonly [string, string] | null;
+  readonly floatingScore?: MahjongBoardFloatingScore | null;
   readonly tutorialHighlightIds?: readonly string[] | null;
   readonly allowBlockedPress?: boolean;
   readonly gridColsHalf?: number;
@@ -30,6 +39,7 @@ export const MahjongBoard = memo(function MahjongBoard({
   selectedTileId,
   hintPairIds,
   spiritMatchedKindIds,
+  floatingScore = null,
   tutorialHighlightIds = null,
   allowBlockedPress = false,
   gridColsHalf = TURTLE_COLS_HALF,
@@ -122,6 +132,36 @@ export const MahjongBoard = memo(function MahjongBoard({
     [tutorialHighlightIds],
   );
 
+  const floatingAnchor = useMemo(() => {
+    if (!floatingScore) {
+      return null;
+    }
+    const tileA = tiles.find((t) => t.id === floatingScore.tileAId);
+    const tileB = tiles.find((t) => t.id === floatingScore.tileBId);
+    if (!tileA || !tileB) {
+      return null;
+    }
+    const toPoint = (t: MahjongBoardTile) => ({
+      x:
+        layoutMetrics.padX +
+        t.col2 * layoutMetrics.halfStepX -
+        t.layer * layoutMetrics.layerShiftX +
+        layoutMetrics.layerShiftX * 3 +
+        layoutMetrics.tileWidth / 2,
+      y:
+        layoutMetrics.padY +
+        t.row2 * layoutMetrics.halfStepY -
+        t.layer * layoutMetrics.layerShiftY +
+        layoutMetrics.layerShiftY * 3,
+    });
+    const pA = toPoint(tileA);
+    const pB = toPoint(tileB);
+    return {
+      x: Math.round((pA.x + pB.x) / 2),
+      y: Math.round((pA.y + pB.y) / 2),
+    };
+  }, [floatingScore, layoutMetrics, tiles]);
+
   return (
     <View
       style={[
@@ -167,6 +207,16 @@ export const MahjongBoard = memo(function MahjongBoard({
           />
         );
       })}
+
+      {floatingScore && floatingAnchor ? (
+        <MahjongFloatingScore
+          eventId={floatingScore.id}
+          breakdown={floatingScore.breakdown}
+          x={floatingAnchor.x}
+          y={floatingAnchor.y}
+          tone="player"
+        />
+      ) : null}
     </View>
   );
 });

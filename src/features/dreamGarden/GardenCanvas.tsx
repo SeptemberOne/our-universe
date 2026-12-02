@@ -34,6 +34,29 @@ export interface GardenCanvasProps {
  * fairy-tale video background. Near-invisible in viewing mode; reveals delicate,
  * organic ground markers and gentle selection/placement glows while editing.
  */
+function getDecorationDisplaySize(
+  decorationId: GardenDecorationId,
+  cellSize: number,
+): number {
+  switch (decorationId) {
+    case 'cherry_blossom_tree':
+    case 'moonflower_tree':
+    case 'magical_archway':
+      return Math.max(54, Math.round(cellSize * 1.18));
+    case 'shooting_star_fountain':
+    case 'moonlit_fountain':
+    case 'small_pond':
+      return Math.max(50, Math.round(cellSize * 1.1));
+    case 'star_lantern':
+    case 'crescent_moon_ornament':
+    case 'floating_constellation':
+    case 'rose_bush':
+      return Math.max(48, Math.round(cellSize * 1.06));
+    default:
+      return Math.max(44, Math.round(cellSize * 0.98));
+  }
+}
+
 export const GardenCanvas = memo(function GardenCanvas({
   placements,
   isEditing,
@@ -198,10 +221,16 @@ export const GardenCanvas = memo(function GardenCanvas({
                 >
                   {placement ? (
                     <View style={styles.decorationWrapper}>
-                      <View style={styles.groundAura} pointerEvents="none" />
+                      <View
+                        style={[
+                          styles.groundAura,
+                          { width: Math.round(cellSize * 0.72) },
+                        ]}
+                        pointerEvents="none"
+                      />
                       <GardenDecorationArtwork
                         decorationId={placement.decorationId}
-                        size={Math.max(42, cellSize - 6)}
+                        size={getDecorationDisplaySize(placement.decorationId, cellSize)}
                         isActive={isScreenFocused}
                       />
                     </View>
@@ -264,14 +293,16 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   cellSlot: {
-    padding: 2,
+    padding: 1,
     zIndex: 2,
+    overflow: 'visible',
   },
   cellInner: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
+    overflow: 'visible',
   },
   cellEditing: {
     backgroundColor: 'rgba(203, 185, 255, 0.05)',
@@ -299,14 +330,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
     zIndex: 2,
+    overflow: 'visible',
   },
   groundAura: {
     position: 'absolute',
-    bottom: 2,
-    width: 32,
-    height: 10,
-    borderRadius: 16,
-    backgroundColor: 'rgba(6, 12, 24, 0.36)',
+    bottom: -1,
+    width: 38,
+    height: 12,
+    borderRadius: 19,
+    backgroundColor: 'rgba(6, 12, 24, 0.44)',
   },
   groundMarker: {
     width: 4,

@@ -14,6 +14,7 @@ import Animated, {
 import { colors, fonts, radius, spacing } from '@/theme/tokens';
 
 import type { MahjongTurnPhase } from './mahjongCompanion';
+import { MahjongFloatingScore } from './MahjongFloatingScore';
 import { MahjongTilePreview } from './MahjongTileView';
 import { formatMahjongDuration } from './MahjongVictoryModal';
 import type { MahjongMoveScoreBreakdown, MahjongTileKind } from './types';
@@ -29,6 +30,9 @@ export interface MahjongScoreboardHudProps {
   readonly spiritCompleted: boolean;
   readonly spiritStuck: boolean;
   readonly spiritLastMove: MahjongMoveScoreBreakdown | null;
+  readonly spiritScoreEventId: number;
+  readonly spiritPreviewKinds: readonly [MahjongTileKind, MahjongTileKind] | null;
+  readonly spiritSelectionStage: 0 | 1 | 2;
   readonly spiritLastMatchedKinds: readonly [MahjongTileKind, MahjongTileKind] | null;
   readonly elapsedSeconds: number;
   readonly turnPhase: MahjongTurnPhase;
@@ -68,6 +72,9 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
   spiritCompleted,
   spiritStuck,
   spiritLastMove,
+  spiritScoreEventId,
+  spiritPreviewKinds,
+  spiritSelectionStage,
   spiritLastMatchedKinds,
   elapsedSeconds,
   turnPhase,
@@ -77,8 +84,27 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
   const [showInfo, setShowInfo] = useState(false);
 
   const spiritGlow = useSharedValue(0);
+  const spiritRemoveAnim = useSharedValue(1);
   const isSpiritTurn = turnPhase === 'spirit_thinking' || turnPhase === 'spirit_moving';
   const isPlayerTurn = turnPhase === 'player_turn';
+
+  useEffect(() => {
+    if (turnPhase === 'spirit_moving' && !reduceMotion) {
+      spiritRemoveAnim.value = 1;
+      spiritRemoveAnim.value = withSequence(
+        withTiming(1.06, { duration: 140 }),
+        withTiming(0.75, { duration: 380, easing: Easing.out(Easing.ease) }),
+        withTiming(1, { duration: 160 }),
+      );
+    } else {
+      spiritRemoveAnim.value = 1;
+    }
+  }, [reduceMotion, spiritMoves, spiritRemoveAnim, turnPhase]);
+
+  const spiritTilesAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: spiritRemoveAnim.value }],
+    opacity: spiritRemoveAnim.value < 0.85 ? 0.55 : 1,
+  }));
 
   useEffect(() => {
     if (!isSpiritTurn || reduceMotion) {
@@ -213,20 +239,44 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
             </View>
           </View>
 
-          {spiritLastMatchedKinds ? (
+          {spiritPreviewKinds && spiritSelectionStage > 0 ? (
+            <View style={styles.spiritMovePreview}>
+              <Text style={styles.previewLabel} numberOfLines={1}>
+                {t('mahjong.turns.thinkingDots')}
+              </Text>
+              <View style={styles.previewTiles}>
+                <MahjongTilePreview
+                  kind={spiritPreviewKinds[0]}
+                  width={20}
+                  isSelected={spiritSelectionStage >= 1}
+                />
+                <MahjongTilePreview
+                  kind={spiritPreviewKinds[1]}
+                  width={20}
+                  isSelected={spiritSelectionStage >= 2}
+                />
+              </View>
+            </View>
+          ) : spiritLastMatchedKinds ? (
             <View style={styles.spiritMovePreview}>
               <Text style={styles.previewLabel} numberOfLines={1}>
                 {spiritLastMove && turnPhase === 'spirit_moving'
                   ? formatScoreToast(spiritLastMove, t)
-                  : turnPhase === 'spirit_thinking'
-                    ? t('mahjong.turns.thinkingDots')
-                    : t('mahjong.turns.lastMatch')}
+                  : t('mahjong.turns.lastMatch')}
               </Text>
-              <View style={styles.previewTiles}>
-                <MahjongTilePreview kind={spiritLastMatchedKinds[0]} width={19} />
-                <MahjongTilePreview kind={spiritLastMatchedKinds[1]} width={19} />
-              </View>
+              <Animated.View style={[styles.previewTiles, spiritTilesAnimStyle]}>
+                <MahjongTilePreview kind={spiritLastMatchedKinds[0]} width={20} />
+                <MahjongTilePreview kind={spiritLastMatchedKinds[1]} width={20} />
+              </Animated.View>
             </View>
+          ) : null}
+
+          {spiritLastMove && spiritScoreEventId > 0 ? (
+            <MahjongFloatingScore
+              eventId={spiritScoreEventId}
+              breakdown={spiritLastMove}
+              tone="spirit"
+            />
           ) : null}
         </Animated.View>
       </View>

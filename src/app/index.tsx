@@ -1,23 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CelestialCard } from '@/components/CelestialCard';
 import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { OrbitBadge } from '@/components/OrbitBadge';
 import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCouple } from '@/features/couple/CoupleContext';
@@ -53,75 +43,6 @@ const GAME_HIGHLIGHTS: readonly GameHighlight[] = [
     rewardStars: GAME_STAR_REWARDS.photo_jigsaw,
   },
 ] as const;
-
-function CelestialEmblem() {
-  const reduceMotion = useReducedMotion() ?? false;
-  const floatY = useSharedValue(0);
-  const breathScale = useSharedValue(1);
-  const haloOpacity = useSharedValue(1);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      floatY.value = 0;
-      breathScale.value = 1;
-      haloOpacity.value = 1;
-      return;
-    }
-
-    floatY.value = withRepeat(
-      withSequence(
-        withTiming(-4, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
-        withTiming(3, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    );
-
-    breathScale.value = withRepeat(
-      withSequence(
-        withTiming(1.03, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    );
-
-    haloOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0.72, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    );
-  }, [breathScale, floatY, haloOpacity, reduceMotion]);
-
-  const emblemAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: floatY.value }, { scale: breathScale.value }],
-  }));
-
-  const haloAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: haloOpacity.value,
-  }));
-
-  return (
-    <Animated.View
-      style={[styles.emblemContainer, emblemAnimatedStyle]}
-      accessible={false}
-      accessibilityElementsHidden
-    >
-      <Animated.View style={[styles.emblemHalo, haloAnimatedStyle]} />
-      <View style={styles.outerOrbit}>
-        <View style={[styles.orbitStar, styles.orbitStarTop]} />
-        <View style={[styles.orbitStar, styles.orbitStarBottom]} />
-        <View style={styles.innerCore}>
-          <View style={styles.twinHeartLeft} />
-          <View style={styles.twinHeartRight} />
-        </View>
-      </View>
-    </Animated.View>
-  );
-}
 
 export default function HomeScreen() {
   const { t, i18n } = useTranslation();
@@ -236,9 +157,8 @@ export default function HomeScreen() {
               </View>
             </View>
 
-            {/* Celestial Hero */}
+            {/* Celestial Hero (no top logo; starts naturally) */}
             <View style={styles.hero}>
-              <CelestialEmblem />
               <Text style={styles.greetingText} accessibilityRole="header">
                 {greetingText}
               </Text>
@@ -282,7 +202,7 @@ export default function HomeScreen() {
               </View>
             </Pressable>
 
-            {/* Shared Memories — directly beneath Dream Garden */}
+            {/* Add Photos — directly beneath Dream Garden */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle} accessibilityRole="header">
                 {t('home.recentMemoriesTitle')}
@@ -317,18 +237,12 @@ export default function HomeScreen() {
                     ))}
                   </View>
                 ) : null}
-                <View style={styles.memoriesFooter}>
-                  <View style={styles.memoriesTextBlock}>
-                    <Text style={styles.cardTitle}>
-                      {t('home.destinations.memories.title')}
-                    </Text>
-                    <Text style={styles.cardSubtitle}>
-                      {photos.length > 0
-                        ? t('home.memoriesCountSubtitle', { count: photos.length })
-                        : t('home.destinations.memories.subtitle')}
-                    </Text>
+                <View style={styles.addPhotosRow}>
+                  <View style={styles.addPhotosIconBadge} accessibilityElementsHidden>
+                    <Text style={styles.addPhotosIconText}>+</Text>
                   </View>
-                  <OrbitBadge label={t('home.statusOpen')} tone="subtle" />
+                  <Text style={styles.cardTitle}>{t('home.destinations.memories.title')}</Text>
+                  <Text style={styles.addPhotosArrow}>→</Text>
                 </View>
               </CelestialCard>
             </Pressable>
@@ -532,7 +446,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.sm,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.md,
   },
   topBarRight: {
     flexDirection: 'row',
@@ -574,66 +488,34 @@ const styles = StyleSheet.create({
   },
   hero: {
     alignItems: 'center',
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
   },
-  emblemContainer: {
-    marginBottom: spacing.md + 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emblemHalo: {
-    position: 'absolute',
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: 'rgba(121, 103, 201, 0.14)',
-  },
-  outerOrbit: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    borderWidth: 1,
-    borderColor: colors.border.accent,
-    backgroundColor: colors.surface.cardElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orbitStar: {
-    position: 'absolute',
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  orbitStarTop: {
-    top: -3.5,
-    backgroundColor: colors.accent.starlight,
-  },
-  orbitStarBottom: {
-    bottom: -3.5,
-    backgroundColor: colors.accent.lavender,
-  },
-  innerCore: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.surface.pillActive,
-    alignItems: 'center',
-    justifyContent: 'center',
+  addPhotosRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
-  twinHeartLeft: {
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
-    backgroundColor: colors.accent.starlight,
-    marginRight: -3,
+  addPhotosIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  twinHeartRight: {
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
-    backgroundColor: colors.accent.rose,
-    marginLeft: -3,
+  addPhotosIconText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.accent.starlight,
+    lineHeight: 20,
+  },
+  addPhotosArrow: {
+    marginLeft: 'auto',
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.accent.starlight,
   },
   greetingText: {
     ...typography.screenTitle,
@@ -810,16 +692,6 @@ const styles = StyleSheet.create({
   photoStripImage: {
     width: '100%',
     height: '100%',
-  },
-  memoriesFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  memoriesTextBlock: {
-    flex: 1,
-    gap: 2,
   },
   cardPressed: {
     opacity: 0.88,

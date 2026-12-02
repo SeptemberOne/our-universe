@@ -23,7 +23,7 @@ export const en = {
       'A quiet corner of the night sky for our favourite photographs, playful games, and little notes.',
     sectionTitle: 'CONSTELLATIONS',
     gamesSectionTitle: 'PLAY TOGETHER',
-    recentMemoriesTitle: 'RECENT MEMORIES',
+    recentMemoriesTitle: 'ADD PHOTOS',
     viewAll: 'View all',
     gardenMeta: '{{placed}} placed · ★ {{stars}} shared',
     memoriesCountSubtitle: '{{count}} private photographs saved in your shared library.',
@@ -69,7 +69,7 @@ export const en = {
         subtitle: 'Match ivory tiles in the twilight Chinese garden alongside the Garden Spirit.',
       },
       memories: {
-        title: 'Shared Memories',
+        title: 'Add Photos',
         subtitle: 'Our private constellation of photographs and memory prompts.',
       },
       letters: {

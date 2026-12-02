@@ -979,13 +979,26 @@ function MagicalArchwayArt({ size, animate, uid }: InternalArtProps) {
  */
 export const GardenDecorationArtwork = memo(function GardenDecorationArtwork({
   decorationId,
-  size = 52,
+  size = 56,
   isActive = true,
 }: GardenDecorationArtworkProps) {
   const reduceMotion = useReduceMotion();
   const rawUid = useId();
   const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
   const animate = isActive && !reduceMotion;
+  const ambientWave = useGentleWave(2800, animate, 0.25);
+
+  const isLanternOrMagic =
+    decorationId === 'star_lantern' ||
+    decorationId === 'crescent_moon_ornament' ||
+    decorationId === 'floating_constellation' ||
+    decorationId === 'shooting_star_fountain' ||
+    decorationId === 'glowing_flower';
+
+  const auraStyle = useAnimatedStyle(() => ({
+    opacity: isLanternOrMagic ? 0.22 + ambientWave.value * 0.28 : 0.1 + ambientWave.value * 0.14,
+    transform: [{ scale: 0.92 + ambientWave.value * 0.14 }],
+  }));
 
   return (
     <View
@@ -993,6 +1006,26 @@ export const GardenDecorationArtwork = memo(function GardenDecorationArtwork({
       accessible={false}
       accessibilityElementsHidden
     >
+      {decorationId !== 'stone_pathway' ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.ambientGlow,
+            {
+              width: Math.round(size * 0.86),
+              height: Math.round(size * 0.86),
+              borderRadius: Math.round(size * 0.43),
+              backgroundColor:
+                decorationId === 'star_lantern' || decorationId === 'crescent_moon_ornament'
+                  ? 'rgba(247, 208, 138, 0.26)'
+                  : decorationId === 'small_pond' || decorationId === 'moonlit_fountain'
+                    ? 'rgba(130, 210, 240, 0.24)'
+                    : 'rgba(190, 175, 255, 0.22)',
+            },
+            auraStyle,
+          ]}
+        />
+      ) : null}
       {decorationId === 'small_flower' ? (
         <SmallFlowerArt size={size} animate={animate} uid={uid} />
       ) : decorationId === 'glowing_flower' ? (
@@ -1029,6 +1062,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  ambientGlow: {
+    position: 'absolute',
   },
   artBox: {
     position: 'relative',

@@ -437,9 +437,11 @@ export const MahjongTileView = memo(function MahjongTileView({
 export const MahjongTilePreview = memo(function MahjongTilePreview({
   kind,
   width = 38,
+  isSelected = false,
 }: {
   readonly kind: MahjongTileKind;
   readonly width?: number;
+  readonly isSelected?: boolean;
 }) {
   const height = Math.round(width * 1.28);
   const bevel = Math.max(3, Math.round(width * 0.13));
@@ -447,7 +449,7 @@ export const MahjongTilePreview = memo(function MahjongTilePreview({
   const faceHeight = height - bevel;
 
   return (
-    <View style={{ width, height, position: 'relative' }}>
+    <View style={{ width, height, position: 'relative', transform: isSelected ? [{ translateY: -2 }] : undefined }}>
       <View
         style={[
           styles.tileBevel,
@@ -456,6 +458,7 @@ export const MahjongTilePreview = memo(function MahjongTilePreview({
             height,
             borderRadius: Math.max(4, Math.round(width * 0.16)),
           },
+          isSelected && styles.tileBevelSelected,
         ]}
       />
       <View
@@ -466,6 +469,7 @@ export const MahjongTilePreview = memo(function MahjongTilePreview({
             height: faceHeight,
             borderRadius: Math.max(4, Math.round(width * 0.15)),
           },
+          isSelected && styles.tileFaceSelected,
         ]}
       >
         <View style={styles.tileInnerHairline} pointerEvents="none" />

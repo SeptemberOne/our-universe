@@ -24,7 +24,7 @@ export const zhCN: TranslationSchema = {
     welcomeBody: '在温柔的夜空里，珍藏我们喜欢的照片、轻松的小游戏与写给彼此的悄悄话。',
     sectionTitle: '星图入口',
     gamesSectionTitle: '一起游玩',
-    recentMemoriesTitle: '最近回忆',
+    recentMemoriesTitle: '添加照片',
     viewAll: '查看全部',
     gardenMeta: '已摆放 {{placed}} 件 · 共享 ★ {{stars}}',
     memoriesCountSubtitle: '你们的私密共享相册已珍藏 {{count}} 张照片。',
@@ -70,7 +70,7 @@ export const zhCN: TranslationSchema = {
         subtitle: '在月影婆娑的中式庭院中与园灵同台配对 144 张玉石牌。',
       },
       memories: {
-        title: '共同回忆',
+        title: '添加照片',
         subtitle: '属于我们的私密相册与回忆小提示。',
       },
       letters: {
