@@ -414,15 +414,15 @@ export function getSpiritTurnDurations(
   reduceMotion: boolean,
 ): { readonly thinkPauseMs: number; readonly pickPauseMs: number; readonly holdBothMs: number } {
   if (reduceMotion) {
-    return { thinkPauseMs: 120, pickPauseMs: 140, holdBothMs: 160 };
+    return { thinkPauseMs: 120, pickPauseMs: 2140, holdBothMs: 160 };
   }
   switch (difficulty) {
     case 'gentle':
-      return { thinkPauseMs: 420, pickPauseMs: 520, holdBothMs: 520 };
+      return { thinkPauseMs: 420, pickPauseMs: 2520, holdBothMs: 520 };
     case 'clever':
-      return { thinkPauseMs: 360, pickPauseMs: 450, holdBothMs: 460 };
+      return { thinkPauseMs: 360, pickPauseMs: 2450, holdBothMs: 460 };
     case 'master':
-      return { thinkPauseMs: 300, pickPauseMs: 380, holdBothMs: 400 };
+      return { thinkPauseMs: 300, pickPauseMs: 2380, holdBothMs: 400 };
   }
 }
 

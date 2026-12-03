@@ -48,7 +48,7 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
       scale.value = 1;
       opacity.value = withSequence(
         withTiming(1, { duration: 120 }),
-        withTiming(1, { duration: 1100 }),
+        withTiming(1, { duration: 3100 }),
         withTiming(0, { duration: 220 }),
       );
       return;
@@ -63,12 +63,12 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
       withTiming(1, { duration: 150, easing: Easing.out(Easing.ease) }),
     );
     translateY.value = withTiming(-36, {
-      duration: 1200,
+      duration: 3200,
       easing: Easing.out(Easing.cubic),
     });
     opacity.value = withSequence(
       withTiming(1, { duration: 160, easing: Easing.out(Easing.ease) }),
-      withTiming(1, { duration: 540 }),
+      withTiming(1, { duration: 2540 }),
       withTiming(0, { duration: 500, easing: Easing.in(Easing.ease) }),
     );
   }, [eventId, opacity, reduceMotion, scale, translateY]);

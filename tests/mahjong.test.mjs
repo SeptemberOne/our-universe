@@ -482,6 +482,10 @@ test('Shared-board turn system, commentary cooldowns, and scoreboard labels work
     getSpiritTurnDurations('gentle', false).thinkPauseMs >
       getSpiritTurnDurations('master', false).thinkPauseMs,
   );
+  assert.equal(getSpiritTurnDurations('gentle', false).pickPauseMs, 2520);
+  assert.equal(getSpiritTurnDurations('clever', false).pickPauseMs, 2450);
+  assert.equal(getSpiritTurnDurations('master', false).pickPauseMs, 2380);
+  assert.equal(getSpiritTurnDurations('clever', true).pickPauseMs, 2140);
   assert.equal(getSpiritTurnDurations('clever', true).thinkPauseMs, 120);
 
   // 20 unique Luna & 20 unique Sol lines in both English and Simplified Chinese
