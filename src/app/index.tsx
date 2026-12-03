@@ -273,7 +273,7 @@ export default function HomeScreen() {
                     accessibilityLabel={`${title}. ${subtitle}`}
                     style={({ pressed }) => [pressed && styles.cardPressed]}
                   >
-                    <CelestialCard style={styles.gameCard}>
+                    <CelestialCard highlighted={item.id === 'play'} style={styles.gameCard}>
                       <View style={styles.gameRow}>
                         <View
                           style={[styles.symbolBadge, { borderColor: item.accentColor }]}
