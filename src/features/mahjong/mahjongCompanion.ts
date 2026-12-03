@@ -284,20 +284,145 @@ export function computeMahjongBubbleLayout(input: {
   return { left, top, maxWidth, placeOnRight };
 }
 
+export const LUNA_QUIP_KEYS: readonly string[] = [
+  'mahjong.quip.luna.01',
+  'mahjong.quip.luna.02',
+  'mahjong.quip.luna.03',
+  'mahjong.quip.luna.04',
+  'mahjong.quip.luna.05',
+  'mahjong.quip.luna.06',
+  'mahjong.quip.luna.07',
+  'mahjong.quip.luna.08',
+  'mahjong.quip.luna.09',
+  'mahjong.quip.luna.10',
+  'mahjong.quip.luna.11',
+  'mahjong.quip.luna.12',
+  'mahjong.quip.luna.13',
+  'mahjong.quip.luna.14',
+  'mahjong.quip.luna.15',
+  'mahjong.quip.luna.16',
+  'mahjong.quip.luna.17',
+  'mahjong.quip.luna.18',
+  'mahjong.quip.luna.19',
+  'mahjong.quip.luna.20',
+];
+
+export const SOL_QUIP_KEYS: readonly string[] = [
+  'mahjong.quip.sol.01',
+  'mahjong.quip.sol.02',
+  'mahjong.quip.sol.03',
+  'mahjong.quip.sol.04',
+  'mahjong.quip.sol.05',
+  'mahjong.quip.sol.06',
+  'mahjong.quip.sol.07',
+  'mahjong.quip.sol.08',
+  'mahjong.quip.sol.09',
+  'mahjong.quip.sol.10',
+  'mahjong.quip.sol.11',
+  'mahjong.quip.sol.12',
+  'mahjong.quip.sol.13',
+  'mahjong.quip.sol.14',
+  'mahjong.quip.sol.15',
+  'mahjong.quip.sol.16',
+  'mahjong.quip.sol.17',
+  'mahjong.quip.sol.18',
+  'mahjong.quip.sol.19',
+  'mahjong.quip.sol.20',
+];
+
+export interface CompanionCommentaryDecision {
+  readonly speaker: CompanionId;
+  readonly textKey: string;
+  readonly animation: CompanionAnimationState;
+}
+
+/**
+ * Selects contextual Luna or Sol commentary with turn-based cooldowns and
+ * intentional silent turns so companions never chatter after every move.
+ */
+export function pickSharedBoardCommentary(input: {
+  readonly turnIndex: number;
+  readonly lastSpokeTurn: number;
+  readonly actor: 'player' | 'spirit';
+  readonly remainingTiles: number;
+  readonly playerScore: number;
+  readonly spiritScore: number;
+  readonly revealBonus: number;
+  readonly unlockBonus: number;
+  readonly isSpecialPair: boolean;
+  readonly allowSilent?: boolean;
+}): CompanionCommentaryDecision | null {
+  const {
+    turnIndex,
+    lastSpokeTurn,
+    actor,
+    remainingTiles,
+    playerScore,
+    spiritScore,
+    revealBonus,
+    unlockBonus,
+    isSpecialPair,
+    allowSilent = true,
+  } = input;
+
+  const isNotable =
+    turnIndex <= 1 ||
+    remainingTiles <= 16 ||
+    revealBonus > 0 ||
+    unlockBonus > 0 ||
+    isSpecialPair;
+
+  // Enforce a 2-turn cooldown on routine moves and allow silent turns.
+  if (allowSilent && !isNotable && turnIndex - lastSpokeTurn < 2) {
+    return null;
+  }
+  if (allowSilent && !isNotable && turnIndex % 3 === 0) {
+    return null;
+  }
+
+  const speaker: CompanionId = actor === 'player' ? 'luna' : 'sol';
+  const pool = speaker === 'luna' ? LUNA_QUIP_KEYS : SOL_QUIP_KEYS;
+
+  let idx = turnIndex % pool.length;
+  if (remainingTiles <= 12) {
+    idx = 18 + (turnIndex % 2); // endgame lines
+  } else if (revealBonus > 0) {
+    idx = 4 + (turnIndex % 3); // layer reveal lines
+  } else if (isSpecialPair) {
+    idx = 7 + (turnIndex % 3); // flower/season lines
+  } else if (unlockBonus > 0) {
+    idx = 10 + (turnIndex % 3); // unlock lines
+  } else if (actor === 'spirit' && spiritScore > playerScore) {
+    idx = 13 + (turnIndex % 3); // spirit ahead lines
+  } else if (actor === 'player' && playerScore > spiritScore) {
+    idx = 15 + (turnIndex % 3); // player ahead lines
+  }
+
+  const textKey = pool[idx % pool.length]!;
+  const animation: CompanionAnimationState =
+    remainingTiles <= 12
+      ? 'happy'
+      : speaker === 'luna'
+        ? 'happy'
+        : 'playful';
+
+  return { speaker, textKey, animation };
+}
+
 export function getSpiritTurnDurations(
   difficulty: MahjongDifficulty,
   reduceMotion: boolean,
-): { readonly thinkingMs: number; readonly moveDisplayMs: number } {
+): { readonly thinkPauseMs: number; readonly pickPauseMs: number; readonly holdBothMs: number } {
   if (reduceMotion) {
-    return { thinkingMs: 140, moveDisplayMs: 320 };
+    return { thinkPauseMs: 120, pickPauseMs: 140, holdBothMs: 160 };
   }
   switch (difficulty) {
     case 'gentle':
-      return { thinkingMs: 950, moveDisplayMs: 900 };
+      return { thinkPauseMs: 420, pickPauseMs: 520, holdBothMs: 520 };
     case 'clever':
-      return { thinkingMs: 750, moveDisplayMs: 850 };
+      return { thinkPauseMs: 360, pickPauseMs: 450, holdBothMs: 460 };
     case 'master':
-      return { thinkingMs: 580, moveDisplayMs: 750 };
+      return { thinkPauseMs: 300, pickPauseMs: 380, holdBothMs: 400 };
   }
 }
 

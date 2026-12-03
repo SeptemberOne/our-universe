@@ -14,26 +14,17 @@ import Animated, {
 import { colors, fonts, radius, spacing } from '@/theme/tokens';
 
 import type { MahjongTurnPhase } from './mahjongCompanion';
-import { MahjongFloatingScore } from './MahjongFloatingScore';
-import { MahjongTilePreview } from './MahjongTileView';
 import { formatMahjongDuration } from './MahjongVictoryModal';
-import type { MahjongMoveScoreBreakdown, MahjongTileKind } from './types';
+import type { MahjongMoveScoreBreakdown } from './types';
 
 export interface MahjongScoreboardHudProps {
   readonly playerScore: number;
   readonly playerMoves: number;
-  readonly playerRemaining: number;
   readonly playerLastMove: MahjongMoveScoreBreakdown | null;
   readonly spiritScore: number;
   readonly spiritMoves: number;
-  readonly spiritRemaining: number;
-  readonly spiritCompleted: boolean;
-  readonly spiritStuck: boolean;
   readonly spiritLastMove: MahjongMoveScoreBreakdown | null;
-  readonly spiritScoreEventId: number;
-  readonly spiritPreviewKinds: readonly [MahjongTileKind, MahjongTileKind] | null;
-  readonly spiritSelectionStage: 0 | 1 | 2;
-  readonly spiritLastMatchedKinds: readonly [MahjongTileKind, MahjongTileKind] | null;
+  readonly sharedRemaining: number;
   readonly elapsedSeconds: number;
   readonly turnPhase: MahjongTurnPhase;
 }
@@ -64,18 +55,11 @@ function formatScoreToast(
 export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
   playerScore,
   playerMoves,
-  playerRemaining,
   playerLastMove,
   spiritScore,
   spiritMoves,
-  spiritRemaining,
-  spiritCompleted,
-  spiritStuck,
   spiritLastMove,
-  spiritScoreEventId,
-  spiritPreviewKinds,
-  spiritSelectionStage,
-  spiritLastMatchedKinds,
+  sharedRemaining,
   elapsedSeconds,
   turnPhase,
 }: MahjongScoreboardHudProps) {
@@ -84,27 +68,8 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
   const [showInfo, setShowInfo] = useState(false);
 
   const spiritGlow = useSharedValue(0);
-  const spiritRemoveAnim = useSharedValue(1);
   const isSpiritTurn = turnPhase === 'spirit_thinking' || turnPhase === 'spirit_moving';
   const isPlayerTurn = turnPhase === 'player_turn';
-
-  useEffect(() => {
-    if (turnPhase === 'spirit_moving' && !reduceMotion) {
-      spiritRemoveAnim.value = 1;
-      spiritRemoveAnim.value = withSequence(
-        withTiming(1.06, { duration: 140 }),
-        withTiming(0.75, { duration: 380, easing: Easing.out(Easing.ease) }),
-        withTiming(1, { duration: 160 }),
-      );
-    } else {
-      spiritRemoveAnim.value = 1;
-    }
-  }, [reduceMotion, spiritMoves, spiritRemoveAnim, turnPhase]);
-
-  const spiritTilesAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: spiritRemoveAnim.value }],
-    opacity: spiritRemoveAnim.value < 0.85 ? 0.55 : 1,
-  }));
 
   useEffect(() => {
     if (!isSpiritTurn || reduceMotion) {
@@ -139,6 +104,14 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
               ? 'mahjong.turns.stuck'
               : 'mahjong.turns.yourTurn';
 
+  const scoreDiff = playerScore - spiritScore;
+  const leaderText =
+    scoreDiff > 0
+      ? t('mahjong.hud.leaderYou', { diff: scoreDiff })
+      : scoreDiff < 0
+        ? t('mahjong.hud.leaderSpirit', { diff: Math.abs(scoreDiff) })
+        : t('mahjong.hud.leaderTied');
+
   return (
     <View style={styles.wrapper}>
       <View style={styles.hudRow}>
@@ -146,9 +119,7 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
         <View style={[styles.playerCard, isPlayerTurn && styles.playerCardActive]}>
           <View style={styles.cardHeader}>
             <Text style={styles.playerHeader}>{t('mahjong.hud.yourScore')}</Text>
-            {isPlayerTurn ? (
-              <View style={styles.activeDotPlayer} />
-            ) : null}
+            {isPlayerTurn ? <View style={styles.activeDotPlayer} /> : null}
           </View>
           <View style={styles.metricsRow}>
             <View style={styles.metric}>
@@ -158,10 +129,6 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>{t('mahjong.hud.movesLabel')}</Text>
               <Text style={styles.metricValue}>{playerMoves}</Text>
-            </View>
-            <View style={styles.metric}>
-              <Text style={styles.metricLabel}>{t('mahjong.hud.tilesLeft')}</Text>
-              <Text style={styles.metricValue}>{playerRemaining}</Text>
             </View>
           </View>
           {playerLastMove && isPlayerTurn ? (
@@ -173,7 +140,7 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
           ) : null}
         </View>
 
-        {/* Center Turn Status + Timer + Info Toggle */}
+        {/* Center Shared Board Status: Turn + Shared Tiles Left + Lead + Timer */}
         <View style={styles.centerColumn}>
           <View
             style={[
@@ -192,6 +159,10 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
             </Text>
           </View>
 
+          <Text style={styles.sharedRemainingText} numberOfLines={1}>
+            {t('mahjong.hud.sharedLeft', { count: sharedRemaining })} · {leaderText}
+          </Text>
+
           <View style={styles.timeInfoRow}>
             <Text style={styles.timeText}>
               {t('mahjong.hud.time')}: {formatMahjongDuration(elapsedSeconds)}
@@ -207,19 +178,13 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
           </View>
         </View>
 
-        {/* Garden Spirit Panel with Animated Turn Border & Compact Move Preview */}
+        {/* Garden Spirit Panel (No miniature tile preview — all selections happen on the shared board) */}
         <Animated.View style={[styles.spiritCard, spiritGlowStyle]}>
           <View style={styles.cardHeader}>
             <Text style={styles.spiritHeader} numberOfLines={1}>
               {t('mahjong.hud.spiritScore')}
             </Text>
-            {spiritCompleted ? (
-              <Text style={styles.spiritStateTag}>{t('mahjong.turns.doneTag')}</Text>
-            ) : spiritStuck ? (
-              <Text style={styles.spiritStateTag}>{t('mahjong.turns.stuckTag')}</Text>
-            ) : isSpiritTurn ? (
-              <View style={styles.activeDotSpirit} />
-            ) : null}
+            {isSpiritTurn ? <View style={styles.activeDotSpirit} /> : null}
           </View>
 
           <View style={styles.metricsRow}>
@@ -233,50 +198,14 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
               <Text style={styles.metricLabel}>{t('mahjong.hud.movesLabel')}</Text>
               <Text style={[styles.metricValue, styles.spiritValue]}>{spiritMoves}</Text>
             </View>
-            <View style={styles.metric}>
-              <Text style={styles.metricLabel}>{t('mahjong.hud.tilesLeft')}</Text>
-              <Text style={[styles.metricValue, styles.spiritValue]}>{spiritRemaining}</Text>
-            </View>
           </View>
 
-          {spiritPreviewKinds && spiritSelectionStage > 0 ? (
-            <View style={styles.spiritMovePreview}>
-              <Text style={styles.previewLabel} numberOfLines={1}>
-                {t('mahjong.turns.thinkingDots')}
+          {spiritLastMove && isSpiritTurn ? (
+            <View style={styles.scoreToastSpirit}>
+              <Text style={styles.scoreToastSpiritText} numberOfLines={1}>
+                {formatScoreToast(spiritLastMove, t)}
               </Text>
-              <View style={styles.previewTiles}>
-                <MahjongTilePreview
-                  kind={spiritPreviewKinds[0]}
-                  width={20}
-                  isSelected={spiritSelectionStage >= 1}
-                />
-                <MahjongTilePreview
-                  kind={spiritPreviewKinds[1]}
-                  width={20}
-                  isSelected={spiritSelectionStage >= 2}
-                />
-              </View>
             </View>
-          ) : spiritLastMatchedKinds ? (
-            <View style={styles.spiritMovePreview}>
-              <Text style={styles.previewLabel} numberOfLines={1}>
-                {spiritLastMove && turnPhase === 'spirit_moving'
-                  ? formatScoreToast(spiritLastMove, t)
-                  : t('mahjong.turns.lastMatch')}
-              </Text>
-              <Animated.View style={[styles.previewTiles, spiritTilesAnimStyle]}>
-                <MahjongTilePreview kind={spiritLastMatchedKinds[0]} width={20} />
-                <MahjongTilePreview kind={spiritLastMatchedKinds[1]} width={20} />
-              </Animated.View>
-            </View>
-          ) : null}
-
-          {spiritLastMove && spiritScoreEventId > 0 ? (
-            <MahjongFloatingScore
-              eventId={spiritScoreEventId}
-              breakdown={spiritLastMove}
-              tone="spirit"
-            />
           ) : null}
         </Animated.View>
       </View>
@@ -430,6 +359,13 @@ const styles = StyleSheet.create({
   turnBadgeTextSpirit: {
     color: '#A6F4DD',
   },
+  sharedRemainingText: {
+    fontFamily: fonts.sans,
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#DDF2E8',
+    textAlign: 'center',
+  },
   timeInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -490,6 +426,18 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '700',
     color: '#F7D08A',
+  },
+  scoreToastSpirit: {
+    marginTop: 3,
+    paddingTop: 2,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(122, 222, 194, 0.2)',
+  },
+  scoreToastSpiritText: {
+    fontFamily: fonts.sans,
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#8CE8CF',
   },
   tooltipCard: {
     backgroundColor: 'rgba(9, 23, 22, 0.96)',

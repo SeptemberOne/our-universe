@@ -11,13 +11,14 @@ export interface MahjongBoardFloatingScore {
   readonly tileAId: string;
   readonly tileBId: string;
   readonly breakdown: MahjongMoveScoreBreakdown;
+  readonly tone?: 'player' | 'spirit';
 }
 
 export interface MahjongBoardProps {
   readonly tiles: readonly MahjongBoardTile[];
   readonly selectedTileId: string | null;
+  readonly aiSelectedTileIds?: readonly string[] | null;
   readonly hintPairIds: readonly [string, string] | null;
-  readonly spiritMatchedKindIds: readonly [string, string] | null;
   readonly floatingScore?: MahjongBoardFloatingScore | null;
   readonly tutorialHighlightIds?: readonly string[] | null;
   readonly allowBlockedPress?: boolean;
@@ -38,8 +39,8 @@ const TURTLE_ROWS_HALF = 16; // 8 tile heights tall (row2: 0..14 + height 2)
 export const MahjongBoard = memo(function MahjongBoard({
   tiles,
   selectedTileId,
+  aiSelectedTileIds = null,
   hintPairIds,
-  spiritMatchedKindIds,
   floatingScore = null,
   tutorialHighlightIds = null,
   allowBlockedPress = false,
@@ -133,9 +134,9 @@ export const MahjongBoard = memo(function MahjongBoard({
     () => (hintPairIds ? new Set(hintPairIds) : null),
     [hintPairIds],
   );
-  const spiritKindSet = useMemo(
-    () => (spiritMatchedKindIds ? new Set(spiritMatchedKindIds) : null),
-    [spiritMatchedKindIds],
+  const aiSelectedSet = useMemo(
+    () => (aiSelectedTileIds ? new Set(aiSelectedTileIds) : null),
+    [aiSelectedTileIds],
   );
   const tutorialHighlightSet = useMemo(
     () => (tutorialHighlightIds ? new Set(tutorialHighlightIds) : null),
@@ -206,9 +207,9 @@ export const MahjongBoard = memo(function MahjongBoard({
             top={top}
             zIndex={tile.layer * 200 + index}
             isFree={freeIds.has(tile.id)}
-            isSelected={selectedTileId === tile.id}
+            isSelected={selectedTileId === tile.id || Boolean(aiSelectedSet?.has(tile.id))}
             isHinted={Boolean(hintSet?.has(tile.id))}
-            isSpiritMatched={Boolean(spiritKindSet?.has(tile.kind.kindId))}
+            isSpiritMatched={false}
             isTutorialHighlighted={Boolean(tutorialHighlightSet?.has(tile.id))}
             allowBlockedPress={allowBlockedPress}
             disabled={isPaused}
@@ -225,7 +226,7 @@ export const MahjongBoard = memo(function MahjongBoard({
           x={floatingAnchor.x}
           y={floatingAnchor.y}
           boardWidth={layoutMetrics.boardWidth}
-          tone="player"
+          tone={floatingScore.tone ?? 'player'}
         />
       ) : null}
     </View>

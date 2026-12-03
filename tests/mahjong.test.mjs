@@ -12,30 +12,29 @@ import {
 import {
   buildTurtleLayoutSlots,
   canTilesMatch,
-  createInitialGardenSpiritState,
   createMahjongGameState,
   createPracticeGameState,
   createTraditional144TileSet,
-  determineMahjongWinner,
+  determineSharedBoardWinner,
   diagnosePracticeSelectionIssue,
   evaluateMahjongMoveScore,
   getAvailablePairs,
-  getGardenSpiritMoveIntervalMs,
   isTileFree,
   selectGardenSpiritMove,
   selectMahjongTile,
   shuffleRemainingMahjongTiles,
-  stepGardenSpiritAi,
+  stepSharedSpiritMove,
   undoMahjongMove,
 } from '../src/features/mahjong/mahjongEngine.ts';
 import {
+  LUNA_QUIP_KEYS,
   MAHJONG_COMPANION_SIZE,
+  SOL_QUIP_KEYS,
   computeMahjongBubbleLayout,
   computeMahjongCompanionZones,
   createMahjongAnchoredActor,
-  didPlayerBeatSpirit,
   getSpiritTurnDurations,
-  pickSpiritMoveReactionKey,
+  pickSharedBoardCommentary,
   planMahjongCompanionStep,
 } from '../src/features/mahjong/mahjongCompanion.ts';
 import {
@@ -108,10 +107,21 @@ test('tile blocking, selection, flower/season matching, win, and no-more-moves d
     difficulty: 'clever',
     tiles: controlledTiles,
     selectedTileId: null,
+    currentTurn: 'player',
+    competitiveMode: false,
     score: 0,
     moves: 0,
     comboStreak: 0,
+    spirit: {
+      score: 0,
+      scoreBreakdown: { basePoints: 0, revealBonuses: 0, unlockBonuses: 0, finalPairBonus: 0 },
+      lastMoveBreakdown: null,
+      moves: 0,
+      lastMatchedTileIds: null,
+    },
     status: 'playing',
+    winner: null,
+    winReason: null,
     undoStack: [],
     hintPairIds: null,
     hintsUsed: 0,
@@ -157,25 +167,41 @@ test('tile blocking, selection, flower/season matching, win, and no-more-moves d
   assert.equal(shuffled.status, 'playing');
 });
 
-test('Garden Spirit AI selects only legal free pairs and scales pace across difficulties', () => {
-  const initial = createMahjongGameState({ seed: 202612, difficulty: 'master' });
-  let spirit = createInitialGardenSpiritState(initial.tiles, 'master');
+test('Garden Spirit AI selects only legal free pairs on the shared board and scales pace across difficulties', () => {
+  let state = createMahjongGameState({ seed: 202612, difficulty: 'master' });
+  assert.equal(state.tiles.length, 144);
+  assert.equal(state.currentTurn, 'player');
 
   assert.ok(
-    getGardenSpiritMoveIntervalMs('gentle') > getGardenSpiritMoveIntervalMs('clever') &&
-      getGardenSpiritMoveIntervalMs('clever') > getGardenSpiritMoveIntervalMs('master'),
+    getSpiritTurnDurations('gentle', false).thinkPauseMs >
+      getSpiritTurnDurations('master', false).thinkPauseMs,
   );
 
   for (let step = 0; step < 5; step += 1) {
-    const chosen = selectGardenSpiritMove(spirit.tiles, 'master', step);
+    // Player takes turn on shared board
+    const pPairs = getAvailablePairs(state.tiles);
+    assert.ok(pPairs.length > 0);
+    const pPair = pPairs[0];
+    state = selectMahjongTile(state, pPair.tileA.id).state;
+    state = selectMahjongTile(state, pPair.tileB.id).state;
+    assert.equal(state.currentTurn, 'spirit');
+
+    // Spirit inspects the SAME shared board and removes a legal pair
+    const chosen = selectGardenSpiritMove(state.tiles, 'master', state.spirit.moves);
     assert.ok(chosen, `Spirit should find a legal move on step ${step}`);
-    assert.equal(isTileFree(chosen.tileA, spirit.tiles), true);
-    assert.equal(isTileFree(chosen.tileB, spirit.tiles), true);
+    assert.equal(isTileFree(chosen.tileA, state.tiles), true);
+    assert.equal(isTileFree(chosen.tileB, state.tiles), true);
     assert.equal(canTilesMatch(chosen.tileA.kind, chosen.tileB.kind), true);
-    spirit = stepGardenSpiritAi(spirit, (step + 1) * 2);
+    const spiritRes = stepSharedSpiritMove(state, chosen);
+    assert.equal(spiritRes.event, 'matched');
+    state = spiritRes.state;
+    assert.equal(state.currentTurn, 'player');
   }
-  assert.equal(spirit.moves, 5);
-  assert.ok(spirit.score >= 500);
+  assert.equal(state.moves, 5);
+  assert.equal(state.spirit.moves, 5);
+  assert.ok(state.spirit.score >= 500);
+  const remaining = state.tiles.filter((t) => !t.removed).length;
+  assert.equal(remaining, 144 - 20);
 });
 
 test('Mahjong navigation, translations, no-emoji artwork, and repeatable +5 star reward invariants', async () => {
@@ -450,61 +476,56 @@ test('Mahjong speech bubbles position cleanly for both Luna and Sol without clip
   assert.match(screenSrc, /speakCompanion\(\s*'sol',\s*beatSpirit \? 'mahjong\.reactions\.beatSpirit' : 'mahjong\.reactions\.lostToSpirit'/);
 });
 
-test('Garden Spirit turn system, win condition, and scoreboard labels are clear and contextual', () => {
+test('Shared-board turn system, commentary cooldowns, and scoreboard labels work cleanly', () => {
   // Turn durations respect difficulty and reduced motion
-  assert.ok(getSpiritTurnDurations('gentle', false).thinkingMs > getSpiritTurnDurations('master', false).thinkingMs);
-  assert.equal(getSpiritTurnDurations('clever', true).thinkingMs, 140);
+  assert.ok(
+    getSpiritTurnDurations('gentle', false).thinkPauseMs >
+      getSpiritTurnDurations('master', false).thinkPauseMs,
+  );
+  assert.equal(getSpiritTurnDurations('clever', true).thinkPauseMs, 120);
 
-  // Win condition: beat Spirit if Spirit hasn't finished OR playerScore >= spiritScore
-  assert.equal(didPlayerBeatSpirit(100, 9999, false), true);
-  assert.equal(didPlayerBeatSpirit(2000, 2000, true), true);
-  assert.equal(didPlayerBeatSpirit(1800, 2200, true), false);
+  // 20 unique Luna & 20 unique Sol lines in both English and Simplified Chinese
+  assert.equal(LUNA_QUIP_KEYS.length, 20);
+  assert.equal(SOL_QUIP_KEYS.length, 20);
+  const lunaEnSet = new Set();
+  const solEnSet = new Set();
+  for (let i = 1; i <= 20; i += 1) {
+    const k = String(i).padStart(2, '0');
+    assert.ok(en.mahjong.quip.luna[k] && zhCN.mahjong.quip.luna[k]);
+    assert.ok(en.mahjong.quip.sol[k] && zhCN.mahjong.quip.sol[k]);
+    lunaEnSet.add(en.mahjong.quip.luna[k]);
+    solEnSet.add(en.mahjong.quip.sol[k]);
+  }
+  assert.equal(lunaEnSet.size, 20);
+  assert.equal(solEnSet.size, 20);
 
-  // Contextual Sol reactions
-  assert.equal(
-    pickSpiritMoveReactionKey({
-      playerScore: 200,
-      spiritScore: 100,
-      spiritMoves: 1,
-      spiritRemaining: 142,
-      spiritCompleted: false,
-      spiritStuck: false,
-    }),
-    'mahjong.reactions.spiritMatched',
-  );
-  assert.equal(
-    pickSpiritMoveReactionKey({
-      playerScore: 200,
-      spiritScore: 400,
-      spiritMoves: 3,
-      spiritRemaining: 100,
-      spiritCompleted: false,
-      spiritStuck: false,
-    }),
-    'mahjong.reactions.spiritCatchUp',
-  );
-  assert.equal(
-    pickSpiritMoveReactionKey({
-      playerScore: 500,
-      spiritScore: 300,
-      spiritMoves: 54,
-      spiritRemaining: 30,
-      spiritCompleted: false,
-      spiritStuck: false,
-    }),
-    'mahjong.reactions.spiritCloser',
-  );
-  assert.equal(
-    pickSpiritMoveReactionKey({
-      playerScore: 500,
-      spiritScore: 900,
-      spiritMoves: 72,
-      spiritRemaining: 0,
-      spiritCompleted: true,
-      spiritStuck: false,
-    }),
-    'mahjong.reactions.spiritCompletedBoard',
-  );
+  // Cooldown & silent turns: routine turn within cooldown returns null
+  const silent = pickSharedBoardCommentary({
+    turnIndex: 2,
+    lastSpokeTurn: 1,
+    actor: 'spirit',
+    remainingTiles: 140,
+    playerScore: 100,
+    spiritScore: 100,
+    revealBonus: 0,
+    unlockBonus: 0,
+    isSpecialPair: false,
+  });
+  assert.equal(silent, null);
+
+  // Notable turn (layer reveal) bypasses cooldown
+  const notable = pickSharedBoardCommentary({
+    turnIndex: 2,
+    lastSpokeTurn: 1,
+    actor: 'player',
+    remainingTiles: 140,
+    playerScore: 250,
+    spiritScore: 100,
+    revealBonus: 50,
+    unlockBonus: 0,
+    isSpecialPair: false,
+  });
+  assert.ok(notable && notable.speaker === 'luna');
 
   // Verify clear English & Simplified Chinese turn/scoreboard labels
   assert.equal(en.mahjong.turns.yourTurn, 'Your Turn!');
@@ -574,80 +595,110 @@ test('Fair scoring system awards transparent points, prevents duplicate discover
   assert.equal(finalOutcome.event, 'won');
   assert.equal(finalOutcome.state.lastMoveBreakdown?.finalPairBonus, 200);
 
-  // 2. Player and AI use identical scoring calculations on the same move
+  // 2. Shared-board turn alternation, stale/blocked rejection, and identical scoring
   const stdGame = createMahjongGameState({ seed: 1234, difficulty: 'clever' });
-  const aiInitial = createInitialGardenSpiritState(stdGame.tiles, 'clever');
-  const aiAfter = stepGardenSpiritAi(aiInitial, 5);
-  assert.ok(aiAfter.lastMatchedTileIds);
-  const [aiA, aiB] = aiAfter.lastMatchedTileIds;
-  const pMove1 = selectMahjongTile(stdGame, aiA).state;
-  const pMove2 = selectMahjongTile(pMove1, aiB).state;
-  assert.equal(pMove2.score, aiAfter.score);
-  assert.deepEqual(pMove2.scoreBreakdown, aiAfter.scoreBreakdown);
-  assert.equal(pMove2.moves, aiAfter.moves);
+  assert.equal(stdGame.tiles.length, 144);
+  assert.equal(stdGame.currentTurn, 'player');
 
-  // 3. 4-tier winner determination rules
-  const allRemoved = stdGame.tiles.map((t) => ({ ...t, removed: true }));
-  const halfRemoved = stdGame.tiles.map((t, i) => ({ ...t, removed: i < 40 }));
-  const quarterRemoved = stdGame.tiles.map((t, i) => ({ ...t, removed: i < 20 }));
+  // AI cannot act during player's turn
+  assert.equal(stepSharedSpiritMove(stdGame).event, 'ignored');
 
+  // Player matches 1 pair -> removes 2 tiles from shared board and passes turn to spirit
+  const firstPairs = getAvailablePairs(stdGame.tiles);
+  const chosenForPlayer = firstPairs[0];
+  let shared = selectMahjongTile(stdGame, chosenForPlayer.tileA.id).state;
+  const pOutcome = selectMahjongTile(shared, chosenForPlayer.tileB.id);
+  assert.equal(pOutcome.event, 'matched');
+  shared = pOutcome.state;
+  assert.equal(shared.currentTurn, 'spirit');
+  assert.equal(shared.tiles.filter((t) => !t.removed).length, 142);
+
+  // Human cannot act during Spirit's turn
+  const anyFree = getAvailablePairs(shared.tiles)[0].tileA.id;
+  assert.equal(selectMahjongTile(shared, anyFree).event, 'ignored');
+  assert.equal(undoMahjongMove(shared), shared);
+
+  // AI cannot use stale/removed tiles or blocked tiles
+  assert.equal(stepSharedSpiritMove(shared, chosenForPlayer).event, 'ignored');
+  const blockedTile = shared.tiles.find((t) => !t.removed && !isTileFree(t, shared.tiles));
+  assert.ok(blockedTile);
   assert.equal(
-    determineMahjongWinner({
-      playerTiles: allRemoved,
-      spiritTiles: halfRemoved,
-      playerScore: 1000,
-      spiritScore: 9999,
-      playerCompleted: true,
-      spiritCompleted: false,
+    stepSharedSpiritMove(shared, { tileA: blockedTile, tileB: blockedTile }).event,
+    'ignored',
+  );
+
+  // AI picks from the SAME shared board and scores identically to player on the same move
+  const aiChosen = selectGardenSpiritMove(shared.tiles, 'clever', 0);
+  assert.ok(aiChosen);
+  const aiOutcome = stepSharedSpiritMove(shared, aiChosen);
+  assert.equal(aiOutcome.event, 'matched');
+  assert.equal(aiOutcome.state.currentTurn, 'player');
+  assert.equal(aiOutcome.state.tiles.filter((t) => !t.removed).length, 140);
+  const evalCheck = evaluateMahjongMoveScore(
+    shared.tiles,
+    aiOutcome.state.tiles,
+    aiChosen.tileA,
+    shared.discoveredTileIds,
+  );
+  assert.equal(aiOutcome.state.spirit.score, evalCheck.breakdown.total);
+
+  // 3. Shared-board winner determination rules
+  assert.equal(
+    determineSharedBoardWinner({
+      clearedBy: 'player',
+      playerPairsRemoved: 35,
+      spiritPairsRemoved: 37,
+      playerScore: 4000,
+      spiritScore: 4500,
     }).winner,
     'player',
   );
   assert.equal(
-    determineMahjongWinner({
-      playerTiles: halfRemoved,
-      spiritTiles: allRemoved,
-      playerScore: 9999,
-      spiritScore: 1000,
-      playerCompleted: false,
-      spiritCompleted: true,
+    determineSharedBoardWinner({
+      clearedBy: 'spirit',
+      playerPairsRemoved: 37,
+      spiritPairsRemoved: 35,
+      playerScore: 4500,
+      spiritScore: 4000,
     }).winner,
     'spirit',
   );
   assert.equal(
-    determineMahjongWinner({
-      playerTiles: halfRemoved,
-      spiritTiles: quarterRemoved,
-      playerScore: 500,
-      spiritScore: 900,
-      playerCompleted: false,
-      spiritCompleted: false,
+    determineSharedBoardWinner({
+      clearedBy: null,
+      playerPairsRemoved: 20,
+      spiritPairsRemoved: 18,
+      playerScore: 2000,
+      spiritScore: 2500,
     }).reason,
-    'more_tiles',
+    'more_pairs',
   );
   assert.equal(
-    determineMahjongWinner({
-      playerTiles: halfRemoved,
-      spiritTiles: halfRemoved,
+    determineSharedBoardWinner({
+      clearedBy: null,
+      playerPairsRemoved: 20,
+      spiritPairsRemoved: 20,
       playerScore: 2400,
       spiritScore: 2100,
-      playerCompleted: false,
-      spiritCompleted: false,
     }).reason,
     'higher_score',
   );
   assert.equal(
-    determineMahjongWinner({
-      playerTiles: halfRemoved,
-      spiritTiles: halfRemoved,
+    determineSharedBoardWinner({
+      clearedBy: null,
+      playerPairsRemoved: 20,
+      spiritPairsRemoved: 20,
       playerScore: 2400,
       spiritScore: 2400,
-      playerCompleted: false,
-      spiritCompleted: false,
     }).winner,
     'draw',
   );
 
-  // Verify evaluateMahjongMoveScore export is pure and deterministic
-  const evalCheck = evaluateMahjongMoveScore(stdGame.tiles, pMove2.tiles, stdGame.tiles.find((t) => t.id === aiA), []);
-  assert.equal(evalCheck.breakdown.total, pMove2.score);
+  // 4. Practice mode remains independent (competitiveTurn: false keeps turn as player)
+  const practice = createPracticeGameState(777);
+  const pracPair = getAvailablePairs(practice.tiles)[0];
+  let pracState = selectMahjongTile(practice, pracPair.tileA.id, { competitiveTurn: false }).state;
+  pracState = selectMahjongTile(pracState, pracPair.tileB.id, { competitiveTurn: false }).state;
+  assert.equal(pracState.currentTurn, 'player');
+  assert.equal(pracState.spirit.moves, 0);
 });

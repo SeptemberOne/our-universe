@@ -64,48 +64,49 @@ export interface MahjongPair {
 }
 
 export type MahjongGameStatus = 'playing' | 'paused' | 'won' | 'stuck';
+export type MahjongTurnOwner = 'player' | 'spirit';
+
+export interface MahjongSpiritProgress {
+  readonly score: number;
+  readonly scoreBreakdown: MahjongScoreBreakdownTotals;
+  readonly lastMoveBreakdown: MahjongMoveScoreBreakdown | null;
+  readonly moves: number;
+  readonly lastMatchedTileIds: readonly [string, string] | null;
+}
+
+export type MahjongWinner = 'player' | 'spirit' | 'draw';
+export type MahjongWinReason = 'cleared_first' | 'more_pairs' | 'higher_score' | 'draw';
+
+export interface MahjongWinnerResult {
+  readonly winner: MahjongWinner;
+  readonly reason: MahjongWinReason;
+  readonly playerPairsRemoved: number;
+  readonly spiritPairsRemoved: number;
+  readonly playerTilesRemoved: number;
+  readonly spiritTilesRemoved: number;
+}
 
 export interface MahjongGameState {
   readonly seed: number;
   readonly difficulty: MahjongDifficulty;
   readonly tiles: readonly MahjongBoardTile[];
   readonly selectedTileId: string | null;
+  readonly currentTurn: MahjongTurnOwner;
+  readonly competitiveMode?: boolean;
   readonly score: number;
   readonly scoreBreakdown: MahjongScoreBreakdownTotals;
   readonly lastMoveBreakdown: MahjongMoveScoreBreakdown | null;
   readonly discoveredTileIds: readonly string[];
   readonly moves: number;
   readonly comboStreak: number;
+  readonly spirit: MahjongSpiritProgress;
   readonly status: MahjongGameStatus;
+  readonly winner: MahjongWinner | null;
+  readonly winReason: MahjongWinReason | null;
   readonly undoStack: readonly MahjongMoveRecord[];
   readonly hintPairIds: readonly [string, string] | null;
   readonly hintsUsed: number;
   readonly shufflesUsed: number;
-}
-
-export interface GardenSpiritState {
-  readonly difficulty: MahjongDifficulty;
-  readonly tiles: readonly MahjongBoardTile[];
-  readonly score: number;
-  readonly scoreBreakdown: MahjongScoreBreakdownTotals;
-  readonly lastMoveBreakdown: MahjongMoveScoreBreakdown | null;
-  readonly discoveredTileIds: readonly string[];
-  readonly moves: number;
-  readonly completed: boolean;
-  readonly completionTimeSec: number | null;
-  readonly stuck: boolean;
-  readonly lastMatchedKindIds: readonly [string, string] | null;
-  readonly lastMatchedTileIds: readonly [string, string] | null;
-}
-
-export type MahjongWinner = 'player' | 'spirit' | 'draw';
-export type MahjongWinReason = 'cleared_first' | 'more_tiles' | 'higher_score' | 'draw';
-
-export interface MahjongWinnerResult {
-  readonly winner: MahjongWinner;
-  readonly reason: MahjongWinReason;
-  readonly playerTilesRemoved: number;
-  readonly spiritTilesRemoved: number;
 }
 
 export interface MahjongStatsRecord {

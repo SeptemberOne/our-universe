@@ -108,7 +108,7 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
       ? playerWon
         ? t('mahjong.result.reasonPlayerClearedFirst')
         : t('mahjong.result.reasonSpiritClearedFirst')
-      : winnerResult.reason === 'more_tiles'
+      : winnerResult.reason === 'more_pairs'
         ? playerWon
           ? t('mahjong.result.reasonPlayerMoreTiles', {
               you: winnerResult.playerTilesRemoved,

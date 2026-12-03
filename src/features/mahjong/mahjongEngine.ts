@@ -1,5 +1,4 @@
 import type {
-  GardenSpiritState,
   MahjongBaseMatchReason,
   MahjongBoardTile,
   MahjongDifficulty,
@@ -10,7 +9,9 @@ import type {
   MahjongPair,
   MahjongScoreBreakdownTotals,
   MahjongSeason,
+  MahjongSpiritProgress,
   MahjongTileKind,
+  MahjongTurnOwner,
   MahjongWind,
   MahjongWinnerResult,
 } from './types';
@@ -20,6 +21,14 @@ export const EMPTY_SCORE_BREAKDOWN: MahjongScoreBreakdownTotals = {
   revealBonuses: 0,
   unlockBonuses: 0,
   finalPairBonus: 0,
+};
+
+export const EMPTY_SPIRIT_PROGRESS: MahjongSpiritProgress = {
+  score: 0,
+  scoreBreakdown: EMPTY_SCORE_BREAKDOWN,
+  lastMoveBreakdown: null,
+  moves: 0,
+  lastMatchedTileIds: null,
 };
 
 export interface TurtleSlot {
@@ -392,13 +401,18 @@ export function createMahjongGameState(input: {
     difficulty: input.difficulty,
     tiles,
     selectedTileId: null,
+    currentTurn: 'player',
+    competitiveMode: true,
     score: 0,
     scoreBreakdown: EMPTY_SCORE_BREAKDOWN,
     lastMoveBreakdown: null,
     discoveredTileIds: [],
     moves: 0,
     comboStreak: 0,
+    spirit: EMPTY_SPIRIT_PROGRESS,
     status: available.length > 0 ? 'playing' : 'stuck',
+    winner: null,
+    winReason: null,
     undoStack: [],
     hintPairIds: null,
     hintsUsed: 0,
@@ -531,8 +545,9 @@ export interface TileSelectionOutcome {
 export function selectMahjongTile(
   state: MahjongGameState,
   tileId: string,
+  options?: { readonly competitiveTurn?: boolean },
 ): TileSelectionOutcome {
-  if (state.status !== 'playing') {
+  if (state.status !== 'playing' || state.currentTurn !== 'player') {
     return { state, event: 'ignored' };
   }
 
@@ -586,18 +601,46 @@ export function selectMahjongTile(
 
   const nextStatus =
     remainingCount === 0 ? 'won' : nextPairs.length === 0 ? 'stuck' : 'playing';
+  const nextPlayerMoves = state.moves + 1;
+  const nextPlayerScore = state.score + points;
+
+  const outcomeWinner =
+    nextStatus === 'won'
+      ? determineSharedBoardWinner({
+          clearedBy: 'player',
+          playerPairsRemoved: nextPlayerMoves,
+          spiritPairsRemoved: state.spirit.moves,
+          playerScore: nextPlayerScore,
+          spiritScore: state.spirit.score,
+        })
+      : nextStatus === 'stuck'
+        ? determineSharedBoardWinner({
+            clearedBy: null,
+            playerPairsRemoved: nextPlayerMoves,
+            spiritPairsRemoved: state.spirit.moves,
+            playerScore: nextPlayerScore,
+            spiritScore: state.spirit.score,
+          })
+        : null;
+
+  const useTurnAlternation = options?.competitiveTurn ?? state.competitiveMode ?? false;
+  const nextTurn: MahjongTurnOwner =
+    nextStatus === 'playing' && useTurnAlternation ? 'spirit' : 'player';
 
   const nextState: MahjongGameState = {
     ...state,
     tiles: nextTiles,
     selectedTileId: null,
-    score: state.score + points,
+    currentTurn: nextTurn,
+    score: nextPlayerScore,
     scoreBreakdown: addBreakdownTotals(state.scoreBreakdown, scored.breakdown),
     lastMoveBreakdown: scored.breakdown,
     discoveredTileIds: scored.nextDiscoveredTileIds,
-    moves: state.moves + 1,
+    moves: nextPlayerMoves,
     comboStreak: state.comboStreak + 1,
     status: nextStatus,
+    winner: outcomeWinner?.winner ?? null,
+    winReason: outcomeWinner?.reason ?? null,
     hintPairIds: null,
     undoStack: [
       ...state.undoStack,
@@ -618,7 +661,12 @@ export function selectMahjongTile(
 }
 
 export function undoMahjongMove(state: MahjongGameState): MahjongGameState {
-  if (state.undoStack.length === 0 || state.status === 'won' || state.status === 'paused') {
+  if (
+    state.undoStack.length === 0 ||
+    state.status === 'won' ||
+    state.status === 'paused' ||
+    state.currentTurn !== 'player'
+  ) {
     return state;
   }
 
@@ -635,12 +683,15 @@ export function undoMahjongMove(state: MahjongGameState): MahjongGameState {
     ...state,
     tiles: nextTiles,
     selectedTileId: null,
+    currentTurn: 'player',
     score: Math.max(0, state.score - last.pointsEarned),
     scoreBreakdown: subtractBreakdownTotals(state.scoreBreakdown, last.breakdown),
     lastMoveBreakdown: null,
     moves: Math.max(0, state.moves - 1),
     comboStreak: 0,
     status: 'playing',
+    winner: null,
+    winReason: null,
     hintPairIds: null,
     undoStack: state.undoStack.slice(0, -1),
   };
@@ -829,106 +880,159 @@ export function selectGardenSpiritMove(
   return bestPair;
 }
 
-export function createInitialGardenSpiritState(
-  initialTiles: readonly MahjongBoardTile[],
-  difficulty: MahjongDifficulty,
-): GardenSpiritState {
-  return {
-    difficulty,
-    tiles: initialTiles.map((t) => ({ ...t })),
-    score: 0,
-    scoreBreakdown: EMPTY_SCORE_BREAKDOWN,
-    lastMoveBreakdown: null,
-    discoveredTileIds: [],
-    moves: 0,
-    completed: false,
-    completionTimeSec: null,
-    stuck: false,
-    lastMatchedKindIds: null,
-    lastMatchedTileIds: null,
-  };
+export interface SpiritMoveOutcome {
+  readonly state: MahjongGameState;
+  readonly event: 'ignored' | 'matched' | 'won' | 'stuck';
+  readonly matchedPair?: readonly [MahjongBoardTile, MahjongBoardTile];
 }
 
-export function stepGardenSpiritAi(
-  spirit: GardenSpiritState,
-  elapsedSec: number,
-): GardenSpiritState {
-  if (spirit.completed || spirit.stuck) {
-    return spirit;
+/**
+ * Executes Garden Spirit's move on the ONE shared Mahjong board.
+ * Validates both tile IDs against the current board state so stale, blocked,
+ * or already-removed tiles can never be matched.
+ */
+export function stepSharedSpiritMove(
+  state: MahjongGameState,
+  chosenPair?: MahjongPair | null,
+): SpiritMoveOutcome {
+  if (state.status !== 'playing' || state.currentTurn !== 'spirit') {
+    return { state, event: 'ignored' };
   }
 
-  const chosen = selectGardenSpiritMove(spirit.tiles, spirit.difficulty, spirit.moves);
-  if (!chosen) {
-    return { ...spirit, stuck: true };
+  const candidate =
+    chosenPair ?? selectGardenSpiritMove(state.tiles, state.difficulty, state.spirit.moves);
+
+  if (!candidate) {
+    const stuckWinner = determineSharedBoardWinner({
+      clearedBy: null,
+      playerPairsRemoved: state.moves,
+      spiritPairsRemoved: state.spirit.moves,
+      playerScore: state.score,
+      spiritScore: state.spirit.score,
+    });
+    return {
+      state: {
+        ...state,
+        status: 'stuck',
+        winner: stuckWinner.winner,
+        winReason: stuckWinner.reason,
+        selectedTileId: null,
+      },
+      event: 'stuck',
+    };
   }
 
-  const nextTiles = applyPairRemoval(spirit.tiles, chosen);
-  const remaining = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
-  const scored = evaluateMahjongMoveScore(
-    spirit.tiles,
-    nextTiles,
-    chosen.tileA,
-    spirit.discoveredTileIds,
+  const tileA = state.tiles.find((t) => t.id === candidate.tileA.id);
+  const tileB = state.tiles.find((t) => t.id === candidate.tileB.id);
+  if (
+    !tileA ||
+    !tileB ||
+    tileA.id === tileB.id ||
+    tileA.removed ||
+    tileB.removed ||
+    !isTileFree(tileA, state.tiles) ||
+    !isTileFree(tileB, state.tiles) ||
+    !canTilesMatch(tileA.kind, tileB.kind)
+  ) {
+    return { state, event: 'ignored' };
+  }
+
+  const nextTiles = state.tiles.map((t) =>
+    t.id === tileA.id || t.id === tileB.id ? { ...t, removed: true } : t,
   );
-  const points = scored.breakdown.total;
-  const completed = remaining === 0;
-  const nextAvailable = completed ? [] : getAvailablePairs(nextTiles);
+  const scored = evaluateMahjongMoveScore(
+    state.tiles,
+    nextTiles,
+    tileA,
+    state.discoveredTileIds ?? [],
+  );
+  const remainingCount = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
+  const nextAvailable = remainingCount > 0 ? getAvailablePairs(nextTiles) : [];
+  const nextStatus =
+    remainingCount === 0 ? 'won' : nextAvailable.length === 0 ? 'stuck' : 'playing';
+
+  const nextSpiritMoves = state.spirit.moves + 1;
+  const nextSpiritScore = state.spirit.score + scored.breakdown.total;
+
+  const outcomeWinner =
+    nextStatus === 'won'
+      ? determineSharedBoardWinner({
+          clearedBy: 'spirit',
+          playerPairsRemoved: state.moves,
+          spiritPairsRemoved: nextSpiritMoves,
+          playerScore: state.score,
+          spiritScore: nextSpiritScore,
+        })
+      : nextStatus === 'stuck'
+        ? determineSharedBoardWinner({
+            clearedBy: null,
+            playerPairsRemoved: state.moves,
+            spiritPairsRemoved: nextSpiritMoves,
+            playerScore: state.score,
+            spiritScore: nextSpiritScore,
+          })
+        : null;
+
+  const nextState: MahjongGameState = {
+    ...state,
+    tiles: nextTiles,
+    selectedTileId: null,
+    currentTurn: nextStatus === 'playing' ? 'player' : 'spirit',
+    discoveredTileIds: scored.nextDiscoveredTileIds,
+    hintPairIds: null,
+    status: nextStatus,
+    winner: outcomeWinner?.winner ?? null,
+    winReason: outcomeWinner?.reason ?? null,
+    spirit: {
+      score: nextSpiritScore,
+      scoreBreakdown: addBreakdownTotals(state.spirit.scoreBreakdown, scored.breakdown),
+      lastMoveBreakdown: scored.breakdown,
+      moves: nextSpiritMoves,
+      lastMatchedTileIds: [tileA.id, tileB.id],
+    },
+  };
 
   return {
-    ...spirit,
-    tiles: nextTiles,
-    score: spirit.score + points,
-    scoreBreakdown: addBreakdownTotals(spirit.scoreBreakdown, scored.breakdown),
-    lastMoveBreakdown: scored.breakdown,
-    discoveredTileIds: scored.nextDiscoveredTileIds,
-    moves: spirit.moves + 1,
-    completed,
-    completionTimeSec: completed ? elapsedSec : null,
-    stuck: !completed && nextAvailable.length === 0,
-    lastMatchedKindIds: [chosen.tileA.kind.kindId, chosen.tileB.kind.kindId],
-    lastMatchedTileIds: [chosen.tileA.id, chosen.tileB.id],
+    state: nextState,
+    event: nextStatus === 'won' ? 'won' : nextStatus === 'stuck' ? 'stuck' : 'matched',
+    matchedPair: [tileA, tileB],
   };
 }
 
 /**
- * Transparent 4-rule competitive winner determination:
- * 1. First player to clear their entire board wins.
- * 2. If neither cleared, the player who removed more tiles wins.
- * 3. If both removed the same number of tiles, the higher score wins.
- * 4. If all results are equal, the game is a draw.
+ * Shared-board competitive winner rules:
+ * 1. The player who clears the final pair on the shared board wins.
+ * 2. If the shared board becomes stuck, the player with more pairs removed wins.
+ * 3. If pairs removed are equal, the higher score wins.
+ * 4. If both pairs and scores are equal, the match is a draw.
  */
-export function determineMahjongWinner(input: {
-  readonly playerTiles: readonly MahjongBoardTile[];
-  readonly spiritTiles: readonly MahjongBoardTile[];
+export function determineSharedBoardWinner(input: {
+  readonly clearedBy: MahjongTurnOwner | null;
+  readonly playerPairsRemoved: number;
+  readonly spiritPairsRemoved: number;
   readonly playerScore: number;
   readonly spiritScore: number;
-  readonly playerCompleted: boolean;
-  readonly spiritCompleted: boolean;
 }): MahjongWinnerResult {
-  const playerTilesRemoved = input.playerTiles.reduce((acc, t) => acc + (t.removed ? 1 : 0), 0);
-  const spiritTilesRemoved = input.spiritTiles.reduce((acc, t) => acc + (t.removed ? 1 : 0), 0);
+  const playerTilesRemoved = input.playerPairsRemoved * 2;
+  const spiritTilesRemoved = input.spiritPairsRemoved * 2;
 
-  if (input.playerCompleted && !input.spiritCompleted) {
+  if (input.clearedBy === 'player' || input.clearedBy === 'spirit') {
     return {
-      winner: 'player',
+      winner: input.clearedBy,
       reason: 'cleared_first',
-      playerTilesRemoved,
-      spiritTilesRemoved,
-    };
-  }
-  if (input.spiritCompleted && !input.playerCompleted) {
-    return {
-      winner: 'spirit',
-      reason: 'cleared_first',
+      playerPairsRemoved: input.playerPairsRemoved,
+      spiritPairsRemoved: input.spiritPairsRemoved,
       playerTilesRemoved,
       spiritTilesRemoved,
     };
   }
 
-  if (!input.playerCompleted && !input.spiritCompleted && playerTilesRemoved !== spiritTilesRemoved) {
+  if (input.playerPairsRemoved !== input.spiritPairsRemoved) {
     return {
-      winner: playerTilesRemoved > spiritTilesRemoved ? 'player' : 'spirit',
-      reason: 'more_tiles',
+      winner: input.playerPairsRemoved > input.spiritPairsRemoved ? 'player' : 'spirit',
+      reason: 'more_pairs',
+      playerPairsRemoved: input.playerPairsRemoved,
+      spiritPairsRemoved: input.spiritPairsRemoved,
       playerTilesRemoved,
       spiritTilesRemoved,
     };
@@ -938,6 +1042,8 @@ export function determineMahjongWinner(input: {
     return {
       winner: input.playerScore > input.spiritScore ? 'player' : 'spirit',
       reason: 'higher_score',
+      playerPairsRemoved: input.playerPairsRemoved,
+      spiritPairsRemoved: input.spiritPairsRemoved,
       playerTilesRemoved,
       spiritTilesRemoved,
     };
@@ -946,20 +1052,11 @@ export function determineMahjongWinner(input: {
   return {
     winner: 'draw',
     reason: 'draw',
+    playerPairsRemoved: input.playerPairsRemoved,
+    spiritPairsRemoved: input.spiritPairsRemoved,
     playerTilesRemoved,
     spiritTilesRemoved,
   };
-}
-
-export function getGardenSpiritMoveIntervalMs(difficulty: MahjongDifficulty): number {
-  switch (difficulty) {
-    case 'gentle':
-      return 4400;
-    case 'clever':
-      return 2800;
-    case 'master':
-      return 1850;
-  }
 }
 
 export function chooseHintPairForDifficulty(
@@ -1126,13 +1223,18 @@ export function createPracticeGameState(seed = 202): MahjongGameState {
     difficulty: 'gentle',
     tiles,
     selectedTileId: null,
+    currentTurn: 'player',
+    competitiveMode: false,
     score: 0,
     scoreBreakdown: EMPTY_SCORE_BREAKDOWN,
     lastMoveBreakdown: null,
     discoveredTileIds: [],
     moves: 0,
     comboStreak: 0,
+    spirit: EMPTY_SPIRIT_PROGRESS,
     status: getAvailablePairs(tiles).length > 0 ? 'playing' : 'stuck',
+    winner: null,
+    winReason: null,
     undoStack: [],
     hintPairIds: null,
     hintsUsed: 0,
