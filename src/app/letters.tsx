@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CelestialBackdrop } from '@/components/CelestialBackdrop';
+import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
@@ -471,7 +471,7 @@ export default function LoveLettersScreen() {
 
   return (
     <View style={styles.root}>
-      <CelestialBackdrop />
+      <HomeCelestialBackdrop />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}

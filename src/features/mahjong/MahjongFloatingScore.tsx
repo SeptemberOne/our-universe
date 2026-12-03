@@ -101,16 +101,26 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
       accessible={false}
       style={[
         styles.container,
+        isNarrow && styles.containerNarrow,
         sideStyle,
         tone === 'spirit' ? styles.spiritBg : styles.playerBg,
         animStyle,
       ]}
     >
-      <Text style={[styles.totalText, tone === 'spirit' && styles.spiritTotalText]}>
+      <Text
+        style={[
+          styles.totalText,
+          isNarrow && styles.totalTextNarrow,
+          tone === 'spirit' && styles.spiritTotalText,
+        ]}
+      >
         +{breakdown.total}
       </Text>
       {bonusParts.length > 0 ? (
-        <Text style={styles.breakdownText} numberOfLines={2}>
+        <Text
+          style={[styles.breakdownText, isNarrow && styles.breakdownTextNarrow]}
+          numberOfLines={2}
+        >
           {bonusParts.join(' · ')}
         </Text>
       ) : null}
@@ -134,6 +144,15 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 8,
   },
+  containerNarrow: {
+    maxWidth: 112,
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
+    borderWidth: 1,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
   playerBg: {
     backgroundColor: 'rgba(20, 26, 22, 0.94)',
     borderColor: '#F7D08A',
@@ -148,6 +167,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FBE0A3',
   },
+  totalTextNarrow: {
+    fontSize: 11,
+  },
   spiritTotalText: {
     color: '#9CF4DA',
   },
@@ -157,5 +179,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#EAF7F0',
     textAlign: 'center',
+  },
+  breakdownTextNarrow: {
+    fontSize: 7.5,
   },
 });
