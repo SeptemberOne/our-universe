@@ -537,7 +537,7 @@ test('Shared-board turn system, commentary cooldowns, and scoreboard labels work
   assert.ok(notable && notable.speaker === 'luna');
 
   // Verify clear English & Simplified Chinese turn/scoreboard labels
-  assert.equal(en.mahjong.turns.yourTurn, 'Your Turn!');
+  assert.equal(en.mahjong.turns.yourTurn, 'Your Turn');
   assert.equal(zhCN.mahjong.turns.yourTurn, '轮到你啦！');
   assert.equal(en.mahjong.hud.scoreLabel, 'Score');
   assert.equal(en.mahjong.hud.movesLabel, 'Moves');

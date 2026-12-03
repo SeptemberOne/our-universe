@@ -793,7 +793,7 @@ export const en = {
         'Both players share ONE 144-tile board. Score: match points (+bonuses) · Moves: pairs you each removed · Tiles Left: remaining on the shared table.',
     },
     turns: {
-      yourTurn: 'Your Turn!',
+      yourTurn: 'Your Turn',
       spiritTurnBanner: "Garden Spirit's Turn — Watching its move...",
       spiritThinking: 'Spirit Thinking...',
       spiritMoving: 'Spirit Matched!',
