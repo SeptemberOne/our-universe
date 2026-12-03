@@ -163,7 +163,8 @@ export async function handleLetterRoutes(
     if (method === 'GET') {
       const targetLanguage = url.searchParams.get('targetLanguage') === 'zh-CN' ? 'zh-CN' : 'en';
       const row = await env.DB.prepare(
-        `SELECT id, letter_id, couple_id, source_language, target_language, translated_title, translated_body, source_updated_at, model_name, created_at, updated_at
+        `SELECT id, letter_id, couple_id, source_language, target_language, translated_title, translated_body,
+                translated_custom_occasion, source_hash, source_updated_at, provider, model, model_name, created_at, updated_at
          FROM love_letter_translations
          WHERE letter_id = ? AND couple_id = ? AND target_language = ?
          LIMIT 1`,
@@ -250,6 +251,19 @@ export async function handleLetterRoutes(
   const singleMatch = path.match(/^\/api\/letters\/([0-9a-f-]+)$/i);
   if (singleMatch) {
     const letterId = singleMatch[1];
+
+    if (method === 'GET') {
+      const letter = await env.DB.prepare(
+        `SELECT id, couple_id, author_id, title, body, letter_type, open_when_category, reward_mode, created_at, updated_at
+         FROM love_letters WHERE id = ? AND couple_id = ? LIMIT 1`,
+      )
+        .bind(letterId, coupleId)
+        .first();
+      if (!letter) {
+        return errorResponse(request, env, 'NOT_FOUND', 'Letter not found.', 404);
+      }
+      return jsonResponse(request, env, { letter });
+    }
 
     if (method === 'PATCH') {
       const body = await readJsonBody<{

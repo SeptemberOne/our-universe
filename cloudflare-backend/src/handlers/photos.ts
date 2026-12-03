@@ -160,7 +160,8 @@ export async function handlePhotoRoutes(
   }
 
   if (method === 'POST' && path === '/api/photos') {
-    const contentType = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const contentType =
+      (request.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
     const ext = ALLOWED_MIME_TO_EXT[contentType];
     if (!ext) {
       return errorResponse(request, env, 'UNSUPPORTED_MIME', 'Unsupported image MIME type.', 400);

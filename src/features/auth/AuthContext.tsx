@@ -106,7 +106,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
   }, [isConfigured, runHydration]);
 
   useEffect(() => {
-    if (!isConfigured || Platform.OS === 'web') {
+    if (isCloudflareBackendEnabled() || !isConfigured || Platform.OS === 'web') {
       return;
     }
 

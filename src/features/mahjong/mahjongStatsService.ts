@@ -72,49 +72,51 @@ function normalizeStatsRecord(raw: unknown): MahjongStatsRecord | null {
 }
 
 export async function fetchMahjongStats(userId: string | null): Promise<MahjongStatsRecord> {
-  if (isCloudflareBackendEnabled() && userId) {
-    const res = await cloudflareApiRequest<{ stats: MahjongStatsRecord }>('/api/mahjong/stats');
-    if (res.ok && res.data?.stats) {
-      return res.data.stats;
+  if (isCloudflareBackendEnabled()) {
+    if (userId) {
+      const res = await cloudflareApiRequest<{ stats: MahjongStatsRecord }>('/api/mahjong/stats');
+      if (res.ok && res.data?.stats) {
+        return res.data.stats;
+      }
     }
-  }
+  } else {
+    const client = getSupabaseClient();
+    if (client && userId && !mahjongStatsSchemaUnavailable) {
+      try {
+        const { data, error, status } = await client
+          .from('mahjong_stats')
+          .select(
+            'games_played, games_completed, wins_vs_spirit, best_time_seconds, highest_score, last_difficulty, last_bot_score, last_bot_completed',
+          )
+          .eq('user_id', userId)
+          .maybeSingle();
 
-  const client = getSupabaseClient();
-  if (client && userId && !mahjongStatsSchemaUnavailable) {
-    try {
-      const { data, error, status } = await client
-        .from('mahjong_stats')
-        .select(
-          'games_played, games_completed, wins_vs_spirit, best_time_seconds, highest_score, last_difficulty, last_bot_score, last_bot_completed',
-        )
-        .eq('user_id', userId)
-        .maybeSingle();
+        if (error && isMissingStatsSchemaError({ code: error.code, message: error.message, status })) {
+          mahjongStatsSchemaUnavailable = true;
+        }
 
-      if (error && isMissingStatsSchemaError({ code: error.code, message: error.message, status })) {
-        mahjongStatsSchemaUnavailable = true;
+        if (!error && data) {
+          const diff =
+            data.last_difficulty === 'gentle' ||
+            data.last_difficulty === 'clever' ||
+            data.last_difficulty === 'master'
+              ? data.last_difficulty
+              : 'clever';
+          return {
+            gamesPlayed: data.games_played ?? 0,
+            gamesCompleted: data.games_completed ?? 0,
+            winsVsSpirit: data.wins_vs_spirit ?? 0,
+            bestTimeSeconds:
+              typeof data.best_time_seconds === 'number' ? data.best_time_seconds : null,
+            highestScore: data.highest_score ?? 0,
+            lastDifficulty: diff,
+            lastBotScore: data.last_bot_score ?? 0,
+            lastBotCompleted: Boolean(data.last_bot_completed),
+          };
+        }
+      } catch {
+        // Fall through to local stats fallback if schema is not ready yet.
       }
-
-      if (!error && data) {
-        const diff =
-          data.last_difficulty === 'gentle' ||
-          data.last_difficulty === 'clever' ||
-          data.last_difficulty === 'master'
-            ? data.last_difficulty
-            : 'clever';
-        return {
-          gamesPlayed: data.games_played ?? 0,
-          gamesCompleted: data.games_completed ?? 0,
-          winsVsSpirit: data.wins_vs_spirit ?? 0,
-          bestTimeSeconds:
-            typeof data.best_time_seconds === 'number' ? data.best_time_seconds : null,
-          highestScore: data.highest_score ?? 0,
-          lastDifficulty: diff,
-          lastBotScore: data.last_bot_score ?? 0,
-          lastBotCompleted: Boolean(data.last_bot_completed),
-        };
-      }
-    } catch {
-      // Fall through to local stats fallback if schema is not ready yet.
     }
   }
 
@@ -143,44 +145,46 @@ export async function recordMahjongStatsResult(input: {
   readonly botScore: number;
   readonly botCompleted: boolean;
 }): Promise<MahjongStatsRecord> {
-  if (isCloudflareBackendEnabled() && input.userId) {
-    const res = await cloudflareApiRequest<MahjongStatsRecord>('/api/mahjong/stats', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        completed: input.completed,
-        beatSpirit: input.beatSpirit,
-        timeSeconds: input.timeSeconds,
-        score: input.score,
-        difficulty: input.difficulty,
-        botScore: input.botScore,
-        botCompleted: input.botCompleted,
-      }),
-    });
-    if (res.ok && res.data) {
-      return res.data;
-    }
-  }
-
-  const client = getSupabaseClient();
-  if (client && input.userId) {
-    try {
-      const { data, error } = await client.rpc('record_mahjong_result', {
-        p_completed: input.completed,
-        p_beat_spirit: input.beatSpirit,
-        p_time_seconds: Math.max(0, Math.floor(input.timeSeconds)),
-        p_score: Math.max(0, Math.floor(input.score)),
-        p_difficulty: input.difficulty,
-        p_bot_score: Math.max(0, Math.floor(input.botScore)),
-        p_bot_completed: input.botCompleted,
+  if (isCloudflareBackendEnabled()) {
+    if (input.userId) {
+      const res = await cloudflareApiRequest<MahjongStatsRecord>('/api/mahjong/stats', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          completed: input.completed,
+          beatSpirit: input.beatSpirit,
+          timeSeconds: input.timeSeconds,
+          score: input.score,
+          difficulty: input.difficulty,
+          botScore: input.botScore,
+          botCompleted: input.botCompleted,
+        }),
       });
-
-      const normalized = normalizeStatsRecord(data);
-      if (!error && normalized) {
-        return normalized;
+      if (res.ok && res.data) {
+        return res.data;
       }
-    } catch {
-      // Fall back cleanly to local persistence if RPC is unavailable.
+    }
+  } else {
+    const client = getSupabaseClient();
+    if (client && input.userId) {
+      try {
+        const { data, error } = await client.rpc('record_mahjong_result', {
+          p_completed: input.completed,
+          p_beat_spirit: input.beatSpirit,
+          p_time_seconds: Math.max(0, Math.floor(input.timeSeconds)),
+          p_score: Math.max(0, Math.floor(input.score)),
+          p_difficulty: input.difficulty,
+          p_bot_score: Math.max(0, Math.floor(input.botScore)),
+          p_bot_completed: input.botCompleted,
+        });
+
+        const normalized = normalizeStatsRecord(data);
+        if (!error && normalized) {
+          return normalized;
+        }
+      } catch {
+        // Fall back cleanly to local persistence if RPC is unavailable.
+      }
     }
   }
 
@@ -210,29 +214,31 @@ export async function recordMahjongStatsResult(input: {
 }
 
 export async function fetchMahjongTutorialCompleted(userId: string | null): Promise<boolean> {
-  if (isCloudflareBackendEnabled() && userId) {
-    const res = await cloudflareApiRequest<{ stats: MahjongStatsRecord & { tutorialCompleted?: boolean } }>(
-      '/api/mahjong/stats',
-    );
-    if (res.ok && typeof res.data?.stats?.tutorialCompleted === 'boolean') {
-      return res.data.stats.tutorialCompleted;
-    }
-  }
-
-  const client = getSupabaseClient();
-  if (client && userId) {
-    try {
-      const { data, error } = await client
-        .from('mahjong_stats')
-        .select('tutorial_completed')
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (!error && data && typeof data.tutorial_completed === 'boolean') {
-        return data.tutorial_completed;
+  if (isCloudflareBackendEnabled()) {
+    if (userId) {
+      const res = await cloudflareApiRequest<{
+        stats: MahjongStatsRecord & { tutorialCompleted?: boolean };
+      }>('/api/mahjong/stats');
+      if (res.ok && typeof res.data?.stats?.tutorialCompleted === 'boolean') {
+        return res.data.stats.tutorialCompleted;
       }
-    } catch {
-      // Fall back cleanly to AsyncStorage if migration is not yet applied.
+    }
+  } else {
+    const client = getSupabaseClient();
+    if (client && userId) {
+      try {
+        const { data, error } = await client
+          .from('mahjong_stats')
+          .select('tutorial_completed')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (!error && data && typeof data.tutorial_completed === 'boolean') {
+          return data.tutorial_completed;
+        }
+      } catch {
+        // Fall back cleanly to AsyncStorage if migration is not yet applied.
+      }
     }
   }
 

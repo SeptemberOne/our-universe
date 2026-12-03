@@ -11,7 +11,6 @@ import {
   parseLetterStarRewardResponse,
   type LoveLetterRepository,
   type LoveLetterResult,
-  type LoveLetterRow,
 } from './loveLetterLogic';
 import type {
   LetterStarRewardClaimOutcome,
@@ -23,17 +22,25 @@ import type {
 const LOVE_LETTER_COLUMNS =
   'id, couple_id, author_id, title, body, letter_type, open_when_category, reward_mode, created_at, updated_at';
 
+type CloudflareLoveLetterRow = Parameters<LoveLetterRepository['insertLetter']>[0] extends never
+  ? never
+  : Awaited<ReturnType<LoveLetterRepository['listByCouple']>> extends infer R
+    ? R extends { readonly ok: true; readonly rows: readonly (infer Row)[] }
+      ? Row
+      : never
+    : never;
+
 function createCloudflareLoveLetterRepository(): LoveLetterRepository {
   return {
     async listByCouple() {
-      const res = await cloudflareApiRequest<{ letters: LoveLetterRow[] }>('/api/letters');
+      const res = await cloudflareApiRequest<{ letters: CloudflareLoveLetterRow[] }>('/api/letters');
       if (!res.ok || !res.data) {
         return { ok: false, errorKey: mapLoveLetterErrorToKey(res.errorMessage ?? undefined) };
       }
       return { ok: true, rows: res.data.letters };
     },
     async insertLetter(input) {
-      const res = await cloudflareApiRequest<{ letter: LoveLetterRow }>('/api/letters', {
+      const res = await cloudflareApiRequest<{ letter: CloudflareLoveLetterRow }>('/api/letters', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -49,7 +56,7 @@ function createCloudflareLoveLetterRepository(): LoveLetterRepository {
       return { ok: true, row: res.data.letter };
     },
     async updateLetter(input) {
-      const res = await cloudflareApiRequest<{ letter: LoveLetterRow }>(
+      const res = await cloudflareApiRequest<{ letter: CloudflareLoveLetterRow }>(
         `/api/letters/${encodeURIComponent(input.id)}`,
         {
           method: 'PATCH',

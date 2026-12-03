@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { cloudflareApiRequest, getStoredCloudflareSession } from '@/lib/cloudflare/client';
 import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 import {
@@ -146,8 +146,9 @@ async function performLetterTranslationRequest(input: {
   readonly targetLanguage: LetterLanguage;
   readonly forceRegenerate: boolean;
 }): Promise<TranslationResult<LoveLetterTranslationRecord>> {
-  const client = getSupabaseClient();
-  if (!client) {
+  const useCloudflare = isCloudflareBackendEnabled();
+  const client = useCloudflare ? null : getSupabaseClient();
+  if (!useCloudflare && !client) {
     return { ok: false, errorKey: 'notConfigured' };
   }
 
@@ -178,9 +179,17 @@ async function performLetterTranslationRequest(input: {
   }
 
   try {
-    const { data: sessionData, error: sessionError } = await client.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-    if (sessionError || !accessToken) {
+    let accessToken: string | undefined;
+    if (useCloudflare) {
+      const cfSession = await getStoredCloudflareSession();
+      accessToken = cfSession?.accessToken;
+    } else if (client) {
+      const { data: sessionData, error: sessionError } = await client.auth.getSession();
+      if (!sessionError) {
+        accessToken = sessionData.session?.access_token;
+      }
+    }
+    if (!accessToken) {
       return { ok: false, errorKey: 'notAuthenticated' };
     }
 
@@ -196,6 +205,7 @@ async function performLetterTranslationRequest(input: {
             letterId: input.letter.id,
             targetLanguage: input.targetLanguage,
             forceRegenerate: input.forceRegenerate,
+            ...(useCloudflare ? { backendProvider: 'cloudflare' } : {}),
           }),
         }),
     });

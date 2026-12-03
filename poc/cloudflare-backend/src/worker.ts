@@ -615,7 +615,8 @@ export default {
         return errorJson('COUPLE_REQUIRED', 'Join a couple space before uploading photos.', 400);
       }
 
-      const contentType = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      const contentType =
+        (request.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
       const ext = ALLOWED_MIME_TO_EXT[contentType];
       if (!ext) {
         return errorJson('UNSUPPORTED_MIME', 'Unsupported image MIME type.', 400);

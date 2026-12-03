@@ -57,7 +57,7 @@ export async function fetchCoupleSnapshot(
       coupleId: row.couple_id,
       userId: row.user_id,
       memberSlot: row.member_slot === 2 ? 2 : 1,
-      role: row.role,
+      role: row.role === 'creator' || row.role === 'owner' ? 'creator' : 'partner',
       joinedAt: row.joined_at,
     }));
     const couple: CoupleSummary | null = res.data.couple
