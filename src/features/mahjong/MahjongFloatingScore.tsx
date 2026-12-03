@@ -24,8 +24,8 @@ export interface MahjongFloatingScoreProps {
 
 /**
  * Animated floating score popup (+100, +150, +175, etc.) originating near the
- * vertical midpoint of the Mahjong board stage on the left (Garden Spirit) or
- * right (human player) side and floating upward without obscuring the board.
+ * vertical midpoint of the Mahjong board stage on the left (human player) or
+ * right (Garden Spirit) side and floating upward without obscuring the board.
  */
 export const MahjongFloatingScore = memo(function MahjongFloatingScore({
   eventId,
@@ -92,8 +92,8 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
   const sideOffset = isNarrow ? 6 : 16;
   const sideStyle =
     tone === 'spirit'
-      ? { left: sideOffset, top: topOrigin }
-      : { right: sideOffset, top: topOrigin };
+      ? { right: sideOffset, top: topOrigin }
+      : { left: sideOffset, top: topOrigin };
 
   return (
     <Animated.View
