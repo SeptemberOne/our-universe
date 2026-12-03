@@ -180,16 +180,31 @@ export async function handleLetterRoutes(
         targetLanguage?: string;
         translatedTitle?: string;
         translatedBody?: string;
+        translatedCustomOccasion?: string | null;
+        sourceHash?: string | null;
         sourceUpdatedAt?: string;
-        modelName?: string;
+        provider?: string | null;
+        model?: string | null;
+        modelName?: string | null;
       }>(request);
 
       const sourceLanguage = body?.sourceLanguage === 'zh-CN' ? 'zh-CN' : 'en';
       const targetLanguage = body?.targetLanguage === 'zh-CN' ? 'zh-CN' : 'en';
       const translatedTitle = body?.translatedTitle?.trim() ?? '';
       const translatedBody = body?.translatedBody?.trim() ?? '';
+      const translatedCustomOccasion =
+        typeof body?.translatedCustomOccasion === 'string'
+          ? body.translatedCustomOccasion.trim() || null
+          : null;
+      const sourceHash = typeof body?.sourceHash === 'string' ? body.sourceHash.trim() || null : null;
       const sourceUpdatedAt = body?.sourceUpdatedAt?.trim() ?? '';
-      const modelName = body?.modelName?.trim() ?? null;
+      const provider = typeof body?.provider === 'string' ? body.provider.trim() || null : null;
+      const model =
+        typeof body?.model === 'string'
+          ? body.model.trim() || null
+          : typeof body?.modelName === 'string'
+            ? body.modelName.trim() || null
+            : null;
 
       if (!translatedTitle || !translatedBody || !sourceUpdatedAt) {
         return errorResponse(request, env, 'INVALID_INPUT', 'Missing translation fields.', 400);
@@ -209,14 +224,19 @@ export async function handleLetterRoutes(
       await env.DB.prepare(
         `INSERT INTO love_letter_translations (
            id, letter_id, couple_id, source_language, target_language,
-           translated_title, translated_body, source_updated_at, model_name, created_at, updated_at
+           translated_title, translated_body, translated_custom_occasion,
+           source_hash, source_updated_at, provider, model, model_name, created_at, updated_at
          )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (letter_id, target_language) DO UPDATE SET
            source_language = excluded.source_language,
            translated_title = excluded.translated_title,
            translated_body = excluded.translated_body,
+           translated_custom_occasion = excluded.translated_custom_occasion,
+           source_hash = excluded.source_hash,
            source_updated_at = excluded.source_updated_at,
+           provider = excluded.provider,
+           model = excluded.model,
            model_name = excluded.model_name,
            updated_at = excluded.updated_at`,
       )
@@ -228,15 +248,20 @@ export async function handleLetterRoutes(
           targetLanguage,
           translatedTitle,
           translatedBody,
+          translatedCustomOccasion,
+          sourceHash,
           sourceUpdatedAt,
-          modelName,
+          provider,
+          model,
+          model,
           nowIso,
           nowIso,
         )
         .run();
 
       const saved = await env.DB.prepare(
-        `SELECT id, letter_id, couple_id, source_language, target_language, translated_title, translated_body, source_updated_at, model_name, created_at, updated_at
+        `SELECT id, letter_id, couple_id, source_language, target_language, translated_title, translated_body,
+                translated_custom_occasion, source_hash, source_updated_at, provider, model, model_name, created_at, updated_at
          FROM love_letter_translations
          WHERE letter_id = ? AND couple_id = ? AND target_language = ?
          LIMIT 1`,

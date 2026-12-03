@@ -19,6 +19,7 @@ interface AiBinding {
 interface TranslateFunctionEnv {
   readonly SUPABASE_URL?: string;
   readonly SUPABASE_ANON_KEY?: string;
+  readonly CLOUDFLARE_API_URL?: string;
   readonly AI?: AiBinding;
 }
 
@@ -156,6 +157,48 @@ function supabaseHeaders(anonKey: string, userJwt: string, prefer?: string): Hea
 
 function normalizeSupabaseBaseUrl(rawUrl: string): string {
   return rawUrl.trim().replace(/\/+$/, '');
+}
+
+async function fetchOriginalLetterFromCloudflare(input: {
+  readonly cloudflareApiUrl: string;
+  readonly userJwt: string;
+  readonly letterId: string;
+}): Promise<
+  | { readonly ok: true; readonly letter: LetterDbRow }
+  | { readonly ok: false; readonly status: number; readonly errorKey: string }
+> {
+  const response = await fetch(
+    `${input.cloudflareApiUrl}/api/letters/${encodeURIComponent(input.letterId)}`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${input.userJwt}` },
+    },
+  );
+  if (response.status === 401) return { ok: false, status: 401, errorKey: 'notAuthenticated' };
+  if (response.status === 403) return { ok: false, status: 403, errorKey: 'notAuthorized' };
+  if (response.status === 404) return { ok: false, status: 404, errorKey: 'notFound' };
+  if (!response.ok) return { ok: false, status: 502, errorKey: 'serviceUnavailable' };
+  const body = (await response.json()) as { letter?: LetterDbRow };
+  if (!body?.letter) return { ok: false, status: 404, errorKey: 'notFound' };
+  return { ok: true, letter: body.letter };
+}
+
+async function fetchCachedTranslationFromCloudflare(input: {
+  readonly cloudflareApiUrl: string;
+  readonly userJwt: string;
+  readonly letterId: string;
+  readonly targetLanguage: TargetLanguage;
+}): Promise<TranslationDbRow | null> {
+  const response = await fetch(
+    `${input.cloudflareApiUrl}/api/letters/${encodeURIComponent(input.letterId)}/translations?targetLanguage=${encodeURIComponent(input.targetLanguage)}`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${input.userJwt}` },
+    },
+  );
+  if (!response.ok) return null;
+  const body = (await response.json()) as { translation?: TranslationDbRow | null };
+  return body?.translation ?? null;
 }
 
 async function fetchOriginalLetter(input: {
@@ -860,9 +903,12 @@ export async function onRequestPost(context: PagesFunctionContext): Promise<Resp
 
   const supabaseUrl = env.SUPABASE_URL ? normalizeSupabaseBaseUrl(env.SUPABASE_URL) : '';
   const anonKey = env.SUPABASE_ANON_KEY?.trim() ?? '';
+  const cloudflareApiUrl = (
+    env.CLOUDFLARE_API_URL?.trim() || 'https://our-universe-api-staging.valve-database.workers.dev'
+  ).replace(/\/+$/, '');
   const ai = env.AI;
 
-  if (!supabaseUrl || !anonKey || !ai) {
+  if (!ai) {
     return jsonResponse({ errorKey: 'serviceUnavailable' }, 503);
   }
 
@@ -886,7 +932,13 @@ export async function onRequestPost(context: PagesFunctionContext): Promise<Resp
     readonly letterId?: unknown;
     readonly targetLanguage?: unknown;
     readonly forceRegenerate?: unknown;
+    readonly backendProvider?: unknown;
   };
+
+  const useCloudflare = payload.backendProvider === 'cloudflare' || (!supabaseUrl && Boolean(cloudflareApiUrl));
+  if (!useCloudflare && (!supabaseUrl || !anonKey)) {
+    return jsonResponse({ errorKey: 'serviceUnavailable' }, 503);
+  }
 
   const letterId = typeof payload.letterId === 'string' ? payload.letterId.trim().toLowerCase() : '';
   const targetLanguage = payload.targetLanguage;
@@ -896,12 +948,9 @@ export async function onRequestPost(context: PagesFunctionContext): Promise<Resp
     return jsonResponse({ errorKey: 'invalidInput' }, 400);
   }
 
-  const letterResult = await fetchOriginalLetter({
-    supabaseUrl,
-    anonKey,
-    userJwt,
-    letterId,
-  });
+  const letterResult = useCloudflare
+    ? await fetchOriginalLetterFromCloudflare({ cloudflareApiUrl, userJwt, letterId })
+    : await fetchOriginalLetter({ supabaseUrl, anonKey, userJwt, letterId });
 
   if (!letterResult.ok) {
     return jsonResponse({ errorKey: letterResult.errorKey }, letterResult.status);
@@ -915,13 +964,20 @@ export async function onRequestPost(context: PagesFunctionContext): Promise<Resp
     customOccasion,
   });
 
-  const existing = await fetchCachedTranslation({
-    supabaseUrl,
-    anonKey,
-    userJwt,
-    letterId: letter.id,
-    targetLanguage,
-  });
+  const existing = useCloudflare
+    ? await fetchCachedTranslationFromCloudflare({
+        cloudflareApiUrl,
+        userJwt,
+        letterId: letter.id,
+        targetLanguage,
+      })
+    : await fetchCachedTranslation({
+        supabaseUrl,
+        anonKey,
+        userJwt,
+        letterId: letter.id,
+        targetLanguage,
+      });
 
   if (existing && existing.source_hash === sourceHash && !forceRegenerate) {
     if (existing.source_updated_at !== letter.updated_at) {
@@ -978,12 +1034,14 @@ export async function onRequestPost(context: PagesFunctionContext): Promise<Resp
   const usedModel = generationResult.model;
 
   // Re-verify the original letter was not edited or deleted while Workers AI was running.
-  const latestLetterResult = await fetchOriginalLetter({
-    supabaseUrl,
-    anonKey,
-    userJwt,
-    letterId: letter.id,
-  });
+  const latestLetterResult = useCloudflare
+    ? await fetchOriginalLetterFromCloudflare({ cloudflareApiUrl, userJwt, letterId: letter.id })
+    : await fetchOriginalLetter({
+        supabaseUrl,
+        anonKey,
+        userJwt,
+        letterId: letter.id,
+      });
 
   if (!latestLetterResult.ok) {
     return jsonResponse({ errorKey: latestLetterResult.errorKey }, latestLetterResult.status);
@@ -1012,6 +1070,37 @@ export async function onRequestPost(context: PagesFunctionContext): Promise<Resp
     provider: 'cloudflare-workers-ai',
     model: usedModel,
   };
+
+  if (useCloudflare) {
+    const upsertRes = await fetch(
+      `${cloudflareApiUrl}/api/letters/${encodeURIComponent(letter.id)}/translations`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${userJwt}`,
+        },
+        body: JSON.stringify({
+          sourceLanguage: targetLanguage === 'zh-CN' ? 'en' : 'zh-CN',
+          targetLanguage,
+          translatedTitle: translated.title,
+          translatedBody: translated.body,
+          translatedCustomOccasion: translated.customOccasion ?? null,
+          sourceHash,
+          sourceUpdatedAt: latestLetterResult.letter.updated_at,
+          provider: 'cloudflare-workers-ai',
+          model: usedModel,
+        }),
+      },
+    );
+    if (upsertRes.ok) {
+      const saved = (await upsertRes.json()) as { translation?: TranslationDbRow };
+      if (saved?.translation) {
+        return jsonResponse({ translation: saved.translation, cached: false }, 200);
+      }
+    }
+    return jsonResponse({ errorKey: 'serviceUnavailable' }, 502);
+  }
 
   if (existing) {
     const updated = await patchTranslationRow({

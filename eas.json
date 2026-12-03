@@ -12,6 +12,17 @@
         "EXPO_PUBLIC_TRANSLATION_API_URL": "https://our-universe-1vq.pages.dev"
       }
     },
+    "preview-cloudflare": {
+      "distribution": "internal",
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_BACKEND_PROVIDER": "cloudflare",
+        "EXPO_PUBLIC_CLOUDFLARE_API_URL": "https://our-universe-api-staging.valve-database.workers.dev",
+        "EXPO_PUBLIC_TRANSLATION_API_URL": "https://our-universe-1vq.pages.dev"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "env": {
