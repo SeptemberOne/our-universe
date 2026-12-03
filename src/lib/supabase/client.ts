@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { readSupabaseConfig, type SupabaseConfigResult } from './config';
 import type { Database } from './database.types';
 import { supabaseStorage } from './storage';
@@ -20,6 +21,9 @@ export function isSupabaseConfigured(): boolean {
  * are validly configured, or null during offline/unconfigured local development.
  */
 export function getSupabaseClient(): SupabaseClient<Database> | null {
+  if (isCloudflareBackendEnabled()) {
+    return null;
+  }
   const config = readSupabaseConfig();
   if (!config.isConfigured) {
     return null;
