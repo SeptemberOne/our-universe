@@ -5,6 +5,7 @@ import type { CoupleLoadStatus } from '@/features/auth/routeGuard';
 import { useCouple } from '@/features/couple/CoupleContext';
 import { createScopedRequestTracker } from '@/features/couple/coupleStateGuard';
 
+import { normalizePlacementsToGrid } from './dreamGardenLogic';
 import {
   fetchDreamGardenSnapshot,
   purchaseGardenDecoration,
@@ -62,10 +63,14 @@ export function useDreamGarden() {
     }
 
     if (result.ok) {
+      const normalizedSnapshot: DreamGardenSnapshot = {
+        ...result.data,
+        placements: normalizePlacementsToGrid(result.data.placements),
+      };
       setScopedState((prev) => ({
         scopeKey,
         status: 'loaded',
-        snapshot: result.data,
+        snapshot: normalizedSnapshot,
         errorKey: null,
         purchasingId: prev?.scopeKey === scopeKey ? prev.purchasingId : null,
         isSavingPlacements: prev?.scopeKey === scopeKey ? prev.isSavingPlacements : false,

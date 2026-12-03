@@ -14,9 +14,12 @@ import Svg, {
   Defs,
   Ellipse,
   G,
+  Line,
   LinearGradient,
   Path,
+  Polygon,
   RadialGradient,
+  Rect,
   Stop,
 } from 'react-native-svg';
 
@@ -58,8 +61,7 @@ function useReduceMotion(): boolean {
 }
 
 /**
- * Shared 0 -> 1 -> 0 smooth periodic oscillator that pauses cleanly when the screen
- * is blurred or reduced motion is enabled.
+ * Smooth 0 -> 1 -> 0 periodic oscillator that pauses when blurred or reduced-motion is active.
  */
 function useGentleWave(durationMs: number, enabled: boolean, initial = 0) {
   const wave = useSharedValue(initial);
@@ -90,7 +92,7 @@ function useGentleWave(durationMs: number, enabled: boolean, initial = 0) {
 }
 
 /**
- * Continuous 0 -> 1 looping progress driver (for drifting petals, ripples, shooting stars).
+ * Continuous 0 -> 1 looping driver for rising steam, falling petals, water ripples, and koi motion.
  */
 function useLoopCycle(durationMs: number, enabled: boolean) {
   const progress = useSharedValue(0);
@@ -120,964 +122,896 @@ function useLoopCycle(durationMs: number, enabled: boolean) {
 interface InternalArtProps {
   readonly size: number;
   readonly animate: boolean;
-  readonly uid: string;
 }
 
-// 1. Small Flower — delicate rose-pink petals, gentle breeze sway + softly glowing golden center
-function SmallFlowerArt({ size, animate, uid }: InternalArtProps) {
-  const sway = useGentleWave(2400, animate, 0.2);
-  const glow = useGentleWave(1900, animate, 0.5);
+/* -------------------------------------------------------------------------- */
+/* 1. Blue-and-White Porcelain Lotus Bowl (青花荷花瓷碗)                         */
+/* -------------------------------------------------------------------------- */
+function PorcelainLotusBowlArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const wave = useGentleWave(2700, animate, 0.15);
 
-  const swayStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${(sway.value - 0.5) * 8}deg` }],
+  const lotusStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: (wave.value - 0.5) * -2 },
+      { scale: 0.98 + wave.value * 0.04 },
+    ],
+  }));
+
+  const shimmerStyle = useAnimatedStyle(() => ({
+    opacity: 0.35 + wave.value * 0.45,
+  }));
+
+  return (
+    <View style={[styles.artBox, { width: size, height: size }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Defs>
+            <RadialGradient id={`lotusGlow-${uid}`} cx="50%" cy="46%" r="44%">
+              <Stop offset="0%" stopColor="#93C5FD" stopOpacity="0.45" />
+              <Stop offset="100%" stopColor="#93C5FD" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Circle cx="50" cy="46" r="42" fill={`url(#lotusGlow-${uid})`} />
+        </Svg>
+      </Animated.View>
+
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id={`porcelainBody-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#F8FAFC" />
+            <Stop offset="55%" stopColor="#E2E8F0" />
+            <Stop offset="100%" stopColor="#94A3B8" />
+          </LinearGradient>
+        </Defs>
+        {/* Shadow */}
+        <Ellipse cx="50" cy="88" rx="28" ry="6" fill="rgba(4, 10, 18, 0.42)" />
+        {/* Wooden stand */}
+        <Path d="M32 82 L68 82 L64 88 L36 88 Z" fill="#5C341E" stroke="#3E2010" strokeWidth="1.2" />
+        {/* Porcelain Bowl */}
+        <Path
+          d="M16 52 C16 74, 30 83, 50 83 C70 83, 84 74, 84 52 Z"
+          fill={`url(#porcelainBody-${uid})`}
+          stroke="#1E3A8A"
+          strokeWidth="1.8"
+        />
+        {/* Cobalt-blue rim & scroll motifs */}
+        <Ellipse cx="50" cy="52" rx="34" ry="8" fill="#1E3A8A" stroke="#DBEAFE" strokeWidth="1.4" />
+        <Ellipse cx="50" cy="52" rx="30" ry="5.8" fill="#0F4C5C" />
+        <Path
+          d="M24 62 Q34 57 42 63 Q50 69 58 63 Q66 57 76 62"
+          fill="none"
+          stroke="#1D4ED8"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+        <Path
+          d="M30 72 Q40 67 50 72 Q60 67 70 72"
+          fill="none"
+          stroke="#2563EB"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        {/* Jade lotus pad */}
+        <Ellipse cx="40" cy="51" rx="12" ry="3.8" fill="#2D8A62" stroke="#6EE7B7" strokeWidth="0.9" />
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, lotusStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          {/* Blooming lotus */}
+          <Path d="M52 50 C42 42, 41 30, 52 24 C63 30, 62 42, 52 50 Z" fill="#F472B6" stroke="#FDF2F8" strokeWidth="1.1" />
+          <Path d="M52 50 C36 47, 31 36, 40 28 C47 34, 49 43, 52 50 Z" fill="#F9A8D4" stroke="#FDF2F8" strokeWidth="1" />
+          <Path d="M52 50 C68 47, 73 36, 64 28 C57 34, 55 43, 52 50 Z" fill="#F9A8D4" stroke="#FDF2F8" strokeWidth="1" />
+          <Circle cx="52" cy="39" r="3.4" fill="#FCD34D" />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. Gilded Chinese Tea Set (金边功夫茶具)                                     */
+/* -------------------------------------------------------------------------- */
+function TeaSetArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const steamLoop = useLoopCycle(3200, animate);
+
+  const steam1Style = useAnimatedStyle(() => {
+    const p = steamLoop.value;
+    const opacity = p < 0.2 ? p / 0.2 : p > 0.75 ? (1 - p) / 0.25 : 1;
+    return {
+      opacity: opacity * 0.78,
+      transform: [
+        { translateY: -p * 16 },
+        { translateX: Math.sin(p * Math.PI * 2) * 2.5 },
+      ],
+    };
+  });
+
+  const steam2Style = useAnimatedStyle(() => {
+    const p = (steamLoop.value + 0.48) % 1;
+    const opacity = p < 0.2 ? p / 0.2 : p > 0.75 ? (1 - p) / 0.25 : 1;
+    return {
+      opacity: opacity * 0.7,
+      transform: [
+        { translateY: -p * 14 },
+        { translateX: Math.cos(p * Math.PI * 2) * 2.2 },
+      ],
+    };
+  });
+
+  return (
+    <View style={[styles.artBox, { width: size, height: size }]}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id={`woodTray-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <Stop offset="0%" stopColor="#5B321A" />
+            <Stop offset="50%" stopColor="#7C4525" />
+            <Stop offset="100%" stopColor="#4A2713" />
+          </LinearGradient>
+        </Defs>
+        <Ellipse cx="50" cy="87" rx="38" ry="6" fill="rgba(4, 10, 18, 0.45)" />
+        {/* Wooden tea tray */}
+        <Rect x="12" y="68" width="76" height="14" rx="5" fill={`url(#woodTray-${uid})`} stroke="#D97706" strokeWidth="1.2" />
+        <Line x1="18" y1="73" x2="82" y2="73" stroke="#F7D08A" strokeOpacity="0.45" strokeWidth="1" />
+
+        {/* Yixing Clay Teapot */}
+        <Path d="M22 52 C14 50, 13 60, 21 63" fill="none" stroke="#991B1B" strokeWidth="3.2" strokeLinecap="round" />
+        <Path d="M51 54 L61 44" stroke="#991B1B" strokeWidth="3.8" strokeLinecap="round" />
+        <Ellipse cx="37" cy="59" rx="15" ry="12" fill="#991B1B" stroke="#F7D08A" strokeWidth="1.2" />
+        <Ellipse cx="37" cy="48" rx="9" ry="3.2" fill="#B91C1C" stroke="#F7D08A" strokeWidth="1.1" />
+        <Circle cx="37" cy="43.5" r="2.6" fill="#F7D08A" />
+
+        {/* Two Gaiwan / Porcelain Tea Cups */}
+        <Path d="M58 61 C58 69, 63 72, 68 72 C73 72, 78 69, 78 61 Z" fill="#F8FAFC" stroke="#F7D08A" strokeWidth="1.2" />
+        <Ellipse cx="68" cy="61" rx="10" ry="2.6" fill="#D97706" />
+        <Path d="M76 64 C76 70, 80 73, 84 73 C88 73, 91 70, 91 64 Z" fill="#F8FAFC" stroke="#F7D08A" strokeWidth="1.1" />
+        <Ellipse cx="83.5" cy="64" rx="7.5" ry="2" fill="#D97706" />
+      </Svg>
+
+      {/* Animated Steam Wisps */}
+      <Animated.View style={[StyleSheet.absoluteFill, steam1Style]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Path d="M61 42 C58 36, 65 31, 61 24" fill="none" stroke="#FEF3C7" strokeWidth="2.1" strokeLinecap="round" />
+          <Path d="M68 56 C65 50, 71 45, 68 38" fill="none" stroke="#FEF3C7" strokeWidth="1.8" strokeLinecap="round" />
+        </Svg>
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, steam2Style]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Path d="M83 58 C80 52, 86 48, 83 41" fill="none" stroke="#E0F2FE" strokeWidth="1.7" strokeLinecap="round" />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. Bamboo Grove Arrangement (翠竹雅韵)                                       */
+/* -------------------------------------------------------------------------- */
+function BambooGroveArt({ size, animate }: InternalArtProps) {
+  const wave = useGentleWave(2900, animate, 0.25);
+
+  const swayLeftStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(wave.value - 0.5) * 4.5}deg` }],
+  }));
+
+  const swayRightStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(0.5 - wave.value) * 3.8}deg` }],
+  }));
+
+  return (
+    <View style={[styles.artBox, { width: size, height: size }]}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Ellipse cx="50" cy="88" rx="30" ry="6" fill="rgba(4, 10, 18, 0.45)" />
+        {/* Carved Stone Planter */}
+        <Path d="M24 73 L76 73 L71 87 L29 87 Z" fill="#475569" stroke="#94A3B8" strokeWidth="1.4" />
+        <Rect x="22" y="70" width="56" height="5" rx="2" fill="#64748B" stroke="#CBD5E1" strokeWidth="1" />
+      </Svg>
+
+      {/* Left & Center Swaying Stalks */}
+      <Animated.View style={[StyleSheet.absoluteFill, swayLeftStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Line x1="36" y1="71" x2="33" y2="20" stroke="#2E8B57" strokeWidth="5.2" strokeLinecap="round" />
+          <Line x1="32" y1="54" x2="38" y2="54" stroke="#A7F3D0" strokeWidth="1.4" />
+          <Line x1="31" y1="38" x2="37" y2="38" stroke="#A7F3D0" strokeWidth="1.4" />
+          <Line x1="50" y1="71" x2="50" y2="14" stroke="#10B981" strokeWidth="5.6" strokeLinecap="round" />
+          <Line x1="46" y1="50" x2="54" y2="50" stroke="#D1FAE5" strokeWidth="1.5" />
+          <Line x1="46" y1="32" x2="54" y2="32" stroke="#D1FAE5" strokeWidth="1.5" />
+          {/* Leaves */}
+          <Path d="M33 34 Q18 28 14 35 Q24 38 33 34 Z" fill="#34D399" />
+          <Path d="M33 24 Q20 14 16 21 Q25 25 33 24 Z" fill="#6EE7B7" />
+          <Path d="M50 22 Q36 12 32 19 Q41 23 50 22 Z" fill="#34D399" />
+          <Path d="M50 18 Q65 10 69 17 Q59 21 50 18 Z" fill="#6EE7B7" />
+        </Svg>
+      </Animated.View>
+
+      {/* Right Swaying Stalk */}
+      <Animated.View style={[StyleSheet.absoluteFill, swayRightStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Line x1="65" y1="71" x2="68" y2="24" stroke="#059669" strokeWidth="4.8" strokeLinecap="round" />
+          <Line x1="63" y1="52" x2="70" y2="52" stroke="#A7F3D0" strokeWidth="1.3" />
+          <Line x1="64" y1="36" x2="71" y2="36" stroke="#A7F3D0" strokeWidth="1.3" />
+          <Path d="M67 36 Q82 29 86 36 Q76 40 67 36 Z" fill="#34D399" />
+          <Path d="M68 25 Q80 16 84 23 Q75 26 68 25 Z" fill="#6EE7B7" />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. Plum Blossom Tree (寒梅映月树)                                           */
+/* -------------------------------------------------------------------------- */
+function PlumBlossomTreeArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const sway = useGentleWave(3400, animate, 0.2);
+  const petalLoop = useLoopCycle(3900, animate);
+
+  const canopyStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(sway.value - 0.5) * 2.8}deg` }],
+  }));
+
+  const petal1Style = useAnimatedStyle(() => {
+    const p = petalLoop.value;
+    const opacity = p < 0.15 ? p / 0.15 : p > 0.8 ? (1 - p) / 0.2 : 1;
+    return {
+      opacity: opacity * 0.92,
+      transform: [
+        { translateX: Math.sin(p * Math.PI * 2) * 6 },
+        { translateY: p * 38 },
+        { rotate: `${p * 180}deg` },
+      ],
+    };
+  });
+
+  const petal2Style = useAnimatedStyle(() => {
+    const p = (petalLoop.value + 0.52) % 1;
+    const opacity = p < 0.15 ? p / 0.15 : p > 0.8 ? (1 - p) / 0.2 : 1;
+    return {
+      opacity: opacity * 0.88,
+      transform: [
+        { translateX: Math.cos(p * Math.PI * 2) * 5 },
+        { translateY: p * 34 },
+        { rotate: `${-p * 150}deg` },
+      ],
+    };
+  });
+
+  return (
+    <View style={[styles.artBox, { width: size, height: size }]}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <RadialGradient id={`plumGlow-${uid}`} cx="50%" cy="38%" r="45%">
+            <Stop offset="0%" stopColor="#F472B6" stopOpacity="0.34" />
+            <Stop offset="100%" stopColor="#F472B6" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Circle cx="50" cy="38" r="42" fill={`url(#plumGlow-${uid})`} />
+        <Ellipse cx="52" cy="90" rx="28" ry="6" fill="rgba(4, 10, 18, 0.45)" />
+        {/* Gnarled Chinese Plum Trunk */}
+        <Path
+          d="M48 89 C46 74, 54 66, 50 54 C46 44, 34 38, 22 30"
+          fill="none"
+          stroke="#4A2718"
+          strokeWidth="6.5"
+          strokeLinecap="round"
+        />
+        <Path
+          d="M50 56 C58 46, 68 40, 80 32"
+          fill="none"
+          stroke="#4A2718"
+          strokeWidth="4.8"
+          strokeLinecap="round"
+        />
+        <Path
+          d="M49 48 C50 36, 54 24, 56 16"
+          fill="none"
+          stroke="#5C3220"
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+      </Svg>
+
+      {/* Swaying Plum Blossoms */}
+      <Animated.View style={[StyleSheet.absoluteFill, canopyStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          {[
+            { cx: 24, cy: 30, r: 7 },
+            { cx: 38, cy: 22, r: 8.5 },
+            { cx: 56, cy: 17, r: 9 },
+            { cx: 74, cy: 26, r: 8 },
+            { cx: 64, cy: 38, r: 7.5 },
+            { cx: 34, cy: 40, r: 7 },
+            { cx: 50, cy: 31, r: 9.5 },
+          ].map((b, i) => (
+            <G key={i}>
+              <Circle cx={b.cx} cy={b.cy} r={b.r} fill={i % 2 === 0 ? '#E11D48' : '#FB7185'} />
+              <Circle cx={b.cx} cy={b.cy} r={b.r * 0.38} fill="#FDE68A" />
+            </G>
+          ))}
+        </Svg>
+      </Animated.View>
+
+      {/* Falling Plum Petals */}
+      <Animated.View style={[StyleSheet.absoluteFill, petal1Style]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Ellipse cx="32" cy="38" rx="3" ry="1.8" fill="#FDA4AF" />
+        </Svg>
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, petal2Style]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Ellipse cx="68" cy="40" rx="2.8" ry="1.7" fill="#FB7185" />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. Peach Blossom Tree (灼灼桃花树)                                          */
+/* -------------------------------------------------------------------------- */
+function PeachBlossomTreeArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const sway = useGentleWave(3600, animate, 0.55);
+  const petalLoop = useLoopCycle(4300, animate);
+
+  const canopyStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(sway.value - 0.5) * 2.6}deg` }],
+  }));
+
+  const petalStyle = useAnimatedStyle(() => {
+    const p = petalLoop.value;
+    const opacity = p < 0.15 ? p / 0.15 : p > 0.8 ? (1 - p) / 0.2 : 1;
+    return {
+      opacity: opacity * 0.9,
+      transform: [
+        { translateX: Math.sin(p * Math.PI * 2 + 1) * 7 },
+        { translateY: p * 36 },
+        { rotate: `${p * 140}deg` },
+      ],
+    };
+  });
+
+  return (
+    <View style={[styles.artBox, { width: size, height: size }]}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <RadialGradient id={`peachGlow-${uid}`} cx="50%" cy="36%" r="48%">
+            <Stop offset="0%" stopColor="#FBBF24" stopOpacity="0.22" />
+            <Stop offset="60%" stopColor="#F9A8D4" stopOpacity="0.25" />
+            <Stop offset="100%" stopColor="#F9A8D4" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Circle cx="50" cy="36" r="44" fill={`url(#peachGlow-${uid})`} />
+        <Ellipse cx="50" cy="90" rx="28" ry="6" fill="rgba(4, 10, 18, 0.45)" />
+        {/* Sculptural Warm Wood Trunk */}
+        <Path d="M44 89 C45 73, 47 62, 50 50 C53 62, 55 73, 56 89 Z" fill="#6D3B23" />
+        <Path d="M50 52 L28 34 M50 52 L72 34 M50 48 L50 22" stroke="#6D3B23" strokeWidth="4.6" strokeLinecap="round" />
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, canopyStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Circle cx="30" cy="35" r="16" fill="#F472B6" fillOpacity="0.85" />
+          <Circle cx="70" cy="35" r="16" fill="#F472B6" fillOpacity="0.85" />
+          <Circle cx="50" cy="24" r="19" fill="#F9A8D4" fillOpacity="0.92" />
+          <Circle cx="42" cy="36" r="13" fill="#FBCFE8" fillOpacity="0.88" />
+          <Circle cx="60" cy="34" r="13" fill="#FBCFE8" fillOpacity="0.88" />
+          {/* Blossom centers */}
+          <Circle cx="30" cy="33" r="2.2" fill="#FDE68A" />
+          <Circle cx="50" cy="21" r="2.5" fill="#FDE68A" />
+          <Circle cx="68" cy="32" r="2.2" fill="#FDE68A" />
+        </Svg>
+      </Animated.View>
+
+      <Animated.View style={[StyleSheet.absoluteFill, petalStyle]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Ellipse cx="44" cy="40" rx="3" ry="1.8" fill="#FBCFE8" />
+          <Ellipse cx="62" cy="45" rx="2.6" ry="1.5" fill="#F9A8D4" />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. Red Silk Palace Lantern (红绸宫灯)                                       */
+/* -------------------------------------------------------------------------- */
+function RedPalaceLanternArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const swing = useGentleWave(2800, animate, 0.25);
+  const pulse = useGentleWave(1900, animate, 0.6);
+
+  const lanternStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(swing.value - 0.5) * 5.2}deg` }],
+  }));
+
+  const tasselStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(swing.value - 0.5) * 9}deg` }],
   }));
 
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: 0.45 + glow.value * 0.55,
-    transform: [{ scale: 0.9 + glow.value * 0.22 }],
+    opacity: 0.45 + pulse.value * 0.45,
+    transform: [{ scale: 0.94 + pulse.value * 0.12 }],
   }));
 
   return (
     <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, swayStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
+      <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
           <Defs>
-            <RadialGradient id={`${uid}-sf-p`} cx="50%" cy="40%" r="60%">
-              <Stop offset="0%" stopColor="#FFE6F0" />
-              <Stop offset="55%" stopColor="#F5A8C7" />
-              <Stop offset="100%" stopColor="#D46A99" />
+            <RadialGradient id={`lanternGlow-${uid}`} cx="50%" cy="44%" r="46%">
+              <Stop offset="0%" stopColor="#FBBF24" stopOpacity="0.65" />
+              <Stop offset="55%" stopColor="#EF4444" stopOpacity="0.28" />
+              <Stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
             </RadialGradient>
           </Defs>
-          {/* Stem & leaves */}
-          <Path
-            d="M32 56 C31 46, 31 38, 32 30"
-            stroke="#5BB48E"
-            strokeWidth={3}
-            strokeLinecap="round"
-            fill="none"
-          />
-          <Path d="M31 46 C22 45, 19 39, 23 37 C27 36, 30 41, 31 45 Z" fill="#4CA37F" />
-          <Path d="M32 42 C41 40, 44 35, 40 33 C36 32, 33 37, 32 41 Z" fill="#68C39C" />
-          {/* 5 delicate petals */}
-          <G transform="translate(32, 24)">
-            {[0, 72, 144, 216, 288].map((deg) => (
-              <Ellipse
-                key={deg}
-                cx={0}
-                cy={-9}
-                rx={5.6}
-                ry={9.2}
-                fill={`url(#${uid}-sf-p)`}
-                transform={`rotate(${deg})`}
-              />
-            ))}
-          </G>
+          <Circle cx="50" cy="44" r="44" fill={`url(#lanternGlow-${uid})`} />
         </Svg>
       </Animated.View>
-      <Animated.View style={[styles.layer, glowStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-sf-c`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#FFF7D6" stopOpacity="1" />
-              <Stop offset="55%" stopColor="#F7D08A" stopOpacity="0.85" />
-              <Stop offset="100%" stopColor="#F7D08A" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Circle cx={32} cy={24} r={10} fill={`url(#${uid}-sf-c)`} />
-          <Circle cx={32} cy={24} r={4.2} fill="#FFF2B8" />
+
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Ellipse cx="50" cy="91" rx="22" ry="5" fill="rgba(4, 10, 18, 0.45)" />
+        {/* Wooden hook stand */}
+        <Line x1="50" y1="8" x2="50" y2="20" stroke="#F7D08A" strokeWidth="2.4" />
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, lanternStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          {/* Top & Bottom Gold-Wood Caps */}
+          <Rect x="34" y="18" width="32" height="6" rx="2" fill="#78350F" stroke="#F7D08A" strokeWidth="1.3" />
+          {/* Crimson Silk Body */}
+          <Ellipse cx="50" cy="44" rx="24" ry="21" fill="#B91C1C" stroke="#F7D08A" strokeWidth="1.6" />
+          <Ellipse cx="50" cy="44" rx="14" ry="21" fill="none" stroke="#F7D08A" strokeWidth="1.1" strokeOpacity="0.7" />
+          <Ellipse cx="50" cy="44" rx="6" ry="21" fill="#EF4444" fillOpacity="0.55" stroke="#F7D08A" strokeWidth="0.9" />
+          <Circle cx="50" cy="44" r="7" fill="#FDE68A" fillOpacity="0.45" />
+          <Rect x="36" y="63" width="28" height="6" rx="2" fill="#78350F" stroke="#F7D08A" strokeWidth="1.3" />
+        </Svg>
+      </Animated.View>
+
+      <Animated.View style={[StyleSheet.absoluteFill, tasselStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Circle cx="50" cy="72" r="2.6" fill="#F7D08A" />
+          <Line x1="50" y1="74" x2="50" y2="88" stroke="#DC2626" strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="47" y1="76" x2="46" y2="87" stroke="#F7D08A" strokeWidth="1.2" strokeLinecap="round" />
+          <Line x1="53" y1="76" x2="54" y2="87" stroke="#F7D08A" strokeWidth="1.2" strokeLinecap="round" />
         </Svg>
       </Animated.View>
     </View>
   );
 }
 
-// 2. Glowing Flower — larger luminous magical lotus with slow pulsing glow
-function GlowingFlowerArt({ size, animate, uid }: InternalArtProps) {
-  const pulse = useGentleWave(2200, animate, 0.3);
+/* -------------------------------------------------------------------------- */
+/* 7. Traditional Chinese Knot (吉祥中国结)                                    */
+/* -------------------------------------------------------------------------- */
+function ChineseKnotArt({ size, animate }: InternalArtProps) {
+  const sway = useGentleWave(2600, animate, 0.35);
 
-  const auraStyle = useAnimatedStyle(() => ({
-    opacity: 0.4 + pulse.value * 0.6,
-    transform: [{ scale: 0.88 + pulse.value * 0.22 }],
-  }));
-
-  const bloomStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.97 + pulse.value * 0.06 }],
-  }));
-
-  return (
-    <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, auraStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-gf-a`} cx="50%" cy="46%" r="50%">
-              <Stop offset="0%" stopColor="#FFF4C2" stopOpacity="0.85" />
-              <Stop offset="55%" stopColor="#F7D08A" stopOpacity="0.34" />
-              <Stop offset="100%" stopColor="#F7D08A" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Circle cx={32} cy={30} r={28} fill={`url(#${uid}-gf-a)`} />
-        </Svg>
-      </Animated.View>
-      <Animated.View style={[styles.layer, bloomStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <LinearGradient id={`${uid}-gf-p`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <Stop offset="0%" stopColor="#FFFBE6" />
-              <Stop offset="60%" stopColor="#F8D892" />
-              <Stop offset="100%" stopColor="#E39D68" />
-            </LinearGradient>
-          </Defs>
-          {/* Base leaves */}
-          <Path d="M32 52 C18 52, 11 45, 16 41 C21 39, 27 45, 32 49 Z" fill="#3F9A84" />
-          <Path d="M32 52 C46 52, 53 45, 48 41 C43 39, 37 45, 32 49 Z" fill="#52B69A" />
-          {/* Outer petals */}
-          <G transform="translate(32, 32)">
-            {[-58, -28, 0, 28, 58].map((deg) => (
-              <Path
-                key={deg}
-                d="M0 6 C-7 -2, -6 -16, 0 -22 C6 -16, 7 -2, 0 6 Z"
-                fill={`url(#${uid}-gf-p)`}
-                opacity={deg === 0 ? 1 : 0.88}
-                transform={`rotate(${deg})`}
-              />
-            ))}
-          </G>
-          <Circle cx={32} cy={33} r={5.5} fill="#FFFDF0" />
-          <Circle cx={32} cy={33} r={3} fill="#FFE082" />
-        </Svg>
-      </Animated.View>
-    </View>
-  );
-}
-
-// 3. Rose Bush — lush foliage with multiple roses, subtle leaf sway & drifting petal
-function RoseBushArt({ size, animate, uid }: InternalArtProps) {
-  const sway = useGentleWave(2800, animate, 0.1);
-  const petalCycle = useLoopCycle(4200, animate);
-
-  const bushStyle = useAnimatedStyle(() => ({
+  const knotStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${(sway.value - 0.5) * 4}deg` }],
   }));
 
-  const petalStyle = useAnimatedStyle(() => {
-    const p = petalCycle.value;
-    const opacity = p < 0.15 ? p / 0.15 : p > 0.78 ? (1 - p) / 0.22 : 0.9;
-    return {
-      opacity,
-      transform: [
-        { translateX: Math.sin(p * Math.PI * 2) * (size * 0.08) },
-        { translateY: p * (size * 0.26) },
-        { rotate: `${p * 75}deg` },
-      ],
-    };
-  });
+  const tasselsStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(sway.value - 0.5) * 9.5}deg` }],
+  }));
 
   return (
     <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, bushStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-rb-l`} cx="45%" cy="35%" r="65%">
-              <Stop offset="0%" stopColor="#4DAE88" />
-              <Stop offset="65%" stopColor="#2A7A5E" />
-              <Stop offset="100%" stopColor="#194B3E" />
-            </RadialGradient>
-            <RadialGradient id={`${uid}-rb-r`} cx="40%" cy="35%" r="60%">
-              <Stop offset="0%" stopColor="#FFD2E2" />
-              <Stop offset="55%" stopColor="#EC6F9A" />
-              <Stop offset="100%" stopColor="#B83B6A" />
-            </RadialGradient>
-          </Defs>
-          {/* Lush foliage clusters */}
-          <Circle cx={20} cy={40} r={13} fill={`url(#${uid}-rb-l)`} />
-          <Circle cx={44} cy={40} r={13} fill={`url(#${uid}-rb-l)`} />
-          <Circle cx={32} cy={32} r={16} fill={`url(#${uid}-rb-l)`} />
-          <Ellipse cx={32} cy={47} rx={22} ry={8} fill="#1E5D49" />
-          {/* Detailed rose blooms */}
-          {[
-            { cx: 22, cy: 36, r: 5.5 },
-            { cx: 34, cy: 26, r: 6.2 },
-            { cx: 43, cy: 37, r: 5.2 },
-            { cx: 30, cy: 41, r: 4.8 },
-          ].map((rose, i) => (
-            <G key={i}>
-              <Circle cx={rose.cx} cy={rose.cy} r={rose.r} fill={`url(#${uid}-rb-r)`} />
-              <Path
-                d={`M${rose.cx - 2} ${rose.cy} C${rose.cx - 1} ${rose.cy - 2.5}, ${rose.cx + 2.5} ${rose.cy - 2}, ${rose.cx + 1.5} ${rose.cy + 1}`}
-                stroke="#FFE7F0"
-                strokeWidth={1.1}
-                fill="none"
-                strokeLinecap="round"
-              />
-            </G>
-          ))}
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Ellipse cx="50" cy="91" rx="20" ry="4.5" fill="rgba(4, 10, 18, 0.42)" />
+        <Line x1="50" y1="10" x2="50" y2="20" stroke="#F7D08A" strokeWidth="2.2" />
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, knotStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          {/* Outer decorative loops */}
+          <Circle cx="50" cy="23" r="6" fill="none" stroke="#DC2626" strokeWidth="3.2" />
+          <Circle cx="28" cy="45" r="6" fill="none" stroke="#DC2626" strokeWidth="3.2" />
+          <Circle cx="72" cy="45" r="6" fill="none" stroke="#DC2626" strokeWidth="3.2" />
+          {/* Diamond Pan Chang Knot */}
+          <Polygon
+            points="50,24 72,45 50,66 28,45"
+            fill="#991B1B"
+            stroke="#F7D08A"
+            strokeWidth="1.8"
+          />
+          <Line x1="39" y1="35" x2="61" y2="55" stroke="#EF4444" strokeWidth="3.6" strokeLinecap="round" />
+          <Line x1="61" y1="35" x2="39" y2="55" stroke="#EF4444" strokeWidth="3.6" strokeLinecap="round" />
+          <Circle cx="50" cy="45" r="4.5" fill="#F7D08A" />
         </Svg>
       </Animated.View>
-      <Animated.View style={[styles.layer, petalStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Ellipse cx={42} cy={26} rx={2.6} ry={1.6} fill="#F9B4CE" />
+
+      <Animated.View style={[StyleSheet.absoluteFill, tasselsStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Circle cx="50" cy="69" r="3.2" fill="#F7D08A" />
+          <Line x1="46" y1="71" x2="43" y2="88" stroke="#DC2626" strokeWidth="3" strokeLinecap="round" />
+          <Line x1="50" y1="72" x2="50" y2="89" stroke="#B91C1C" strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="54" y1="71" x2="57" y2="88" stroke="#DC2626" strokeWidth="3" strokeLinecap="round" />
         </Svg>
       </Animated.View>
     </View>
   );
 }
 
-// 4. Cherry Blossom Tree — flowering miniature sakura tree with gentle sway & drifting petals
-function CherryBlossomTreeArt({ size, animate, uid }: InternalArtProps) {
-  const sway = useGentleWave(3000, animate, 0.25);
-  const drift = useLoopCycle(4600, animate);
+/* -------------------------------------------------------------------------- */
+/* 8. Folding Silk Fan (折扇清风)                                               */
+/* -------------------------------------------------------------------------- */
+function FoldingFanArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const wave = useGentleWave(3100, animate, 0.4);
 
-  const canopyStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${(sway.value - 0.5) * 4.5}deg` }],
-  }));
-
-  const petalStyle = useAnimatedStyle(() => {
-    const p = drift.value;
-    const opacity = p < 0.12 ? p / 0.12 : p > 0.8 ? (1 - p) / 0.2 : 0.92;
-    return {
-      opacity,
-      transform: [
-        { translateX: -p * (size * 0.16) + Math.sin(p * Math.PI * 2) * (size * 0.05) },
-        { translateY: p * (size * 0.34) },
-      ],
-    };
-  });
-
-  return (
-    <View style={[styles.artBox, { width: size, height: size }]}>
-      {/* Grounded trunk */}
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Path
-            d="M30 57 C30 47, 29 41, 27 34 L34 34 C35 42, 36 48, 37 57 Z"
-            fill="#6E4E4A"
-          />
-          <Path
-            d="M31 40 C26 36, 22 33, 19 30"
-            stroke="#6E4E4A"
-            strokeWidth={2.6}
-            strokeLinecap="round"
-          />
-          <Path
-            d="M33 38 C38 34, 42 32, 45 29"
-            stroke="#6E4E4A"
-            strokeWidth={2.4}
-            strokeLinecap="round"
-          />
-        </Svg>
-      </View>
-      {/* Swaying sakura canopy */}
-      <Animated.View style={[styles.layer, canopyStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-cb-c`} cx="45%" cy="35%" r="65%">
-              <Stop offset="0%" stopColor="#FFEBF3" />
-              <Stop offset="55%" stopColor="#F9B4CF" />
-              <Stop offset="100%" stopColor="#D679A4" />
-            </RadialGradient>
-          </Defs>
-          <Circle cx={20} cy={27} r={12} fill={`url(#${uid}-cb-c)`} />
-          <Circle cx={44} cy={27} r={11.5} fill={`url(#${uid}-cb-c)`} />
-          <Circle cx={32} cy={19} r={14} fill={`url(#${uid}-cb-c)`} />
-          <Circle cx={32} cy={29} r={11} fill="#FBC4DA" opacity={0.9} />
-          {/* Tiny blossom highlights */}
-          <Circle cx={25} cy={17} r={2.2} fill="#FFF5F9" />
-          <Circle cx={38} cy={19} r={2} fill="#FFF5F9" />
-          <Circle cx={45} cy={26} r={1.8} fill="#FFF5F9" />
-          <Circle cx={18} cy={26} r={2} fill="#FFF5F9" />
-        </Svg>
-      </Animated.View>
-      {/* Drifting sakura petals */}
-      <Animated.View style={[styles.layer, petalStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Ellipse cx={42} cy={28} rx={2.5} ry={1.5} fill="#FFD6E7" transform="rotate(-24 42 28)" />
-          <Ellipse cx={26} cy={34} rx={2.1} ry={1.3} fill="#FFC2DC" transform="rotate(20 26 34)" />
-        </Svg>
-      </Animated.View>
-    </View>
-  );
-}
-
-// 5. Moonflower Tree — enchanted twilight tree with luminous blossoms & rising magical motes
-function MoonflowerTreeArt({ size, animate, uid }: InternalArtProps) {
-  const glow = useGentleWave(2400, animate, 0.4);
-  const motes = useLoopCycle(4400, animate);
-
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: 0.45 + glow.value * 0.55,
-    transform: [{ scale: 0.96 + glow.value * 0.08 }],
-  }));
-
-  const moteStyle = useAnimatedStyle(() => {
-    const p = motes.value;
-    const opacity = p < 0.2 ? p / 0.2 : p > 0.75 ? (1 - p) / 0.25 : 0.9;
-    return {
-      opacity,
-      transform: [
-        { translateY: -p * (size * 0.26) },
-        { translateX: Math.sin(p * Math.PI * 2) * (size * 0.05) },
-      ],
-    };
-  });
-
-  return (
-    <View style={[styles.artBox, { width: size, height: size }]}>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-mt-c`} cx="50%" cy="35%" r="65%">
-              <Stop offset="0%" stopColor="#8E7CE6" />
-              <Stop offset="60%" stopColor="#4B4296" />
-              <Stop offset="100%" stopColor="#262259" />
-            </RadialGradient>
-          </Defs>
-          {/* Silver-violet trunk */}
-          <Path d="M30 57 C29 47, 29 40, 27 33 L35 33 C36 42, 36 48, 37 57 Z" fill="#5D5685" />
-          {/* Canopy */}
-          <Circle cx={20} cy={27} r={12} fill={`url(#${uid}-mt-c)`} />
-          <Circle cx={44} cy={27} r={11.5} fill={`url(#${uid}-mt-c)`} />
-          <Circle cx={32} cy={19} r={14.5} fill={`url(#${uid}-mt-c)`} />
-          <Circle cx={32} cy={29} r={10.5} fill="#5C50A8" />
-        </Svg>
-      </View>
-      {/* Luminous moonflowers */}
-      <Animated.View style={[styles.layer, glowStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-mt-g`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#FFFFFF" />
-              <Stop offset="45%" stopColor="#DCD2FF" stopOpacity="0.9" />
-              <Stop offset="100%" stopColor="#B6A4FF" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          {[
-            { cx: 21, cy: 25, r: 6.2 },
-            { cx: 33, cy: 17, r: 7 },
-            { cx: 43, cy: 26, r: 6 },
-            { cx: 31, cy: 29, r: 5.5 },
-          ].map((b, idx) => (
-            <G key={idx}>
-              <Circle cx={b.cx} cy={b.cy} r={b.r} fill={`url(#${uid}-mt-g)`} />
-              <Circle cx={b.cx} cy={b.cy} r={2.3} fill="#FFFDF5" />
-            </G>
-          ))}
-        </Svg>
-      </Animated.View>
-      {/* Subtle rising magical particles */}
-      <Animated.View style={[styles.layer, moteStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Circle cx={17} cy={36} r={1.8} fill="#E4DCFF" />
-          <Circle cx={47} cy={32} r={1.6} fill="#F7D08A" />
-        </Svg>
-      </Animated.View>
-    </View>
-  );
-}
-
-// 6. Star Lantern — ornamental golden lantern with flickering glowing star core
-function StarLanternArt({ size, animate, uid }: InternalArtProps) {
-  const flicker = useGentleWave(1600, animate, 0.2);
-
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: 0.55 + flicker.value * 0.45,
-    transform: [{ scale: 0.92 + flicker.value * 0.16 }],
+  const fanStyle = useAnimatedStyle(() => ({
+    transform: [
+      { scaleX: 0.84 + wave.value * 0.2 },
+      { rotate: `${(wave.value - 0.5) * 6}deg` },
+    ],
   }));
 
   return (
     <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, glowStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Ellipse cx="50" cy="86" rx="24" ry="5" fill="rgba(4, 10, 18, 0.42)" />
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, fanStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
           <Defs>
-            <RadialGradient id={`${uid}-sl-a`} cx="50%" cy="52%" r="50%">
-              <Stop offset="0%" stopColor="#FFF5CC" stopOpacity="0.9" />
-              <Stop offset="48%" stopColor="#F7C978" stopOpacity="0.38" />
-              <Stop offset="100%" stopColor="#F7C978" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Circle cx={32} cy={34} r={26} fill={`url(#${uid}-sl-a)`} />
-        </Svg>
-      </Animated.View>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          {/* Ornamental top ring & cap */}
-          <Circle cx={32} cy={12} r={3.2} stroke="#E8C680" strokeWidth={2} fill="none" />
-          <Path d="M22 21 C25 16, 39 16, 42 21 Z" fill="#C9A25B" />
-          {/* Glass housing */}
-          <Path
-            d="M23 21 L41 21 L43 45 L21 45 Z"
-            fill="rgba(255, 226, 150, 0.22)"
-            stroke="#E8C680"
-            strokeWidth={2}
-            strokeLinejoin="round"
-          />
-          {/* Base pedestal */}
-          <Path d="M19 45 L45 45 L42 51 L22 51 Z" fill="#B58E4A" />
-        </Svg>
-      </View>
-      <Animated.View style={[styles.layer, glowStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Path
-            d="M32 25 L34.2 31.2 L40.5 33.4 L34.2 35.6 L32 41.8 L29.8 35.6 L23.5 33.4 L29.8 31.2 Z"
-            fill="#FFF7D6"
-          />
-        </Svg>
-      </Animated.View>
-    </View>
-  );
-}
-
-// 7. Crescent Moon Ornament — sculpted golden crescent on plinth with shimmer & floating motes
-function CrescentMoonOrnamentArt({ size, animate, uid }: InternalArtProps) {
-  const shimmer = useGentleWave(2300, animate, 0.3);
-  const float = useGentleWave(2900, animate, 0.1);
-
-  const shimmerStyle = useAnimatedStyle(() => ({
-    opacity: 0.45 + shimmer.value * 0.55,
-    transform: [{ scale: 0.94 + shimmer.value * 0.12 }],
-  }));
-
-  const particlesStyle = useAnimatedStyle(() => ({
-    opacity: 0.4 + float.value * 0.6,
-    transform: [{ translateY: (float.value - 0.5) * -5 }],
-  }));
-
-  return (
-    <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, shimmerStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-cm-a`} cx="48%" cy="44%" r="50%">
-              <Stop offset="0%" stopColor="#FFF2C2" stopOpacity="0.68" />
-              <Stop offset="60%" stopColor="#E6C687" stopOpacity="0.22" />
-              <Stop offset="100%" stopColor="#E6C687" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Circle cx={32} cy={29} r={24} fill={`url(#${uid}-cm-a)`} />
-        </Svg>
-      </Animated.View>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <LinearGradient id={`${uid}-cm-g`} x1="0%" y1="0%" x2="100%" y2="100%">
-              <Stop offset="0%" stopColor="#FFF9DF" />
-              <Stop offset="55%" stopColor="#F5D38E" />
-              <Stop offset="100%" stopColor="#C99A4E" />
+            <LinearGradient id={`fanSilk-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0%" stopColor="#FEF3C7" />
+              <Stop offset="55%" stopColor="#FDE68A" />
+              <Stop offset="100%" stopColor="#F59E0B" />
             </LinearGradient>
           </Defs>
-          {/* Crescent moon sculpture */}
+          {/* Silk Fan Leaf */}
           <Path
-            d="M36 12 C23 13, 15 24, 18 36 C21 47, 34 51, 44 45 C34 46, 26 39, 26 29 C26 21, 30 15, 36 12 Z"
-            fill={`url(#${uid}-cm-g)`}
+            d="M14 44 C26 18, 74 18, 86 44 L66 64 C56 56, 44 56, 34 64 Z"
+            fill={`url(#fanSilk-${uid})`}
+            stroke="#B45309"
+            strokeWidth="1.6"
           />
-          {/* Ornate plinth */}
-          <Path d="M23 51 L41 51 L44 56 L20 56 Z" fill="#6F74A8" />
-          <Path d="M26 48 L38 48 L40 51 L24 51 Z" fill="#9AA0D4" />
-        </Svg>
-      </View>
-      <Animated.View style={[styles.layer, particlesStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Circle cx={45} cy={22} r={2.2} fill="#FFF5CC" />
-          <Circle cx={49} cy={31} r={1.5} fill="#C8BAFF" />
-          <Circle cx={39} cy={27} r={1.4} fill="#FFFFFF" />
+          {/* Painted ink landscape & plum blossom */}
+          <Path d="M28 45 Q42 32 52 44 Q62 34 72 44" fill="none" stroke="#334155" strokeWidth="1.6" strokeLinecap="round" />
+          <Circle cx="64" cy="34" r="3" fill="#E11D48" />
+          <Circle cx="70" cy="38" r="2.4" fill="#FB7185" />
+          {/* Bamboo Ribs */}
+          {[22, 34, 46, 54, 66, 78].map((x, idx) => (
+            <Line
+              key={idx}
+              x1="50"
+              y1="78"
+              x2={x}
+              y2="46"
+              stroke="#78350F"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+          ))}
+          <Circle cx="50" cy="78" r="3.6" fill="#F7D08A" stroke="#78350F" strokeWidth="1.2" />
         </Svg>
       </Animated.View>
     </View>
   );
 }
 
-// 8. Floating Constellation — connected luminous stars gently floating and twinkling
-function FloatingConstellationArt({ size, animate, uid }: InternalArtProps) {
-  const float = useGentleWave(2700, animate, 0.2);
-  const twinkleA = useGentleWave(1700, animate, 0);
-  const twinkleB = useGentleWave(2100, animate, 0.7);
+/* -------------------------------------------------------------------------- */
+/* 9. Chinese Lion Dance Ornament (瑞狮呈祥摆件)                                */
+/* -------------------------------------------------------------------------- */
+function LionDanceArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const bob = useGentleWave(2100, animate, 0.3);
+  const shimmer = useGentleWave(1600, animate, 0.7);
 
-  const floatStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (float.value - 0.5) * -5 }],
+  const headStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: (bob.value - 0.5) * -3.2 },
+      { rotate: `${(bob.value - 0.5) * 4.5}deg` },
+    ],
   }));
 
-  const starAStyle = useAnimatedStyle(() => ({
-    opacity: 0.4 + twinkleA.value * 0.6,
-  }));
-
-  const starBStyle = useAnimatedStyle(() => ({
-    opacity: 0.35 + twinkleB.value * 0.65,
+  const auraStyle = useAnimatedStyle(() => ({
+    opacity: 0.35 + shimmer.value * 0.45,
   }));
 
   return (
     <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, floatStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
+      <Animated.View style={[StyleSheet.absoluteFill, auraStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
           <Defs>
-            <RadialGradient id={`${uid}-fc-a`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#9AD0FF" stopOpacity="0.34" />
-              <Stop offset="100%" stopColor="#9AD0FF" stopOpacity="0" />
+            <RadialGradient id={`lionGlow-${uid}`} cx="50%" cy="48%" r="45%">
+              <Stop offset="0%" stopColor="#FBBF24" stopOpacity="0.45" />
+              <Stop offset="100%" stopColor="#FBBF24" stopOpacity="0" />
             </RadialGradient>
           </Defs>
-          <Circle cx={32} cy={32} r={26} fill={`url(#${uid}-fc-a)`} />
-          {/* Constellation connecting lines */}
-          <Path
-            d="M14 40 L24 25 L36 30 L48 18 M24 25 L31 44 L48 39"
-            stroke="rgba(186, 220, 255, 0.62)"
-            strokeWidth={1.4}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          <Circle cx="50" cy="48" r="42" fill={`url(#lionGlow-${uid})`} />
         </Svg>
-        <Animated.View style={[styles.layer, starAStyle]}>
-          <Svg width={size} height={size} viewBox="0 0 64 64">
-            <Circle cx={24} cy={25} r={4.2} fill="rgba(176, 218, 255, 0.45)" />
-            <Circle cx={24} cy={25} r={2.3} fill="#FFFFFF" />
-            <Circle cx={48} cy={18} r={4.6} fill="rgba(247, 208, 138, 0.48)" />
-            <Circle cx={48} cy={18} r={2.5} fill="#FFF8DC" />
-            <Circle cx={31} cy={44} r={3.6} fill="rgba(200, 184, 255, 0.45)" />
-            <Circle cx={31} cy={44} r={2} fill="#EFEAFF" />
-          </Svg>
-        </Animated.View>
-        <Animated.View style={[styles.layer, starBStyle]}>
-          <Svg width={size} height={size} viewBox="0 0 64 64">
-            <Circle cx={14} cy={40} r={3.6} fill="rgba(176, 218, 255, 0.45)" />
-            <Circle cx={14} cy={40} r={2} fill="#E6F4FF" />
-            <Circle cx={36} cy={30} r={4} fill="rgba(247, 208, 138, 0.42)" />
-            <Circle cx={36} cy={30} r={2.1} fill="#FFF4CC" />
-            <Circle cx={48} cy={39} r={3.5} fill="rgba(176, 218, 255, 0.45)" />
-            <Circle cx={48} cy={39} r={1.9} fill="#FFFFFF" />
-          </Svg>
-        </Animated.View>
+      </Animated.View>
+
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Ellipse cx="50" cy="89" rx="28" ry="5.5" fill="rgba(4, 10, 18, 0.45)" />
+        {/* Silk Cape / Base */}
+        <Path d="M26 68 L74 68 L80 86 L20 86 Z" fill="#B91C1C" stroke="#F7D08A" strokeWidth="1.5" />
+        <Path d="M32 76 L68 76" stroke="#F7D08A" strokeWidth="2.2" strokeDasharray="4 4" />
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, headStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          {/* Lion Ears */}
+          <Circle cx="24" cy="34" r="9" fill="#DC2626" stroke="#F7D08A" strokeWidth="1.6" />
+          <Circle cx="76" cy="34" r="9" fill="#DC2626" stroke="#F7D08A" strokeWidth="1.6" />
+          {/* Lion Head */}
+          <Ellipse cx="50" cy="46" rx="26" ry="22" fill="#DC2626" stroke="#F7D08A" strokeWidth="1.8" />
+          {/* Horn & Fluffy Brow */}
+          <Polygon points="50,14 55,26 45,26" fill="#F7D08A" />
+          <Ellipse cx="38" cy="38" rx="9" ry="5" fill="#FEF3C7" />
+          <Ellipse cx="62" cy="38" rx="9" ry="5" fill="#FEF3C7" />
+          {/* Expressive Eyes */}
+          <Circle cx="38" cy="44" r="4.5" fill="#1E293B" stroke="#F7D08A" strokeWidth="1.2" />
+          <Circle cx="62" cy="44" r="4.5" fill="#1E293B" stroke="#F7D08A" strokeWidth="1.2" />
+          <Circle cx="39" cy="43" r="1.5" fill="#FFFFFF" />
+          <Circle cx="63" cy="43" r="1.5" fill="#FFFFFF" />
+          {/* Jade Nose & Beard */}
+          <Ellipse cx="50" cy="52" rx="6" ry="4" fill="#10B981" stroke="#F7D08A" strokeWidth="1.2" />
+          <Path d="M30 60 Q50 70 70 60" fill="none" stroke="#FEF3C7" strokeWidth="4" strokeLinecap="round" />
+        </Svg>
       </Animated.View>
     </View>
   );
 }
 
-// 9. Shooting Star Fountain — celestial fountain with shimmering water & periodic falling star
-function ShootingStarFountainArt({ size, animate, uid }: InternalArtProps) {
-  const water = useGentleWave(1600, animate, 0.3);
-  const starCycle = useLoopCycle(3600, animate);
+/* -------------------------------------------------------------------------- */
+/* 10. Chinese Stone Lantern (庭院石灯笼)                                      */
+/* -------------------------------------------------------------------------- */
+function StoneLanternArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const pulse = useGentleWave(2200, animate, 0.5);
 
-  const waterStyle = useAnimatedStyle(() => ({
-    opacity: 0.55 + water.value * 0.45,
-    transform: [{ translateY: (water.value - 0.5) * 2 }],
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: 0.45 + pulse.value * 0.45,
+    transform: [{ scale: 0.94 + pulse.value * 0.1 }],
   }));
 
-  const shootingStarStyle = useAnimatedStyle(() => {
-    const p = starCycle.value;
-    // Active during first 55% of cycle, calm pause for remainder
-    if (p > 0.55) {
-      return { opacity: 0, transform: [{ translateX: 0 }, { translateY: 0 }] };
-    }
-    const t = p / 0.55;
-    const opacity = t < 0.2 ? t / 0.2 : t > 0.75 ? (1 - t) / 0.25 : 1;
+  return (
+    <View style={[styles.artBox, { width: size, height: size }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Defs>
+            <RadialGradient id={`stoneGlow-${uid}`} cx="50%" cy="46%" r="44%">
+              <Stop offset="0%" stopColor="#FDE68A" stopOpacity="0.65" />
+              <Stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Circle cx="50" cy="46" r="40" fill={`url(#stoneGlow-${uid})`} />
+        </Svg>
+      </Animated.View>
+
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Ellipse cx="50" cy="90" rx="26" ry="5.5" fill="rgba(4, 10, 18, 0.48)" />
+        {/* Stone Pedestal & Pillar */}
+        <Path d="M32 80 L68 80 L72 88 L28 88 Z" fill="#64748B" stroke="#CBD5E1" strokeWidth="1.2" />
+        <Rect x="43" y="56" width="14" height="24" fill="#94A3B8" stroke="#CBD5E1" strokeWidth="1.1" />
+        {/* Firebox Chamber */}
+        <Rect x="36" y="37" width="28" height="19" rx="2" fill="#475569" stroke="#CBD5E1" strokeWidth="1.3" />
+        <Rect x="42" y="40" width="16" height="13" rx="2" fill="#FDE68A" />
+        <Line x1="50" y1="40" x2="50" y2="53" stroke="#475569" strokeWidth="1.6" />
+        {/* Curved Pagoda Stone Roof */}
+        <Path d="M22 38 Q50 20 78 38 L70 40 L30 40 Z" fill="#64748B" stroke="#E2E8F0" strokeWidth="1.3" />
+        <Circle cx="50" cy="21" r="4" fill="#94A3B8" stroke="#E2E8F0" strokeWidth="1.1" />
+      </Svg>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 11. Koi Pond (锦鲤戏水池)                                                   */
+/* -------------------------------------------------------------------------- */
+function KoiPondArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const koiLoop = useLoopCycle(4600, animate);
+
+  const koiStyle = useAnimatedStyle(() => {
+    const angle = koiLoop.value * Math.PI * 2;
     return {
-      opacity,
       transform: [
-        { translateX: -t * (size * 0.32) },
-        { translateY: t * (size * 0.34) },
+        { translateX: Math.cos(angle) * 6 },
+        { translateY: Math.sin(angle) * 3.5 },
+        { rotate: `${Math.sin(angle) * 14}deg` },
       ],
     };
   });
-
-  return (
-    <View style={[styles.artBox, { width: size, height: size }]}>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <LinearGradient id={`${uid}-ssf-b`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <Stop offset="0%" stopColor="#7C8AD0" />
-              <Stop offset="100%" stopColor="#3B4278" />
-            </LinearGradient>
-          </Defs>
-          {/* Lower stone basin */}
-          <Ellipse cx={32} cy={47} rx={22} ry={7.5} fill={`url(#${uid}-ssf-b)`} />
-          <Ellipse cx={32} cy={45.5} rx={18} ry={4.8} fill="#5CC4E6" opacity={0.78} />
-          {/* Pedestal spire */}
-          <Path d="M29 45 L30.5 26 L33.5 26 L35 45 Z" fill="#929EE0" />
-          <Path d="M32 18 L34 23 L39 25 L34 27 L32 32 L30 27 L25 25 L30 23 Z" fill="#FFE6A3" />
-        </Svg>
-      </View>
-      <Animated.View style={[styles.layer, waterStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Path
-            d="M31 28 C23 30, 19 37, 19 45"
-            stroke="#A8ECFF"
-            strokeWidth={2}
-            fill="none"
-            strokeLinecap="round"
-          />
-          <Path
-            d="M33 28 C41 30, 45 37, 45 45"
-            stroke="#A8ECFF"
-            strokeWidth={2}
-            fill="none"
-            strokeLinecap="round"
-          />
-        </Svg>
-      </Animated.View>
-      {/* Periodic falling star */}
-      <Animated.View style={[styles.layer, shootingStarStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Path
-            d="M44 16 L54 7"
-            stroke="#FFE5A0"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            opacity={0.75}
-          />
-          <Circle cx={44} cy={16} r={2.8} fill="#FFF7D6" />
-        </Svg>
-      </Animated.View>
-    </View>
-  );
-}
-
-// 10. Small Pond — organic reflective pond with expanding water ripples & moonlight glint
-function SmallPondArt({ size, animate, uid }: InternalArtProps) {
-  const ripple = useLoopCycle(3400, animate);
-  const glint = useGentleWave(2200, animate, 0.3);
 
   const rippleStyle = useAnimatedStyle(() => {
-    const p = ripple.value;
+    const p = koiLoop.value;
     return {
-      opacity: (1 - p) * 0.72,
-      transform: [{ scale: 0.55 + p * 0.65 }],
+      opacity: (1 - p) * 0.65,
+      transform: [{ scale: 0.72 + p * 0.35 }],
     };
   });
 
-  const glintStyle = useAnimatedStyle(() => ({
-    opacity: 0.35 + glint.value * 0.65,
-  }));
-
   return (
     <View style={[styles.artBox, { width: size, height: size }]}>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-sp-w`} cx="45%" cy="42%" r="58%">
-              <Stop offset="0%" stopColor="#90E4F5" />
-              <Stop offset="55%" stopColor="#3B8BB8" />
-              <Stop offset="100%" stopColor="#1A446E" />
-            </RadialGradient>
-          </Defs>
-          {/* Mossy edge stones */}
-          <Ellipse cx={14} cy={39} rx={5.5} ry={3.5} fill="#6F7D9E" />
-          <Ellipse cx={51} cy={36} rx={5} ry={3.2} fill="#5C6B8D" />
-          <Ellipse cx={46} cy={45} rx={4.2} ry={2.8} fill="#7B8AAC" />
-          {/* Water body */}
-          <Path
-            d="M11 36 C11 26, 24 22, 36 23 C48 24, 54 30, 53 38 C52 46, 40 50, 26 49 C15 48, 11 43, 11 36 Z"
-            fill={`url(#${uid}-sp-w)`}
-            stroke="rgba(166, 232, 248, 0.55)"
-            strokeWidth={1.3}
-          />
-          {/* Lily pad */}
-          <Path d="M18 33 A4.5 3.2 0 1 1 23 36 L20 34 Z" fill="#4BA886" />
-          <Circle cx={20} cy={32.5} r={1.8} fill="#F9B8D0" />
-        </Svg>
-      </View>
-      {/* Expanding ripple */}
-      <Animated.View style={[styles.layer, rippleStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Ellipse
-            cx={35}
-            cy={36}
-            rx={11}
-            ry={6}
-            stroke="#D6F7FF"
-            strokeWidth={1.2}
-            fill="none"
-          />
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <RadialGradient id={`koiWater-${uid}`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#14B8A6" />
+            <Stop offset="70%" stopColor="#0F766E" />
+            <Stop offset="100%" stopColor="#115E59" />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx="50" cy="84" rx="42" ry="9" fill="rgba(4, 10, 18, 0.45)" />
+        {/* Natural Stone Border */}
+        <Ellipse cx="50" cy="56" rx="44" ry="27" fill="#475569" stroke="#94A3B8" strokeWidth="1.6" />
+        {/* Jade Water */}
+        <Ellipse cx="50" cy="56" rx="38" ry="21" fill={`url(#koiWater-${uid})`} />
+        {/* Lotus Leaf & Moon Reflection */}
+        <Ellipse cx="26" cy="48" rx="8" ry="4.5" fill="#10B981" stroke="#6EE7B7" strokeWidth="0.8" />
+        <Circle cx="70" cy="45" r="4.5" fill="#FEF3C7" fillOpacity="0.45" />
+      </Svg>
+
+      {/* Concentric Water Ripples */}
+      <Animated.View style={[StyleSheet.absoluteFill, rippleStyle]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Ellipse cx="50" cy="56" rx="24" ry="12" fill="none" stroke="#99F6E4" strokeWidth="1.2" />
         </Svg>
       </Animated.View>
-      {/* Moonlight reflection */}
-      <Animated.View style={[styles.layer, glintStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Path
-            d="M30 31 L40 31 M32 35 L38 35"
-            stroke="#FFF4CC"
-            strokeWidth={1.6}
-            strokeLinecap="round"
-            opacity={0.85}
-          />
+
+      {/* Swimming Red & Gold Koi */}
+      <Animated.View style={[StyleSheet.absoluteFill, koiStyle]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Ellipse cx="44" cy="56" rx="8" ry="3.4" fill="#EF4444" stroke="#FEF2F2" strokeWidth="0.9" />
+          <Polygon points="35,56 30,52 30,60" fill="#FCA5A5" />
+          <Ellipse cx="58" cy="61" rx="7" ry="3" fill="#FBBF24" stroke="#FEF3C7" strokeWidth="0.8" />
+          <Polygon points="66,61 71,57 71,65" fill="#FDE68A" />
         </Svg>
       </Animated.View>
     </View>
   );
 }
 
-// 11. Moonlit Fountain — two-tier fantasy fountain with illuminated cascading water streams
-function MoonlitFountainArt({ size, animate, uid }: InternalArtProps) {
-  const flow = useGentleWave(1500, animate, 0.2);
-  const shimmer = useGentleWave(2200, animate, 0.6);
+/* -------------------------------------------------------------------------- */
+/* 12. Classical Moon Gate (月洞门)                                            */
+/* -------------------------------------------------------------------------- */
+function MoonGateArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const mist = useGentleWave(3400, animate, 0.35);
 
-  const streamStyle = useAnimatedStyle(() => ({
-    opacity: 0.55 + flow.value * 0.45,
-    transform: [{ translateY: (flow.value - 0.5) * 2.2 }],
-  }));
-
-  const poolStyle = useAnimatedStyle(() => ({
-    opacity: 0.4 + shimmer.value * 0.6,
+  const mistStyle = useAnimatedStyle(() => ({
+    opacity: 0.35 + mist.value * 0.4,
+    transform: [{ translateX: (mist.value - 0.5) * 4 }],
   }));
 
   return (
     <View style={[styles.artBox, { width: size, height: size }]}>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <LinearGradient id={`${uid}-mf-s`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <Stop offset="0%" stopColor="#B6C4F0" />
-              <Stop offset="100%" stopColor="#5B679E" />
-            </LinearGradient>
-          </Defs>
-          {/* Lower pool basin */}
-          <Ellipse cx={32} cy={49} rx={23} ry={7.5} fill={`url(#${uid}-mf-s)`} />
-          <Ellipse cx={32} cy={47.5} rx={19} ry={4.6} fill="#66C2EC" opacity={0.82} />
-          {/* Pedestal & upper tier */}
-          <Path d="M29 47 L30 28 L34 28 L35 47 Z" fill="#9AA8DE" />
-          <Ellipse cx={32} cy={29} rx={12} ry={4.2} fill={`url(#${uid}-mf-s)`} />
-          <Ellipse cx={32} cy={28.2} rx={9.5} ry={2.4} fill="#9EE6FF" />
-          {/* Finial orb */}
-          <Circle cx={32} cy={18} r={4} fill="#E6ECFF" />
-        </Svg>
-      </View>
-      <Animated.View style={[styles.layer, streamStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          {/* Upper tier arcs */}
-          <Path d="M31 20 C26 21, 24 24, 24 28" stroke="#C6F2FF" strokeWidth={1.8} fill="none" strokeLinecap="round" />
-          <Path d="M33 20 C38 21, 40 24, 40 28" stroke="#C6F2FF" strokeWidth={1.8} fill="none" strokeLinecap="round" />
-          {/* Lower tier cascades */}
-          <Path d="M21 30 C16 34, 15 41, 16 47" stroke="#A6E8FF" strokeWidth={2} fill="none" strokeLinecap="round" />
-          <Path d="M43 30 C48 34, 49 41, 48 47" stroke="#A6E8FF" strokeWidth={2} fill="none" strokeLinecap="round" />
-        </Svg>
-      </Animated.View>
-      <Animated.View style={[styles.layer, poolStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Ellipse cx={32} cy={47.5} rx={12} ry={2.5} stroke="#FFF5D6" strokeWidth={1.1} fill="none" />
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <RadialGradient id={`gateMoon-${uid}`} cx="50%" cy="48%" r="42%">
+            <Stop offset="0%" stopColor="#E0E7FF" stopOpacity="0.45" />
+            <Stop offset="100%" stopColor="#1E293B" stopOpacity="0.85" />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx="50" cy="90" rx="40" ry="6" fill="rgba(4, 10, 18, 0.48)" />
+        {/* Courtyard Wall */}
+        <Rect x="14" y="24" width="72" height="64" rx="4" fill="#CBD5E1" stroke="#64748B" strokeWidth="1.6" />
+        {/* Upturned Dark Tile Roof */}
+        <Path d="M8 26 Q50 12 92 26 L86 30 L14 30 Z" fill="#334155" stroke="#94A3B8" strokeWidth="1.3" />
+        {/* Circular Moon Gate Cutout */}
+        <Circle cx="50" cy="58" r="22" fill={`url(#gateMoon-${uid})`} stroke="#475569" strokeWidth="3.2" />
+        {/* Distant Bamboo & Moon inside Gate */}
+        <Circle cx="56" cy="48" r="5" fill="#FEF3C7" fillOpacity="0.85" />
+        <Line x1="40" y1="78" x2="42" y2="42" stroke="#10B981" strokeWidth="2.4" />
+      </Svg>
+
+      <Animated.View style={[StyleSheet.absoluteFill, mistStyle]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Ellipse cx="50" cy="68" rx="16" ry="5" fill="#E0F2FE" fillOpacity="0.35" />
         </Svg>
       </Animated.View>
     </View>
   );
 }
 
-// 12. Stone Pathway — natural mossy stepping stones with warm ambient rim glow & delicate motes
-function StonePathwayArt({ size, animate, uid }: InternalArtProps) {
-  const glow = useGentleWave(2500, animate, 0.3);
-  const float = useGentleWave(3100, animate, 0.1);
+/* -------------------------------------------------------------------------- */
+/* 13. Miniature Wooden Pavilion (飞檐凉亭)                                    */
+/* -------------------------------------------------------------------------- */
+function WoodenPavilionArt({ size, animate }: InternalArtProps) {
+  const uid = useId();
+  const lanternFlicker = useGentleWave(1800, animate, 0.4);
+  const lanternSway = useGentleWave(2600, animate, 0.2);
 
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: 0.35 + glow.value * 0.55,
+    opacity: 0.5 + lanternFlicker.value * 0.45,
   }));
 
-  const moteStyle = useAnimatedStyle(() => ({
-    opacity: 0.4 + float.value * 0.6,
-    transform: [{ translateY: (float.value - 0.5) * -4 }],
+  const lanternsStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${(lanternSway.value - 0.5) * 4}deg` }],
   }));
 
   return (
     <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, glowStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
+      <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
           <Defs>
-            <RadialGradient id={`${uid}-st-a`} cx="50%" cy="55%" r="50%">
-              <Stop offset="0%" stopColor="#F7D08A" stopOpacity="0.34" />
-              <Stop offset="100%" stopColor="#F7D08A" stopOpacity="0" />
+            <RadialGradient id={`pavGlow-${uid}`} cx="50%" cy="54%" r="44%">
+              <Stop offset="0%" stopColor="#FBBF24" stopOpacity="0.52" />
+              <Stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
             </RadialGradient>
           </Defs>
-          <Ellipse cx={32} cy={38} rx={25} ry={16} fill={`url(#${uid}-st-a)`} />
+          <Circle cx="50" cy="54" r="42" fill={`url(#pavGlow-${uid})`} />
         </Svg>
       </Animated.View>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          {/* Natural mossy stepping stones */}
-          <Ellipse cx={21} cy={45} rx={11} ry={6} fill="#7B89AD" stroke="#C5D2F2" strokeWidth={1.2} />
-          <Ellipse cx={37} cy={36} rx={10} ry={5.2} fill="#8896BA" stroke="#D4E0FA" strokeWidth={1.2} />
-          <Ellipse cx={26} cy={26} rx={8} ry={4.2} fill="#6E7C9F" stroke="#BDCBE8" strokeWidth={1.1} />
-          <Ellipse cx={41} cy={21} rx={6.2} ry={3.4} fill="#7E8CB0" stroke="#CBD7F2" strokeWidth={1} />
-          {/* Tiny moss tufts */}
-          <Circle cx={13} cy={42} r={2.2} fill="#4CA37F" />
-          <Circle cx={45} cy={39} r={2} fill="#58B790" />
-        </Svg>
-      </View>
-      <Animated.View style={[styles.layer, moteStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Circle cx={28} cy={19} r={1.8} fill="#FFE9AD" />
-          <Circle cx={47} cy={29} r={1.5} fill="#D4C7FF" />
+
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Ellipse cx="50" cy="91" rx="42" ry="6" fill="rgba(4, 10, 18, 0.48)" />
+        {/* Stone Terrace */}
+        <Rect x="16" y="79" width="68" height="9" rx="2" fill="#94A3B8" stroke="#E2E8F0" strokeWidth="1.2" />
+        {/* Crimson Wooden Pillars */}
+        <Rect x="25" y="45" width="5" height="34" fill="#991B1B" />
+        <Rect x="70" y="45" width="5" height="34" fill="#991B1B" />
+        <Rect x="47.5" y="45" width="5" height="34" fill="#7F1D1D" />
+        {/* Upper & Lower Upturned Flying Eaves (飞檐) */}
+        <Path d="M8 48 Q50 30 92 48 L80 51 L20 51 Z" fill="#334155" stroke="#F7D08A" strokeWidth="1.3" />
+        <Path d="M20 33 Q50 18 80 33 L70 36 L30 36 Z" fill="#1E293B" stroke="#F7D08A" strokeWidth="1.3" />
+        {/* Gold Roof Finial */}
+        <Circle cx="50" cy="18" r="3.5" fill="#F7D08A" />
+      </Svg>
+
+      {/* Hanging Eaves Lanterns */}
+      <Animated.View style={[StyleSheet.absoluteFill, lanternsStyle]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Line x1="20" y1="49" x2="20" y2="54" stroke="#F7D08A" strokeWidth="1.2" />
+          <Ellipse cx="20" cy="58" rx="4.5" ry="5.5" fill="#EF4444" stroke="#F7D08A" strokeWidth="1" />
+          <Line x1="80" y1="49" x2="80" y2="54" stroke="#F7D08A" strokeWidth="1.2" />
+          <Ellipse cx="80" cy="58" rx="4.5" ry="5.5" fill="#EF4444" stroke="#F7D08A" strokeWidth="1" />
         </Svg>
       </Animated.View>
     </View>
   );
 }
 
-// 13. Magical Archway — flower-draped enchanted arch with swaying foliage & glowing portal
-function MagicalArchwayArt({ size, animate, uid }: InternalArtProps) {
-  const glow = useGentleWave(2400, animate, 0.4);
-  const sway = useGentleWave(3000, animate, 0.2);
+/* -------------------------------------------------------------------------- */
+/* Public Dispatcher                                                          */
+/* -------------------------------------------------------------------------- */
 
-  const portalStyle = useAnimatedStyle(() => ({
-    opacity: 0.42 + glow.value * 0.52,
-    transform: [{ scale: 0.94 + glow.value * 0.1 }],
-  }));
-
-  const foliageStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${(sway.value - 0.5) * 3}deg` }],
-  }));
-
-  return (
-    <View style={[styles.artBox, { width: size, height: size }]}>
-      <Animated.View style={[styles.layer, portalStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          <Defs>
-            <RadialGradient id={`${uid}-ma-g`} cx="50%" cy="48%" r="50%">
-              <Stop offset="0%" stopColor="#FFEEC4" stopOpacity="0.82" />
-              <Stop offset="55%" stopColor="#B8A4FF" stopOpacity="0.34" />
-              <Stop offset="100%" stopColor="#B8A4FF" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Path d="M18 55 L18 32 A14 14 0 0 1 46 32 L46 55 Z" fill={`url(#${uid}-ma-g)`} />
-        </Svg>
-      </Animated.View>
-      <View style={styles.layer}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          {/* Stone archway structure */}
-          <Path
-            d="M15 56 L15 32 A17 17 0 0 1 49 32 L49 56"
-            stroke="#94A0CF"
-            strokeWidth={5.5}
-            strokeLinecap="round"
-            fill="none"
-          />
-          <Path
-            d="M15 56 L15 32 A17 17 0 0 1 49 32 L49 56"
-            stroke="#D6DFFF"
-            strokeWidth={1.6}
-            strokeLinecap="round"
-            fill="none"
-          />
-        </Svg>
-      </View>
-      <Animated.View style={[styles.layer, foliageStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 64 64">
-          {/* Vine leaves & flowers draped over arch */}
-          <Circle cx={16} cy={30} r={4.5} fill="#3E9674" />
-          <Circle cx={22} cy={19} r={4.8} fill="#4DAA84" />
-          <Circle cx={32} cy={15} r={5} fill="#3E9674" />
-          <Circle cx={42} cy={19} r={4.8} fill="#4DAA84" />
-          <Circle cx={48} cy={30} r={4.5} fill="#3E9674" />
-          {/* Tiny blossoms */}
-          <Circle cx={21} cy={18} r={2.3} fill="#F9B4CF" />
-          <Circle cx={32} cy={14} r={2.5} fill="#FFF2C2" />
-          <Circle cx={43} cy={18} r={2.3} fill="#D5C2FF" />
-          <Circle cx={16} cy={31} r={2} fill="#F9B4CF" />
-          <Circle cx={48} cy={31} r={2} fill="#D5C2FF" />
-        </Svg>
-      </Animated.View>
-    </View>
-  );
-}
-
-/**
- * Illustrated, smoothly animated fairy-tale artwork for all 13 Dream Garden decorations.
- * Used consistently in the Decoration Shop, Inventory, and 6×5 Garden Canvas.
- */
 export const GardenDecorationArtwork = memo(function GardenDecorationArtwork({
   decorationId,
-  size = 56,
+  size = 64,
   isActive = true,
 }: GardenDecorationArtworkProps) {
   const reduceMotion = useReduceMotion();
-  const rawUid = useId();
-  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
   const animate = isActive && !reduceMotion;
-  const ambientWave = useGentleWave(2800, animate, 0.25);
 
-  const isLanternOrMagic =
-    decorationId === 'star_lantern' ||
-    decorationId === 'crescent_moon_ornament' ||
-    decorationId === 'floating_constellation' ||
-    decorationId === 'shooting_star_fountain' ||
-    decorationId === 'glowing_flower';
-
-  const auraStyle = useAnimatedStyle(() => ({
-    opacity: isLanternOrMagic ? 0.22 + ambientWave.value * 0.28 : 0.1 + ambientWave.value * 0.14,
-    transform: [{ scale: 0.92 + ambientWave.value * 0.14 }],
-  }));
-
-  return (
-    <View
-      style={[styles.container, { width: size, height: size }]}
-      accessible={false}
-      accessibilityElementsHidden
-    >
-      {decorationId !== 'stone_pathway' ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.ambientGlow,
-            {
-              width: Math.round(size * 0.86),
-              height: Math.round(size * 0.86),
-              borderRadius: Math.round(size * 0.43),
-              backgroundColor:
-                decorationId === 'star_lantern' || decorationId === 'crescent_moon_ornament'
-                  ? 'rgba(247, 208, 138, 0.26)'
-                  : decorationId === 'small_pond' || decorationId === 'moonlit_fountain'
-                    ? 'rgba(130, 210, 240, 0.24)'
-                    : 'rgba(190, 175, 255, 0.22)',
-            },
-            auraStyle,
-          ]}
-        />
-      ) : null}
-      {decorationId === 'small_flower' ? (
-        <SmallFlowerArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'glowing_flower' ? (
-        <GlowingFlowerArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'rose_bush' ? (
-        <RoseBushArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'cherry_blossom_tree' ? (
-        <CherryBlossomTreeArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'moonflower_tree' ? (
-        <MoonflowerTreeArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'star_lantern' ? (
-        <StarLanternArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'crescent_moon_ornament' ? (
-        <CrescentMoonOrnamentArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'floating_constellation' ? (
-        <FloatingConstellationArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'shooting_star_fountain' ? (
-        <ShootingStarFountainArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'small_pond' ? (
-        <SmallPondArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'moonlit_fountain' ? (
-        <MoonlitFountainArt size={size} animate={animate} uid={uid} />
-      ) : decorationId === 'stone_pathway' ? (
-        <StonePathwayArt size={size} animate={animate} uid={uid} />
-      ) : (
-        <MagicalArchwayArt size={size} animate={animate} uid={uid} />
-      )}
-    </View>
-  );
+  switch (decorationId) {
+    case 'small_flower':
+      return <PorcelainLotusBowlArt size={size} animate={animate} />;
+    case 'glowing_flower':
+      return <TeaSetArt size={size} animate={animate} />;
+    case 'rose_bush':
+      return <BambooGroveArt size={size} animate={animate} />;
+    case 'cherry_blossom_tree':
+      return <PlumBlossomTreeArt size={size} animate={animate} />;
+    case 'moonflower_tree':
+      return <PeachBlossomTreeArt size={size} animate={animate} />;
+    case 'star_lantern':
+      return <RedPalaceLanternArt size={size} animate={animate} />;
+    case 'crescent_moon_ornament':
+      return <ChineseKnotArt size={size} animate={animate} />;
+    case 'floating_constellation':
+      return <FoldingFanArt size={size} animate={animate} />;
+    case 'shooting_star_fountain':
+      return <LionDanceArt size={size} animate={animate} />;
+    case 'stone_pathway':
+      return <StoneLanternArt size={size} animate={animate} />;
+    case 'small_pond':
+      return <KoiPondArt size={size} animate={animate} />;
+    case 'magical_archway':
+      return <MoonGateArt size={size} animate={animate} />;
+    case 'moonlit_fountain':
+      return <WoodenPavilionArt size={size} animate={animate} />;
+  }
 });
 
 const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  ambientGlow: {
-    position: 'absolute',
-  },
   artBox: {
-    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  layer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
+    overflow: 'visible',
   },
 });

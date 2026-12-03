@@ -11,8 +11,8 @@ import type {
   StarRewardClaimRecord,
 } from './types';
 
-export const GARDEN_GRID_COLS = 6;
-export const GARDEN_GRID_ROWS = 5;
+export const GARDEN_GRID_COLS = 4;
+export const GARDEN_GRID_ROWS = 3;
 
 export const GAME_STAR_REWARDS: Readonly<Record<RewardGameType, number>> = {
   memory_match: 5,
@@ -27,15 +27,15 @@ export const DECORATION_CATEGORIES: readonly DecorationCategory[] = [
 ];
 
 export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
-  // Nature
+  // Nature & Household Flora (雅致草木与器物)
   {
     id: 'small_flower',
     category: 'nature',
     price: 2,
     sortOrder: 1,
-    accentColor: '#F6B8D0',
-    glowColor: 'rgba(246, 184, 208, 0.28)',
-    symbol: '✿',
+    accentColor: '#60A5FA',
+    glowColor: 'rgba(96, 165, 250, 0.30)',
+    symbol: '荷',
   },
   {
     id: 'glowing_flower',
@@ -43,109 +43,109 @@ export const GARDEN_DECORATION_CATALOGUE: readonly GardenDecorationItem[] = [
     price: 4,
     sortOrder: 2,
     accentColor: '#F7D08A',
-    glowColor: 'rgba(247, 208, 138, 0.36)',
-    symbol: '❀',
+    glowColor: 'rgba(247, 208, 138, 0.34)',
+    symbol: '茶',
   },
   {
     id: 'rose_bush',
     category: 'nature',
     price: 7,
     sortOrder: 3,
-    accentColor: '#F28FB1',
-    glowColor: 'rgba(242, 143, 177, 0.30)',
-    symbol: '❁',
+    accentColor: '#52C48A',
+    glowColor: 'rgba(82, 196, 138, 0.30)',
+    symbol: '竹',
   },
   {
     id: 'cherry_blossom_tree',
     category: 'nature',
     price: 15,
     sortOrder: 4,
-    accentColor: '#F8BBD0',
-    glowColor: 'rgba(248, 187, 208, 0.34)',
-    symbol: '✿',
+    accentColor: '#F48FB1',
+    glowColor: 'rgba(244, 143, 177, 0.34)',
+    symbol: '梅',
   },
   {
     id: 'moonflower_tree',
     category: 'nature',
     price: 18,
     sortOrder: 5,
-    accentColor: '#C5B8FF',
-    glowColor: 'rgba(197, 184, 255, 0.36)',
-    symbol: '✾',
+    accentColor: '#F9B4C8',
+    glowColor: 'rgba(249, 180, 200, 0.36)',
+    symbol: '桃',
   },
-  // Celestial
+  // Cultural & Festival Ornaments (节庆雅饰)
   {
     id: 'star_lantern',
     category: 'celestial',
     price: 4,
     sortOrder: 6,
-    accentColor: '#F7D08A',
-    glowColor: 'rgba(247, 208, 138, 0.42)',
-    symbol: '✦',
+    accentColor: '#E63946',
+    glowColor: 'rgba(230, 57, 70, 0.38)',
+    symbol: '灯',
   },
   {
     id: 'crescent_moon_ornament',
     category: 'celestial',
     price: 8,
     sortOrder: 7,
-    accentColor: '#FDE6A8',
-    glowColor: 'rgba(253, 230, 168, 0.38)',
-    symbol: '☾',
+    accentColor: '#D62828',
+    glowColor: 'rgba(214, 40, 40, 0.34)',
+    symbol: '结',
   },
   {
     id: 'floating_constellation',
     category: 'celestial',
     price: 12,
     sortOrder: 8,
-    accentColor: '#9ED2FF',
-    glowColor: 'rgba(158, 210, 255, 0.38)',
-    symbol: '✧',
+    accentColor: '#F7D08A',
+    glowColor: 'rgba(247, 208, 138, 0.34)',
+    symbol: '扇',
   },
   {
     id: 'shooting_star_fountain',
     category: 'celestial',
     price: 18,
     sortOrder: 9,
-    accentColor: '#F7D08A',
-    glowColor: 'rgba(247, 208, 138, 0.44)',
-    symbol: '✵',
+    accentColor: '#F4A261',
+    glowColor: 'rgba(244, 162, 97, 0.40)',
+    symbol: '狮',
   },
-  // Garden features
-  {
-    id: 'small_pond',
-    category: 'garden_features',
-    price: 12,
-    sortOrder: 10,
-    accentColor: '#7FD6E8',
-    glowColor: 'rgba(127, 214, 232, 0.34)',
-    symbol: '≈',
-  },
-  {
-    id: 'moonlit_fountain',
-    category: 'garden_features',
-    price: 20,
-    sortOrder: 11,
-    accentColor: '#8EC5FF',
-    glowColor: 'rgba(142, 197, 255, 0.40)',
-    symbol: '◈',
-  },
+  // Courtyard Architecture & Treasures (庭院建筑)
   {
     id: 'stone_pathway',
     category: 'garden_features',
     price: 8,
-    sortOrder: 12,
-    accentColor: '#B8C4E8',
-    glowColor: 'rgba(184, 196, 232, 0.24)',
-    symbol: '❖',
+    sortOrder: 10,
+    accentColor: '#B8C4D8',
+    glowColor: 'rgba(247, 208, 138, 0.32)',
+    symbol: '石',
+  },
+  {
+    id: 'small_pond',
+    category: 'garden_features',
+    price: 12,
+    sortOrder: 11,
+    accentColor: '#5BC0BE',
+    glowColor: 'rgba(91, 192, 190, 0.34)',
+    symbol: '鲤',
   },
   {
     id: 'magical_archway',
     category: 'garden_features',
     price: 16,
+    sortOrder: 12,
+    accentColor: '#E8D6AE',
+    glowColor: 'rgba(232, 214, 174, 0.36)',
+    symbol: '门',
+  },
+  {
+    id: 'moonlit_fountain',
+    category: 'garden_features',
+    price: 20,
     sortOrder: 13,
-    accentColor: '#D6B8FF',
-    glowColor: 'rgba(214, 184, 255, 0.36)',
-    symbol: '⋂',
+    accentColor: '#C2855A',
+    glowColor: 'rgba(247, 208, 138, 0.40)',
+    symbol: '亭',
   },
 ];
 
@@ -276,6 +276,52 @@ export function removeDecorationFromGarden(
   decorationId: GardenDecorationId,
 ): readonly GardenPlacement[] {
   return currentPlacements.filter((item) => item.decorationId !== decorationId);
+}
+
+/**
+ * Ensures any legacy placements saved on a larger historical grid (e.g. 6x5)
+ * are safely mapped into free cells of the current courtyard grid (4x3)
+ * without losing owned items.
+ */
+export function normalizePlacementsToGrid(
+  placements: readonly GardenPlacement[],
+): readonly GardenPlacement[] {
+  const occupied = new Set<string>();
+  const kept: GardenPlacement[] = [];
+  const needsRelocation: GardenPlacement[] = [];
+
+  for (const item of placements) {
+    if (!isValidDecorationId(item.decorationId)) {
+      continue;
+    }
+    const key = `${item.gridCol}:${item.gridRow}`;
+    if (isValidGridCell(item.gridCol, item.gridRow) && !occupied.has(key)) {
+      occupied.add(key);
+      kept.push(item);
+    } else {
+      needsRelocation.push(item);
+    }
+  }
+
+  for (const item of needsRelocation) {
+    let placed = false;
+    for (let row = 0; row < GARDEN_GRID_ROWS && !placed; row += 1) {
+      for (let col = 0; col < GARDEN_GRID_COLS && !placed; col += 1) {
+        const key = `${col}:${row}`;
+        if (!occupied.has(key)) {
+          occupied.add(key);
+          kept.push({
+            decorationId: item.decorationId,
+            gridCol: col,
+            gridRow: row,
+          });
+          placed = true;
+        }
+      }
+    }
+  }
+
+  return kept;
 }
 
 export function arePlacementsEqual(

@@ -17,6 +17,7 @@ import {
   isValidGridCell,
   isValidRewardGameType,
   mapDreamGardenErrorToKey,
+  normalizePlacementsToGrid,
   parsePurchaseResponse,
   parseStarRewardClaimResponse,
   placeOrMoveDecoration,
@@ -175,12 +176,12 @@ test('purchase validation enforces star balance, prevents duplicate purchases an
 });
 
 test('garden placement, movement, collision detection, removal and dirty-state comparison work accurately', () => {
-  assert.equal(GARDEN_GRID_COLS, 6);
-  assert.equal(GARDEN_GRID_ROWS, 5);
+  assert.equal(GARDEN_GRID_COLS, 4);
+  assert.equal(GARDEN_GRID_ROWS, 3);
   assert.equal(isValidGridCell(0, 0), true);
-  assert.equal(isValidGridCell(5, 4), true);
-  assert.equal(isValidGridCell(6, 0), false);
-  assert.equal(isValidGridCell(0, 5), false);
+  assert.equal(isValidGridCell(3, 2), true);
+  assert.equal(isValidGridCell(4, 0), false);
+  assert.equal(isValidGridCell(0, 3), false);
   assert.equal(isValidGridCell(-1, 2), false);
 
   const owned = ['small_flower', 'star_lantern'];
@@ -199,7 +200,7 @@ test('garden placement, movement, collision detection, removal and dirty-state c
   assert.deepEqual(
     placeOrMoveDecoration([], owned, {
       decorationId: 'small_flower',
-      gridCol: 6,
+      gridCol: 4,
       gridRow: 1,
     }),
     { ok: false, reason: 'invalidCoordinates' },
@@ -227,16 +228,16 @@ test('garden placement, movement, collision detection, removal and dirty-state c
   // Moving small_flower to a new cell updates its position cleanly without duplicating it.
   const moved = placeOrMoveDecoration(step1.placements, owned, {
     decorationId: 'small_flower',
-    gridCol: 4,
-    gridRow: 3,
+    gridCol: 3,
+    gridRow: 2,
   });
   assert.equal(moved.ok, true);
   if (!moved.ok) return;
   assert.equal(moved.placements.length, 1);
   assert.deepEqual(moved.placements[0], {
     decorationId: 'small_flower',
-    gridCol: 4,
-    gridRow: 3,
+    gridCol: 3,
+    gridRow: 2,
   });
 
   // Dirty-state comparison detects changes and ignores ordering.
@@ -244,12 +245,12 @@ test('garden placement, movement, collision detection, removal and dirty-state c
   assert.equal(
     arePlacementsEqual(
       [
-        { decorationId: 'small_flower', gridCol: 4, gridRow: 3 },
+        { decorationId: 'small_flower', gridCol: 3, gridRow: 2 },
         { decorationId: 'star_lantern', gridCol: 0, gridRow: 0 },
       ],
       [
         { decorationId: 'star_lantern', gridCol: 0, gridRow: 0 },
-        { decorationId: 'small_flower', gridCol: 4, gridRow: 3 },
+        { decorationId: 'small_flower', gridCol: 3, gridRow: 2 },
       ],
     ),
     true,
@@ -258,6 +259,18 @@ test('garden placement, movement, collision detection, removal and dirty-state c
   // Removal returns decoration to inventory.
   const removed = removeDecorationFromGarden(moved.placements, 'small_flower');
   assert.equal(removed.length, 0);
+
+  // Legacy 6x5 placements are relocated cleanly into free 4x3 courtyard slots without losing items.
+  const normalized = normalizePlacementsToGrid([
+    { decorationId: 'small_flower', gridCol: 1, gridRow: 1 },
+    { decorationId: 'star_lantern', gridCol: 5, gridRow: 4 },
+    { decorationId: 'small_pond', gridCol: 4, gridRow: 2 },
+  ]);
+  assert.equal(normalized.length, 3);
+  assert.deepEqual(normalized[0], { decorationId: 'small_flower', gridCol: 1, gridRow: 1 });
+  for (const item of normalized) {
+    assert.equal(isValidGridCell(item.gridCol, item.gridRow), true);
+  }
 });
 
 test('RPC response parsers and error mapping handle reward, purchase and security error codes', () => {
@@ -383,6 +396,8 @@ test('Dream Garden English and Simplified Chinese translations have complete key
   for (const item of GARDEN_DECORATION_CATALOGUE) {
     assert.equal(typeof en.dreamGarden.decorations[item.id], 'string');
     assert.equal(typeof zhCN.dreamGarden.decorations[item.id], 'string');
+    assert.equal(typeof en.dreamGarden.decorationDescriptions[item.id], 'string');
+    assert.equal(typeof zhCN.dreamGarden.decorationDescriptions[item.id], 'string');
   }
 });
 

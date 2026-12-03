@@ -563,7 +563,7 @@ export default function DreamGardenScreen() {
                     >
                       <GardenDecorationArtwork
                         decorationId={decorationId}
-                        size={54}
+                        size={68}
                         isActive={isScreenFocused && activeTab === 'inventory'}
                       />
                       <Text style={styles.itemName} numberOfLines={2}>
@@ -608,7 +608,7 @@ export default function DreamGardenScreen() {
                     <View style={styles.shopArtworkFrame}>
                       <GardenDecorationArtwork
                         decorationId={item.id}
-                        size={58}
+                        size={72}
                         isActive={isScreenFocused && activeTab === 'shop'}
                       />
                     </View>
@@ -616,6 +616,9 @@ export default function DreamGardenScreen() {
                     <View style={styles.shopRowInfo}>
                       <Text style={styles.shopItemTitle}>
                         {t(`dreamGarden.decorations.${item.id}`)}
+                      </Text>
+                      <Text style={styles.shopItemDesc} numberOfLines={2}>
+                        {t(`dreamGarden.decorationDescriptions.${item.id}`)}
                       </Text>
                       <Text style={styles.shopItemMeta}>
                         {t(`dreamGarden.categories.${item.category}`)} · ★ {item.price}
@@ -1025,12 +1028,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(232, 214, 174, 0.16)',
   },
   shopArtworkFrame: {
-    width: 64,
-    height: 64,
+    width: 82,
+    height: 82,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(18, 25, 56, 0.68)',
+    backgroundColor: 'rgba(14, 26, 28, 0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(232, 214, 174, 0.2)',
+    borderColor: 'rgba(247, 208, 138, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -1043,6 +1046,11 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.text.primary,
     fontWeight: '600',
+  },
+  shopItemDesc: {
+    ...typography.caption,
+    color: colors.text.secondary,
+    lineHeight: 16,
   },
   shopItemMeta: {
     ...typography.caption,

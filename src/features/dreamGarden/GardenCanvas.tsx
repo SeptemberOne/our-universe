@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, { Line, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
 import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 
@@ -30,30 +30,29 @@ export interface GardenCanvasProps {
 }
 
 /**
- * Translucent 6×5 enchanted garden clearing blended seamlessly into the looping
- * fairy-tale video background. Near-invisible in viewing mode; reveals delicate,
- * organic ground markers and gentle selection/placement glows while editing.
+ * Computes generous 1.5x-2x display footprints for the 4x3 Chinese Moonlit Courtyard
+ * so architectural, floral, and festival ornaments show rich detail without overlap.
  */
 function getDecorationDisplaySize(
   decorationId: GardenDecorationId,
   cellSize: number,
 ): number {
   switch (decorationId) {
+    case 'magical_archway':
+    case 'moonlit_fountain':
     case 'cherry_blossom_tree':
     case 'moonflower_tree':
-    case 'magical_archway':
-      return Math.max(54, Math.round(cellSize * 1.18));
-    case 'shooting_star_fountain':
-    case 'moonlit_fountain':
+      return Math.max(82, Math.round(cellSize * 1.12));
     case 'small_pond':
-      return Math.max(50, Math.round(cellSize * 1.1));
+    case 'shooting_star_fountain':
     case 'star_lantern':
     case 'crescent_moon_ornament':
     case 'floating_constellation':
     case 'rose_bush':
-      return Math.max(48, Math.round(cellSize * 1.06));
+    case 'stone_pathway':
+      return Math.max(76, Math.round(cellSize * 1.04));
     default:
-      return Math.max(44, Math.round(cellSize * 0.98));
+      return Math.max(70, Math.round(cellSize * 0.96));
   }
 }
 
@@ -78,8 +77,8 @@ export const GardenCanvas = memo(function GardenCanvas({
   }, [placements]);
 
   const canvasWidth = Math.max(
-    288,
-    Math.min(layout.maxContentWidth - spacing.lg * 2, windowWidth - spacing.lg * 2),
+    300,
+    Math.min(layout.maxContentWidth - spacing.md * 2, windowWidth - spacing.md * 2),
   );
   const cellSize = Math.floor((canvasWidth - 16) / GARDEN_GRID_COLS);
   const gridWidth = cellSize * GARDEN_GRID_COLS;
@@ -93,26 +92,95 @@ export const GardenCanvas = memo(function GardenCanvas({
         { width: gridWidth + 16 },
       ]}
     >
+      {/* Traditional Chinese Courtyard Eave Accent */}
+      <View style={styles.courtyardRoofBar} pointerEvents="none">
+        <View style={styles.courtyardRoofDot} />
+        <View style={styles.courtyardRoofLine} />
+        <Text style={styles.courtyardSeal}>月庭</Text>
+        <View style={styles.courtyardRoofLine} />
+        <View style={styles.courtyardRoofDot} />
+      </View>
+
       <LinearGradient
         colors={
           isEditing
             ? [
-                'rgba(10, 15, 34, 0.22)',
-                'rgba(12, 18, 38, 0.18)',
-                'rgba(10, 18, 32, 0.28)',
+                'rgba(10, 26, 28, 0.44)',
+                'rgba(14, 34, 32, 0.38)',
+                'rgba(10, 20, 26, 0.52)',
               ]
             : [
-                'rgba(10, 16, 36, 0.05)',
-                'rgba(12, 22, 36, 0.03)',
-                'rgba(10, 22, 30, 0.16)',
+                'rgba(10, 24, 28, 0.24)',
+                'rgba(14, 32, 30, 0.20)',
+                'rgba(10, 20, 24, 0.36)',
               ]
         }
         locations={[0, 0.5, 1]}
-        style={[styles.clearingCanvas, { width: gridWidth + 12, height: gridHeight + 24 }]}
+        style={[styles.courtyardCanvas, { width: gridWidth + 12, minHeight: gridHeight + 36 }]}
       >
-        {/* 6x5 Enchanted Garden Clearing */}
+        {/* Subtle Courtyard Flagstone Paving & Corner Bamboo Backdrop */}
+        <View
+          style={[styles.courtyardFloorDecor, { width: gridWidth, height: gridHeight }]}
+          pointerEvents="none"
+        >
+          <Svg width={gridWidth} height={gridHeight} viewBox={`0 0 ${gridWidth} ${gridHeight}`}>
+            {/* Soft stone flagstone joints */}
+            <Line
+              x1={8}
+              y1={Math.round(gridHeight * 0.34)}
+              x2={gridWidth - 8}
+              y2={Math.round(gridHeight * 0.34)}
+              stroke="rgba(232, 214, 174, 0.10)"
+              strokeWidth={1}
+              strokeDasharray="8 6"
+            />
+            <Line
+              x1={8}
+              y1={Math.round(gridHeight * 0.68)}
+              x2={gridWidth - 8}
+              y2={Math.round(gridHeight * 0.68)}
+              stroke="rgba(232, 214, 174, 0.10)"
+              strokeWidth={1}
+              strokeDasharray="8 6"
+            />
+            {/* Corner classical fretwork accents */}
+            <Path
+              d="M6 18 L6 6 L18 6"
+              fill="none"
+              stroke="rgba(247, 208, 138, 0.28)"
+              strokeWidth={1.4}
+            />
+            <Path
+              d={`M${gridWidth - 18} 6 L${gridWidth - 6} 6 L${gridWidth - 6} 18`}
+              fill="none"
+              stroke="rgba(247, 208, 138, 0.28)"
+              strokeWidth={1.4}
+            />
+            <Path
+              d={`M6 ${gridHeight - 18} L6 ${gridHeight - 6} L18 ${gridHeight - 6}`}
+              fill="none"
+              stroke="rgba(247, 208, 138, 0.28)"
+              strokeWidth={1.4}
+            />
+            <Path
+              d={`M${gridWidth - 18} ${gridHeight - 6} L${gridWidth - 6} ${gridHeight - 6} L${gridWidth - 6} ${gridHeight - 18}`}
+              fill="none"
+              stroke="rgba(247, 208, 138, 0.28)"
+              strokeWidth={1.4}
+            />
+            <Circle
+              cx={Math.round(gridWidth / 2)}
+              cy={Math.round(gridHeight / 2)}
+              r={Math.round(Math.min(gridWidth, gridHeight) * 0.34)}
+              fill="none"
+              stroke="rgba(116, 198, 157, 0.08)"
+              strokeWidth={1.2}
+            />
+          </Svg>
+        </View>
+
+        {/* 4x3 Chinese Moonlit Courtyard Grid */}
         <View style={[styles.grid, { width: gridWidth, height: gridHeight }]}>
-          {/* Dedicated 6x5 SVG grid overlay: 5 vertical lines, 4 horizontal lines, subtle outer frame */}
           {isEditing ? (
             <View
               style={[styles.gridSvgOverlay, { width: gridWidth, height: gridHeight }]}
@@ -126,9 +194,9 @@ export const GardenCanvas = memo(function GardenCanvas({
                   height={gridHeight - 1.5}
                   rx={12}
                   ry={12}
-                  fill="rgba(10, 16, 38, 0.24)"
-                  stroke="rgba(247, 208, 138, 0.62)"
-                  strokeWidth={1.25}
+                  fill="rgba(10, 24, 24, 0.24)"
+                  stroke="rgba(247, 208, 138, 0.65)"
+                  strokeWidth={1.4}
                 />
                 {Array.from({ length: GARDEN_GRID_COLS - 1 }, (_, i) => {
                   const x = (i + 1) * cellSize;
@@ -136,10 +204,10 @@ export const GardenCanvas = memo(function GardenCanvas({
                     <Line
                       key={`v-${x}`}
                       x1={x}
-                      y1={1}
+                      y1={2}
                       x2={x}
-                      y2={gridHeight - 1}
-                      stroke="rgba(247, 208, 138, 0.48)"
+                      y2={gridHeight - 2}
+                      stroke="rgba(247, 208, 138, 0.45)"
                       strokeWidth={1}
                     />
                   );
@@ -149,11 +217,11 @@ export const GardenCanvas = memo(function GardenCanvas({
                   return (
                     <Line
                       key={`h-${y}`}
-                      x1={1}
+                      x1={2}
                       y1={y}
-                      x2={gridWidth - 1}
+                      x2={gridWidth - 2}
                       y2={y}
-                      stroke="rgba(247, 208, 138, 0.48)"
+                      stroke="rgba(247, 208, 138, 0.45)"
                       strokeWidth={1}
                     />
                   );
@@ -224,7 +292,7 @@ export const GardenCanvas = memo(function GardenCanvas({
                       <View
                         style={[
                           styles.groundAura,
-                          { width: Math.round(cellSize * 0.72) },
+                          { width: Math.round(cellSize * 0.74) },
                         ]}
                         pointerEvents="none"
                       />
@@ -264,27 +332,61 @@ const styles = StyleSheet.create({
   frame: {
     alignSelf: 'center',
     borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: 'rgba(232, 214, 174, 0.2)',
-    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: 'rgba(217, 159, 89, 0.36)',
+    backgroundColor: 'rgba(14, 24, 24, 0.42)',
     padding: 2,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   frameEditing: {
-    borderColor: 'rgba(247, 208, 138, 0.42)',
+    borderColor: 'rgba(247, 208, 138, 0.62)',
   },
-  clearingCanvas: {
+  courtyardRoofBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingTop: 5,
+    paddingBottom: 3,
+    paddingHorizontal: 14,
+  },
+  courtyardRoofLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(247, 208, 138, 0.28)',
+  },
+  courtyardRoofDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#C92A2A',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.65)',
+  },
+  courtyardSeal: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#F7D08A',
+    letterSpacing: 2,
+  },
+  courtyardCanvas: {
     borderRadius: radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingTop: 18,
+    paddingBottom: 16,
     position: 'relative',
-    overflow: 'hidden',
+    overflow: 'visible',
+  },
+  courtyardFloorDecor: {
+    position: 'absolute',
+    zIndex: 0,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     position: 'relative',
+    overflow: 'visible',
   },
   gridSvgOverlay: {
     position: 'absolute',
@@ -293,7 +395,7 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   cellSlot: {
-    padding: 1,
+    padding: 2,
     zIndex: 2,
     overflow: 'visible',
   },
@@ -305,15 +407,15 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   cellEditing: {
-    backgroundColor: 'rgba(203, 185, 255, 0.05)',
+    backgroundColor: 'rgba(82, 196, 138, 0.06)',
   },
   cellOccupiedEditing: {
-    backgroundColor: 'rgba(203, 185, 255, 0.12)',
+    backgroundColor: 'rgba(247, 208, 138, 0.10)',
   },
   cellTargetable: {
     borderWidth: 1,
-    borderColor: 'rgba(247, 208, 138, 0.72)',
-    backgroundColor: 'rgba(247, 208, 138, 0.14)',
+    borderColor: 'rgba(247, 208, 138, 0.78)',
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
   },
   cellSelected: {
     borderWidth: 1.5,
@@ -322,58 +424,63 @@ const styles = StyleSheet.create({
   },
   cellRecentlyPlaced: {
     borderWidth: 1.5,
-    borderColor: 'rgba(247, 208, 138, 0.8)',
-    backgroundColor: 'rgba(247, 208, 138, 0.2)',
+    borderColor: '#52C48A',
+    backgroundColor: 'rgba(82, 196, 138, 0.22)',
   },
   decorationWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    zIndex: 2,
     overflow: 'visible',
   },
   groundAura: {
     position: 'absolute',
-    bottom: -1,
-    width: 38,
-    height: 12,
-    borderRadius: 19,
-    backgroundColor: 'rgba(6, 12, 24, 0.44)',
+    bottom: 2,
+    height: 11,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
   },
   groundMarker: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(247, 208, 138, 0.48)',
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: 'rgba(247, 208, 138, 0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.45)',
   },
   groundMarkerTargetable: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(247, 208, 138, 0.88)',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: 'rgba(247, 208, 138, 0.55)',
   },
   emptyOverlay: {
     position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    top: '36%',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
-    backgroundColor: 'rgba(9, 13, 28, 0.56)',
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(232, 214, 174, 0.26)',
-    padding: spacing.md,
-    gap: spacing.xs,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
   },
   emptyOverlayTitle: {
     ...typography.cardTitle,
-    fontSize: 16,
+    fontSize: 17,
     color: colors.text.primary,
     textAlign: 'center',
+    marginBottom: 4,
+    textShadowColor: 'rgba(6, 10, 26, 0.85)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   emptyOverlayBody: {
     ...typography.caption,
     color: colors.text.secondary,
     textAlign: 'center',
+    maxWidth: 260,
+    textShadowColor: 'rgba(6, 10, 26, 0.85)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
 });
