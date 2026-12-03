@@ -66,7 +66,7 @@ export function usePhotoLibrary() {
       deletingPath: prev?.scopeKey === scopeKey ? prev.deletingPath : null,
     }));
 
-    const result = await listCouplePhotos(targetCoupleId);
+    const result = await listCouplePhotos(targetCoupleId, { forceRefresh: true });
     if (!trackerRef.current.isCurrent(token)) {
       return;
     }

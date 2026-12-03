@@ -17,7 +17,7 @@ import {
 
 export type AlbumSyncState = 'idle' | 'syncing' | 'live' | 'reconnecting';
 
-const SIGNED_URL_REFRESH_MS = 230_000; // Refresh before 300s Supabase signed-URL expiry.
+const SIGNED_URL_REFRESH_MS = 3_300_000; // Refresh before 3600s Supabase signed-URL expiry.
 const REALTIME_DEBOUNCE_MS = 280;
 
 interface ScopedAlbumState {
@@ -94,7 +94,9 @@ export function useOurMemoriesAlbum() {
       setSyncState((prev) => (prev === 'reconnecting' ? 'reconnecting' : 'syncing'));
 
       const work = (async () => {
-        const result = await listCouplePhotos(targetCoupleId);
+        const result = await listCouplePhotos(targetCoupleId, {
+          forceRefresh: mode === 'incremental',
+        });
         if (!trackerRef.current.isCurrent(token)) {
           return;
         }
@@ -193,7 +195,9 @@ export function useOurMemoriesAlbum() {
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         const ageMs = Date.now() - lastSignedRefreshAtRef.current;
-        scheduleIncrementalSync(ageMs > SIGNED_URL_REFRESH_MS ? 'urls_only' : 'incremental');
+        if (ageMs > SIGNED_URL_REFRESH_MS) {
+          scheduleIncrementalSync('urls_only');
+        }
       }
     });
 
@@ -256,7 +260,7 @@ export function useOurMemoriesAlbum() {
       return;
     }
     const elapsed = Date.now() - lastSignedRefreshAtRef.current;
-    if (elapsed < 12_000) {
+    if (elapsed < 60_000) {
       return;
     }
     void syncAlbum(coupleId, activeScopeKey, 'urls_only');

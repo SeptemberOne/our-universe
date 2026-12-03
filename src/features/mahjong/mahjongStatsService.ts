@@ -7,6 +7,20 @@ import type { MahjongDifficulty, MahjongStatsRecord } from './types';
 const LOCAL_STATS_KEY = 'our_universe_mahjong_local_stats_v1';
 const LOCAL_TUTORIAL_KEY_PREFIX = 'our_universe_mahjong_tutorial_completed_v1';
 
+let mahjongStatsSchemaUnavailable = false;
+
+function isMissingStatsSchemaError(err: { code?: string; message?: string; status?: number }): boolean {
+  const code = err.code ?? '';
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    err.status === 404 ||
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('mahjong_stats') ||
+    msg.includes('not found')
+  );
+}
+
 function getLocalTutorialKey(userId: string | null): string {
   return userId ? `${LOCAL_TUTORIAL_KEY_PREFIX}:${userId}` : LOCAL_TUTORIAL_KEY_PREFIX;
 }
@@ -57,15 +71,19 @@ function normalizeStatsRecord(raw: unknown): MahjongStatsRecord | null {
 
 export async function fetchMahjongStats(userId: string | null): Promise<MahjongStatsRecord> {
   const client = getSupabaseClient();
-  if (client && userId) {
+  if (client && userId && !mahjongStatsSchemaUnavailable) {
     try {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from('mahjong_stats')
         .select(
           'games_played, games_completed, wins_vs_spirit, best_time_seconds, highest_score, last_difficulty, last_bot_score, last_bot_completed',
         )
         .eq('user_id', userId)
         .maybeSingle();
+
+      if (error && isMissingStatsSchemaError({ code: error.code, message: error.message, status })) {
+        mahjongStatsSchemaUnavailable = true;
+      }
 
       if (!error && data) {
         const diff =

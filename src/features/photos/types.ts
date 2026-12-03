@@ -1,6 +1,6 @@
 export const COUPLE_PHOTOS_BUCKET = 'couple-photos';
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
-export const SIGNED_URL_TTL_SECONDS = 300;
+export const SIGNED_URL_TTL_SECONDS = 3600;
 export const MAX_PHOTO_PICK_SELECTION = 10;
 
 export const ALLOWED_PHOTO_MIME_TYPES = [

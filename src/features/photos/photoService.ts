@@ -30,6 +30,53 @@ export interface UploadPhotoInput {
 
 const PHOTO_LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 20;
+const PHOTO_LIST_CACHE_TTL_MS = 60_000;
+const SIGNED_URL_REFRESH_BUFFER_MS = 300_000;
+
+interface CachedSignedUrlEntry {
+  readonly signedUrl: string;
+  readonly expiresAtMs: number;
+}
+
+interface CachedPhotoListEntry {
+  readonly items: readonly PhotoLibraryItem[];
+  readonly cachedAtMs: number;
+}
+
+const signedUrlCache = new Map<string, CachedSignedUrlEntry>();
+const photoListCache = new Map<string, CachedPhotoListEntry>();
+const inFlightListRequests = new Map<string, Promise<PhotoServiceResult<PhotoLibraryItem[]>>>();
+
+function getSignedUrlCacheKey(coupleKey: string, path: string): string {
+  return `${coupleKey}:${path}`;
+}
+
+function isSignedUrlFresh(entry: CachedSignedUrlEntry | undefined, nowMs: number): entry is CachedSignedUrlEntry {
+  return Boolean(entry && entry.expiresAtMs - nowMs > SIGNED_URL_REFRESH_BUFFER_MS);
+}
+
+export function clearCouplePhotoCache(coupleId?: string): void {
+  if (!coupleId) {
+    signedUrlCache.clear();
+    photoListCache.clear();
+    return;
+  }
+  const key = coupleId.trim().toLowerCase();
+  if (!key) {
+    return;
+  }
+  photoListCache.delete(key);
+  const prefix = `${key}:`;
+  for (const cacheKey of signedUrlCache.keys()) {
+    if (cacheKey.startsWith(prefix)) {
+      signedUrlCache.delete(cacheKey);
+    }
+  }
+}
+
+export interface ListCouplePhotosOptions {
+  readonly forceRefresh?: boolean;
+}
 
 type PhotoChangeListener = () => void;
 const photoChangeListeners = new Map<string, Set<PhotoChangeListener>>();
@@ -77,6 +124,7 @@ function emitCouplePhotoChange(coupleId: string): void {
 
 export async function listCouplePhotos(
   coupleId: string,
+  options?: ListCouplePhotosOptions,
 ): Promise<PhotoServiceResult<PhotoLibraryItem[]>> {
   const client = getSupabaseClient();
   if (!client) {
@@ -87,68 +135,128 @@ export async function listCouplePhotos(
     return { ok: false, errorKey: 'invalidPath' };
   }
 
-  try {
-    const folder = coupleId.trim().toLowerCase();
-    type RawStorageEntry = Parameters<typeof filterListedPhotoObjects>[0][number];
-    const rawObjects: RawStorageEntry[] = [];
+  const folder = coupleId.trim().toLowerCase();
+  const forceRefresh = Boolean(options?.forceRefresh);
+  const nowMs = Date.now();
 
-    for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
-      const offset = page * PHOTO_LIST_PAGE_SIZE;
-      const { data: listed, error: listError } = await client.storage
-        .from(COUPLE_PHOTOS_BUCKET)
-        .list(folder, {
-          limit: PHOTO_LIST_PAGE_SIZE,
-          offset,
-          sortBy: { column: 'created_at', order: 'desc' },
-        });
-
-      if (listError) {
-        return { ok: false, errorKey: mapPhotoErrorToKey(listError.message) };
-      }
-
-      const batch = listed ?? [];
-      rawObjects.push(...batch);
-      if (batch.length < PHOTO_LIST_PAGE_SIZE) {
-        break;
-      }
+  if (!forceRefresh) {
+    const cachedList = photoListCache.get(folder);
+    if (
+      cachedList &&
+      nowMs - cachedList.cachedAtMs < PHOTO_LIST_CACHE_TTL_MS &&
+      cachedList.items.every((item) =>
+        isSignedUrlFresh(signedUrlCache.get(getSignedUrlCacheKey(folder, item.path)), nowMs),
+      )
+    ) {
+      return { ok: true, data: [...cachedList.items] };
     }
+  }
 
-    const objects = filterListedPhotoObjects(rawObjects, folder);
-    if (objects.length === 0) {
-      return { ok: true, data: [] };
-    }
+  const inFlightKey = `${folder}:${forceRefresh ? 'force' : 'cached'}`;
+  const existingRequest = inFlightListRequests.get(inFlightKey);
+  if (existingRequest) {
+    return existingRequest;
+  }
 
-    const signedUrlByPath = new Map<string, string>();
-    for (let start = 0; start < objects.length; start += PHOTO_LIST_PAGE_SIZE) {
-      const pathBatch = objects.slice(start, start + PHOTO_LIST_PAGE_SIZE).map((item) => item.path);
-      const { data: signedEntries, error: signError } = await client.storage
-        .from(COUPLE_PHOTOS_BUCKET)
-        .createSignedUrls(pathBatch, SIGNED_URL_TTL_SECONDS);
+  const requestPromise = (async (): Promise<PhotoServiceResult<PhotoLibraryItem[]>> => {
+    try {
+      type RawStorageEntry = Parameters<typeof filterListedPhotoObjects>[0][number];
+      const rawObjects: RawStorageEntry[] = [];
 
-      if (signError || !signedEntries) {
-        return { ok: false, errorKey: mapPhotoErrorToKey(signError?.message) };
-      }
+      for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+        const offset = page * PHOTO_LIST_PAGE_SIZE;
+        const { data: listed, error: listError } = await client.storage
+          .from(COUPLE_PHOTOS_BUCKET)
+          .list(folder, {
+            limit: PHOTO_LIST_PAGE_SIZE,
+            offset,
+            sortBy: { column: 'created_at', order: 'desc' },
+          });
 
-      for (const entry of signedEntries) {
-        if (entry.path && entry.signedUrl && !entry.error) {
-          signedUrlByPath.set(entry.path, entry.signedUrl);
+        if (listError) {
+          return { ok: false, errorKey: mapPhotoErrorToKey(listError.message) };
+        }
+
+        const batch = listed ?? [];
+        rawObjects.push(...batch);
+        if (batch.length < PHOTO_LIST_PAGE_SIZE) {
+          break;
         }
       }
-    }
 
-    const items: PhotoLibraryItem[] = [];
-    for (const item of objects) {
-      const signedUrl = signedUrlByPath.get(item.path);
-      if (signedUrl) {
-        items.push({ ...item, signedUrl });
+      const objects = filterListedPhotoObjects(rawObjects, folder);
+      if (objects.length === 0) {
+        clearCouplePhotoCache(folder);
+        photoListCache.set(folder, { items: [], cachedAtMs: Date.now() });
+        return { ok: true, data: [] };
       }
-    }
 
-    return { ok: true, data: items };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : undefined;
-    return { ok: false, errorKey: mapPhotoErrorToKey(message) };
-  }
+      const currentTimeMs = Date.now();
+      const activePaths = new Set(objects.map((item) => item.path));
+      const folderPrefix = `${folder}:`;
+      for (const cacheKey of signedUrlCache.keys()) {
+        if (cacheKey.startsWith(folderPrefix)) {
+          const cachedPath = cacheKey.slice(folderPrefix.length);
+          if (!activePaths.has(cachedPath)) {
+            signedUrlCache.delete(cacheKey);
+          }
+        }
+      }
+
+      const signedUrlByPath = new Map<string, string>();
+      const pathsToSign: string[] = [];
+
+      for (const item of objects) {
+        const cached = signedUrlCache.get(getSignedUrlCacheKey(folder, item.path));
+        if (isSignedUrlFresh(cached, currentTimeMs)) {
+          signedUrlByPath.set(item.path, cached.signedUrl);
+        } else {
+          pathsToSign.push(item.path);
+        }
+      }
+
+      const expiresAtMs = currentTimeMs + SIGNED_URL_TTL_SECONDS * 1000;
+      for (let start = 0; start < pathsToSign.length; start += PHOTO_LIST_PAGE_SIZE) {
+        const pathBatch = pathsToSign.slice(start, start + PHOTO_LIST_PAGE_SIZE);
+        const { data: signedEntries, error: signError } = await client.storage
+          .from(COUPLE_PHOTOS_BUCKET)
+          .createSignedUrls(pathBatch, SIGNED_URL_TTL_SECONDS);
+
+        if (signError || !signedEntries) {
+          return { ok: false, errorKey: mapPhotoErrorToKey(signError?.message) };
+        }
+
+        for (const entry of signedEntries) {
+          if (entry.path && entry.signedUrl && !entry.error) {
+            signedUrlByPath.set(entry.path, entry.signedUrl);
+            signedUrlCache.set(getSignedUrlCacheKey(folder, entry.path), {
+              signedUrl: entry.signedUrl,
+              expiresAtMs,
+            });
+          }
+        }
+      }
+
+      const items: PhotoLibraryItem[] = [];
+      for (const item of objects) {
+        const signedUrl = signedUrlByPath.get(item.path);
+        if (signedUrl) {
+          items.push({ ...item, signedUrl });
+        }
+      }
+
+      photoListCache.set(folder, { items, cachedAtMs: Date.now() });
+      return { ok: true, data: [...items] };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : undefined;
+      return { ok: false, errorKey: mapPhotoErrorToKey(message) };
+    } finally {
+      inFlightListRequests.delete(inFlightKey);
+    }
+  })();
+
+  inFlightListRequests.set(inFlightKey, requestPromise);
+  return requestPromise;
 }
 
 export async function uploadCouplePhoto(
@@ -215,6 +323,7 @@ export async function uploadCouplePhoto(
       return { ok: false, errorKey: mapPhotoErrorToKey(error.message) };
     }
 
+    photoListCache.delete(input.coupleId.trim().toLowerCase());
     emitCouplePhotoChange(input.coupleId);
     return { ok: true, data: storagePath };
   } catch (error) {
@@ -249,6 +358,9 @@ export async function deleteCouplePhoto(params: {
       return { ok: false, errorKey: 'notAuthorized' };
     }
 
+    const folderKey = params.coupleId.trim().toLowerCase();
+    photoListCache.delete(folderKey);
+    signedUrlCache.delete(getSignedUrlCacheKey(folderKey, params.path));
     emitCouplePhotoChange(params.coupleId);
     return { ok: true, data: null };
   } catch (error) {
