@@ -17,9 +17,10 @@ import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCompanionContext } from '@/features/companions/CompanionContext';
 import type { CompanionAnimationState, CompanionId } from '@/features/companions/types';
+import { useCouple } from '@/features/couple/CoupleContext';
 import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
 import type { StarRewardBannerState } from '@/features/dreamGarden/StarRewardBanner';
-import { MahjongBoard, type MahjongBoardFloatingScore } from '@/features/mahjong/MahjongBoard';
+import { MahjongBoard } from '@/features/mahjong/MahjongBoard';
 import {
   getSpiritTurnDurations,
   type MahjongTurnPhase,
@@ -27,6 +28,12 @@ import {
 } from '@/features/mahjong/mahjongCompanion';
 import { MahjongGardenBackdrop } from '@/features/mahjong/MahjongGardenBackdrop';
 import { MahjongHowToPlayModal } from '@/features/mahjong/MahjongHowToPlayModal';
+import type { MahjongLeaderboardEntry } from '@/features/mahjong/mahjongLeaderboardLogic';
+import {
+  fetchMahjongLeaderboard,
+  submitMahjongLeaderboardScore,
+} from '@/features/mahjong/mahjongLeaderboardService';
+import { MahjongLeaderboardModal } from '@/features/mahjong/MahjongLeaderboardModal';
 import { MahjongScoreboardHud } from '@/features/mahjong/MahjongScoreboardHud';
 import {
   fetchMahjongStats,
@@ -78,6 +85,7 @@ export default function MahjongScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { user } = useAuth();
+  const { snapshot: coupleSnapshot } = useCouple();
   const { width: viewportWidth } = useWindowDimensions();
   const isNarrow = viewportWidth < 520;
   const reduceMotion = useReducedMotion() ?? false;
@@ -87,8 +95,18 @@ export default function MahjongScreen() {
   const [playMode, setPlayMode] = useState<MahjongPlayMode>('standard');
   const [turnPhase, setTurnPhase] = useState<MahjongTurnPhase>('player_turn');
   const [aiSelectedTileIds, setAiSelectedTileIds] = useState<readonly string[] | null>(null);
-  const [boardFloatingScore, setBoardFloatingScore] =
-    useState<MahjongBoardFloatingScore | null>(null);
+  const [playerScoreEventId, setPlayerScoreEventId] = useState(0);
+  const [spiritScoreEventId, setSpiritScoreEventId] = useState(0);
+  const [leaderboardVisible, setLeaderboardVisible] = useState(false);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardErrorKey, setLeaderboardErrorKey] = useState<string | null>(null);
+  const [leaderboardEntries, setLeaderboardEntries] = useState<readonly MahjongLeaderboardEntry[]>(
+    [],
+  );
+  const [leaderboardSubmitting, setLeaderboardSubmitting] = useState(false);
+  const [leaderboardSubmittedRank, setLeaderboardSubmittedRank] = useState<number | null>(null);
+  const [leaderboardNotQualified, setLeaderboardNotQualified] = useState(false);
+  const [leaderboardSubmitErrorKey, setLeaderboardSubmitErrorKey] = useState<string | null>(null);
   const [comparedResults, setComparedResults] = useState(false);
   const [howToPlayVisible, setHowToPlayVisible] = useState(false);
   const [isFirstTimeIntro, setIsFirstTimeIntro] = useState(false);
@@ -340,13 +358,7 @@ export default function MahjongScreen() {
 
           if (spiritOutcome.matchedPair && spiritOutcome.state.spirit.lastMoveBreakdown) {
             scoreEventSeqRef.current += 1;
-            setBoardFloatingScore({
-              id: scoreEventSeqRef.current,
-              tileAId: spiritOutcome.matchedPair[0].id,
-              tileBId: spiritOutcome.matchedPair[1].id,
-              breakdown: spiritOutcome.state.spirit.lastMoveBreakdown,
-              tone: 'spirit',
-            });
+            setSpiritScoreEventId(scoreEventSeqRef.current);
           }
 
           const totalTurns = spiritOutcome.state.moves + spiritOutcome.state.spirit.moves;
@@ -491,7 +503,12 @@ export default function MahjongScreen() {
       setPlayMode('standard');
       setTurnPhase('player_turn');
       setAiSelectedTileIds(null);
-      setBoardFloatingScore(null);
+      setPlayerScoreEventId(0);
+      setSpiritScoreEventId(0);
+      setLeaderboardSubmitting(false);
+      setLeaderboardSubmittedRank(null);
+      setLeaderboardNotQualified(false);
+      setLeaderboardSubmitErrorKey(null);
       setComparedResults(false);
       setMahjongDialogue(null);
       setDifficulty(nextDiff);
@@ -502,6 +519,63 @@ export default function MahjongScreen() {
       setRoundCompletionId(Crypto.randomUUID());
     },
     [clearSpiritTimers, setMahjongDialogue],
+  );
+
+  const loadLeaderboard = useCallback(async () => {
+    setLeaderboardLoading(true);
+    setLeaderboardErrorKey(null);
+    const res = await fetchMahjongLeaderboard(user?.id ?? null);
+    if (res.ok) {
+      setLeaderboardEntries(res.data);
+    } else {
+      setLeaderboardErrorKey(res.errorKey);
+    }
+    setLeaderboardLoading(false);
+  }, [user?.id]);
+
+  const handleOpenLeaderboard = useCallback(() => {
+    setLeaderboardVisible(true);
+    void loadLeaderboard();
+  }, [loadLeaderboard]);
+
+  const handleSubmitLeaderboardScore = useCallback(
+    async (playerName: string) => {
+      if (leaderboardSubmitting || leaderboardSubmittedRank !== null || leaderboardNotQualified) {
+        return;
+      }
+      setLeaderboardSubmitting(true);
+      setLeaderboardSubmitErrorKey(null);
+      const res = await submitMahjongLeaderboardScore({
+        userId: user?.id ?? null,
+        roundCompletionId,
+        playerName,
+        score: game.score,
+        difficulty,
+        timeSeconds: elapsedRef.current,
+      });
+      setLeaderboardSubmitting(false);
+
+      if (!res.ok) {
+        setLeaderboardSubmitErrorKey(res.errorKey);
+        return;
+      }
+
+      setLeaderboardEntries(res.data.entries);
+      if (res.data.qualified) {
+        setLeaderboardSubmittedRank(res.data.rank);
+      } else {
+        setLeaderboardNotQualified(true);
+      }
+    },
+    [
+      difficulty,
+      game.score,
+      leaderboardNotQualified,
+      leaderboardSubmittedRank,
+      leaderboardSubmitting,
+      roundCompletionId,
+      user?.id,
+    ],
   );
 
   const startTutorialMode = useCallback(() => {
@@ -575,13 +649,7 @@ export default function MahjongScreen() {
       } else if (outcome.event === 'matched' || outcome.event === 'won') {
         if (outcome.matchedPair && outcome.state.lastMoveBreakdown) {
           scoreEventSeqRef.current += 1;
-          setBoardFloatingScore({
-            id: scoreEventSeqRef.current,
-            tileAId: outcome.matchedPair[0].id,
-            tileBId: outcome.matchedPair[1].id,
-            breakdown: outcome.state.lastMoveBreakdown,
-            tone: 'player',
-          });
+          setPlayerScoreEventId(scoreEventSeqRef.current);
         }
         if (outcome.event === 'matched') {
           if (playMode === 'standard') {
@@ -837,9 +905,11 @@ export default function MahjongScreen() {
               playerScore={game.score}
               playerMoves={game.moves}
               playerLastMove={game.lastMoveBreakdown}
+              playerScoreEventId={playerScoreEventId}
               spiritScore={game.spirit.score}
               spiritMoves={game.spirit.moves}
               spiritLastMove={game.spirit.lastMoveBreakdown}
+              spiritScoreEventId={spiritScoreEventId}
               sharedRemaining={remainingTiles}
               elapsedSeconds={elapsedSeconds}
               turnPhase={effectiveTurnPhase}
@@ -908,7 +978,6 @@ export default function MahjongScreen() {
               selectedTileId={game.selectedTileId}
               aiSelectedTileIds={aiSelectedTileIds}
               hintPairIds={game.hintPairIds}
-              floatingScore={boardFloatingScore}
               tutorialHighlightIds={
                 isTutorial && !tutorialProgress.completedAll && currentTutorialStep
                   ? currentTutorialStep.highlightTileIds
@@ -1026,20 +1095,33 @@ export default function MahjongScreen() {
           )}
         </View>
 
-        {/* Compact Persistent Statistics Strip (Standard mode only) */}
-        {isStandard && stats ? (
-          <View style={styles.statsStrip}>
-            <Text style={styles.statsStripText} numberOfLines={1}>
-              {t('mahjong.stats.summary', {
-                played: stats.gamesPlayed,
-                winRate: winRatePct,
-                bestTime:
-                  stats.bestTimeSeconds !== null
-                    ? formatMahjongDuration(stats.bestTimeSeconds)
-                    : '—',
-                highScore: stats.highestScore,
-              })}
-            </Text>
+        {/* Compact Persistent Statistics & Leaderboard Strip (Standard mode only) */}
+        {isStandard ? (
+          <View style={styles.bottomMetaRow}>
+            {stats ? (
+              <View style={styles.statsStrip}>
+                <Text style={styles.statsStripText} numberOfLines={1}>
+                  {t('mahjong.stats.summary', {
+                    played: stats.gamesPlayed,
+                    winRate: winRatePct,
+                    bestTime:
+                      stats.bestTimeSeconds !== null
+                        ? formatMahjongDuration(stats.bestTimeSeconds)
+                        : '—',
+                    highScore: stats.highestScore,
+                  })}
+                </Text>
+              </View>
+            ) : null}
+            <Pressable
+              onPress={handleOpenLeaderboard}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.leaderboardPill, pressed && styles.pressed]}
+            >
+              <Text style={styles.leaderboardPillText} numberOfLines={1}>
+                ★ {t('mahjong.leaderboard.button')}
+              </Text>
+            </Pressable>
           </View>
         ) : null}
       </SafeAreaView>
@@ -1051,6 +1133,16 @@ export default function MahjongScreen() {
         onStartTutorial={startTutorialMode}
         onStartPractice={startPracticeMode}
         onClose={handleCloseHowToPlay}
+      />
+
+      <MahjongLeaderboardModal
+        visible={leaderboardVisible}
+        loading={leaderboardLoading}
+        errorKey={leaderboardErrorKey}
+        entries={leaderboardEntries}
+        highlightRank={leaderboardSubmittedRank}
+        onRetry={() => void loadLeaderboard()}
+        onClose={() => setLeaderboardVisible(false)}
       />
 
       <MahjongVictoryModal
@@ -1067,6 +1159,13 @@ export default function MahjongScreen() {
         remainingTiles={remainingTiles}
         canUndo={game.undoStack.length > 0}
         rewardState={rewardState}
+        defaultPlayerName={coupleSnapshot?.myProfile?.displayName ?? ''}
+        leaderboardSubmitting={leaderboardSubmitting}
+        leaderboardSubmittedRank={leaderboardSubmittedRank}
+        leaderboardNotQualified={leaderboardNotQualified}
+        leaderboardErrorKey={leaderboardSubmitErrorKey}
+        onSubmitLeaderboardScore={(name) => void handleSubmitLeaderboardScore(name)}
+        onOpenLeaderboard={handleOpenLeaderboard}
         onReplay={() => startFreshRound(difficulty)}
         onReturnMenu={handleReturnMenu}
         onUndo={handleUndo}
@@ -1419,19 +1518,43 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#EAF7F0',
   },
+  bottomMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    maxWidth: '100%',
+    paddingHorizontal: 4,
+  },
   statsStrip: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm + 2,
     paddingVertical: 2,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(8, 18, 22, 0.72)',
     borderWidth: 1,
     borderColor: 'rgba(128, 206, 176, 0.18)',
+    flexShrink: 1,
   },
   statsStripText: {
     fontFamily: fonts.sans,
-    fontSize: 11,
+    fontSize: 10.5,
     color: 'rgba(202, 224, 214, 0.84)',
     textAlign: 'center',
+  },
+  leaderboardPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.45)',
+    flexShrink: 0,
+  },
+  leaderboardPillText: {
+    fontFamily: fonts.sans,
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#F7D08A',
   },
   disabledBtn: {
     opacity: 0.4,

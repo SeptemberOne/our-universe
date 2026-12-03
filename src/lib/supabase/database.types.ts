@@ -430,6 +430,32 @@ export interface Database {
           },
         ];
       };
+      mahjong_leaderboard: {
+        Row: {
+          id: string;
+          couple_id: string;
+          user_id: string;
+          round_completion_id: string;
+          player_name: string;
+          score: number;
+          difficulty: 'gentle' | 'clever' | 'master';
+          time_seconds: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          couple_id: string;
+          user_id: string;
+          round_completion_id: string;
+          player_name: string;
+          score: number;
+          difficulty?: 'gentle' | 'clever' | 'master';
+          time_seconds?: number;
+          created_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
       garden_inventory: {
         Row: {
           id: string;
@@ -550,6 +576,16 @@ export interface Database {
           p_completed?: boolean;
         };
         Returns: boolean;
+      };
+      submit_mahjong_leaderboard_score: {
+        Args: {
+          p_round_completion_id: string;
+          p_player_name: string;
+          p_score: number;
+          p_difficulty: 'gentle' | 'clever' | 'master';
+          p_time_seconds?: number;
+        };
+        Returns: Record<string, unknown>;
       };
       claim_letter_star_reward: {
         Args: {

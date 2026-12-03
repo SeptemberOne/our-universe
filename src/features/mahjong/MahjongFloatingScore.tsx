@@ -1,6 +1,6 @@
 import { memo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -17,22 +17,17 @@ import type { MahjongMoveScoreBreakdown } from './types';
 export interface MahjongFloatingScoreProps {
   readonly eventId: number;
   readonly breakdown: MahjongMoveScoreBreakdown;
-  readonly x?: number;
-  readonly y?: number;
-  readonly boardWidth?: number;
   readonly tone?: 'player' | 'spirit';
 }
 
 /**
- * Animated floating score popup (+100, +150, +175, etc.) that scales in,
- * rises smoothly, and fades out without blocking tile touches.
+ * Animated floating score popup (+100, +150, +175, etc.) positioned on the
+ * left for Garden Spirit and on the right for the human player, floating
+ * upward without covering the central Mahjong board.
  */
 export const MahjongFloatingScore = memo(function MahjongFloatingScore({
   eventId,
   breakdown,
-  x,
-  y,
-  boardWidth,
   tone = 'player',
 }: MahjongFloatingScoreProps) {
   const { t } = useTranslation();
@@ -89,25 +84,15 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
     bonusParts.push(t('mahjong.scoring.finalBonus', { pts: breakdown.finalPairBonus }));
   }
 
-  const hasBoardCoords = typeof x === 'number' && typeof y === 'number';
-  const boardAlign =
-    hasBoardCoords && typeof boardWidth === 'number' && boardWidth > 0
-      ? x < boardWidth * 0.34
-        ? 'flex-start'
-        : x > boardWidth * 0.66
-          ? 'flex-end'
-          : 'center'
-      : 'center';
+  const sideStyle = tone === 'spirit' ? styles.spiritAnchor : styles.playerAnchor;
 
-  const pill = (
+  return (
     <Animated.View
       pointerEvents="none"
       accessible={false}
       style={[
         styles.container,
-        hasBoardCoords
-          ? styles.boardPill
-          : styles.spiritAnchor,
+        sideStyle,
         tone === 'spirit' ? styles.spiritBg : styles.playerBg,
         animStyle,
       ]}
@@ -122,39 +107,13 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
       ) : null}
     </Animated.View>
   );
-
-  if (hasBoardCoords) {
-    return (
-      <View
-        pointerEvents="none"
-        accessible={false}
-        style={[
-          styles.boardRow,
-          { top: Math.max(4, y - 18), alignItems: boardAlign },
-        ]}
-      >
-        {pill}
-      </View>
-    );
-  }
-
-  return pill;
 });
 
 const styles = StyleSheet.create({
-  boardRow: {
-    position: 'absolute',
-    left: 8,
-    right: 8,
-    zIndex: 1200,
-  },
-  boardPill: {
-    position: 'relative',
-    maxWidth: '100%',
-  },
   container: {
     position: 'absolute',
     zIndex: 1200,
+    maxWidth: 185,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
@@ -175,8 +134,12 @@ const styles = StyleSheet.create({
     borderColor: '#7ADEC2',
   },
   spiritAnchor: {
-    right: 10,
-    top: -6,
+    left: 4,
+    top: -4,
+  },
+  playerAnchor: {
+    right: 4,
+    top: -4,
   },
   totalText: {
     fontFamily: fonts.serif,

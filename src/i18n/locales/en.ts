@@ -819,6 +819,27 @@ export const en = {
     stats: {
       summary: 'Played {{played}} · Win Rate {{winRate}}% · Best {{bestTime}} · High {{highScore}}',
     },
+    leaderboard: {
+      button: 'Top 10',
+      title: 'Garden Leaderboard',
+      subtitle: 'Top 10 shared scores for your couple space',
+      loading: 'Loading leaderboard…',
+      empty: 'No scores recorded yet. Win a round to claim #1!',
+      submitTitle: 'Save to Top 10 Leaderboard',
+      finalScore: 'Final Score: {{score}}',
+      nameLabel: 'Your name',
+      namePlaceholder: 'Enter your name',
+      submitButton: 'Submit Score',
+      viewButton: 'View Leaderboard',
+      savedRank: 'Saved to #{{rank}} on the Leaderboard!',
+      notQualified: 'Your score of {{score}} did not make the Top 10 this time.',
+      errors: {
+        invalidName: 'Please enter a name to save your score.',
+        notConfigured: 'Sign in to view your shared couple leaderboard.',
+        migrationMissing: 'Leaderboard database migration has not been applied to Supabase yet.',
+        unknown: 'Could not load or save leaderboard right now.',
+      },
+    },
     welcome: {
       firstTimeTitle: 'Welcome to Enchanted Mahjong',
       howToPlayTitle: 'How to Play Mahjong',

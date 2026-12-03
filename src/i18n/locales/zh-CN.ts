@@ -820,6 +820,27 @@ export const zhCN: TranslationSchema = {
     stats: {
       summary: '对局 {{played}} · 胜率 {{winRate}}% · 最快 {{bestTime}} · 最高 {{highScore}}',
     },
+    leaderboard: {
+      button: '排行榜',
+      title: '庭院前十排行榜',
+      subtitle: '两位伴侣共享的最高前十名得分记录',
+      loading: '正在加载排行榜…',
+      empty: '暂无上榜记录，赢下一局即可夺得榜首！',
+      submitTitle: '登记到前十排行榜',
+      finalScore: '本局最终得分：{{score}}',
+      nameLabel: '你的名字',
+      namePlaceholder: '请输入你的名字',
+      submitButton: '提交成绩',
+      viewButton: '查看排行榜',
+      savedRank: '已成功上榜，当前排名第 {{rank}} 名！',
+      notQualified: '本次得分 {{score}} 暂未进入前十名，未覆盖现有榜单。',
+      errors: {
+        invalidName: '请输入名字后再提交成绩。',
+        notConfigured: '请先登录后查看共享排行榜。',
+        migrationMissing: 'Supabase 尚未应用排行榜数据库迁移。',
+        unknown: '暂时无法读取或保存排行榜。',
+      },
+    },
     welcome: {
       firstTimeTitle: '欢迎来到月下麻将庭院',
       howToPlayTitle: '麻将玩法说明',

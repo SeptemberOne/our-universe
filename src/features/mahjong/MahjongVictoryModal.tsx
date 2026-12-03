@@ -1,6 +1,15 @@
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -34,6 +43,13 @@ export interface MahjongVictoryModalProps {
   readonly remainingTiles: number;
   readonly canUndo: boolean;
   readonly rewardState: StarRewardBannerState;
+  readonly defaultPlayerName?: string;
+  readonly leaderboardSubmitting?: boolean;
+  readonly leaderboardSubmittedRank?: number | null;
+  readonly leaderboardNotQualified?: boolean;
+  readonly leaderboardErrorKey?: string | null;
+  readonly onSubmitLeaderboardScore?: (playerName: string) => void;
+  readonly onOpenLeaderboard?: () => void;
   readonly onReplay: () => void;
   readonly onReturnMenu: () => void;
   readonly onUndo: () => void;
@@ -62,6 +78,13 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
   remainingTiles,
   canUndo,
   rewardState,
+  defaultPlayerName = '',
+  leaderboardSubmitting = false,
+  leaderboardSubmittedRank = null,
+  leaderboardNotQualified = false,
+  leaderboardErrorKey = null,
+  onSubmitLeaderboardScore,
+  onOpenLeaderboard,
   onReplay,
   onReturnMenu,
   onUndo,
@@ -71,6 +94,13 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion() ?? false;
   const spiritFloat = useSharedValue(0);
+  const [nameInput, setNameInput] = useState(defaultPlayerName);
+
+  useEffect(() => {
+    if (visible && defaultPlayerName && !nameInput.trim()) {
+      setNameInput(defaultPlayerName);
+    }
+  }, [defaultPlayerName, nameInput, visible]);
 
   useEffect(() => {
     if (!visible || mode !== 'won' || reduceMotion) {
@@ -127,6 +157,11 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
   return (
     <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'fade'}>
       <View style={styles.backdrop}>
+        <ScrollView
+          contentContainerStyle={styles.scrollBackdrop}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         <View style={styles.card}>
           {isFinished ? (
             <Animated.View style={[styles.spiritEmblem, spiritAnimStyle]}>
@@ -189,10 +224,78 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
               </View>
 
               {mode === 'won' ? <StarRewardBanner state={rewardState} /> : null}
+
+              {playerWon && !isDraw && onSubmitLeaderboardScore ? (
+                <View style={styles.leaderboardSubmitBox}>
+                  <Text style={styles.leaderboardBoxTitle}>
+                    {t('mahjong.leaderboard.submitTitle')}
+                  </Text>
+                  <Text style={styles.leaderboardFinalScore}>
+                    {t('mahjong.leaderboard.finalScore', { score: playerScore.toLocaleString() })}
+                  </Text>
+
+                  {leaderboardSubmittedRank !== null ? (
+                    <Text style={styles.leaderboardSuccessText}>
+                      {t('mahjong.leaderboard.savedRank', { rank: leaderboardSubmittedRank })}
+                    </Text>
+                  ) : leaderboardNotQualified ? (
+                    <Text style={styles.leaderboardNotQualifiedText}>
+                      {t('mahjong.leaderboard.notQualified', { score: playerScore.toLocaleString() })}
+                    </Text>
+                  ) : (
+                    <>
+                      <TextInput
+                        value={nameInput}
+                        onChangeText={setNameInput}
+                        placeholder={t('mahjong.leaderboard.namePlaceholder')}
+                        placeholderTextColor="rgba(182, 214, 198, 0.55)"
+                        maxLength={40}
+                        editable={!leaderboardSubmitting}
+                        accessibilityLabel={t('mahjong.leaderboard.nameLabel')}
+                        style={styles.nameInput}
+                      />
+                      {leaderboardErrorKey ? (
+                        <Text style={styles.leaderboardErrorText}>
+                          {t(`mahjong.leaderboard.errors.${leaderboardErrorKey}`)}
+                        </Text>
+                      ) : null}
+                      <Pressable
+                        onPress={() => onSubmitLeaderboardScore(nameInput)}
+                        disabled={leaderboardSubmitting || nameInput.trim().length === 0}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          styles.submitScoreBtn,
+                          (leaderboardSubmitting || nameInput.trim().length === 0) && styles.disabledBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        {leaderboardSubmitting ? (
+                          <ActivityIndicator size="small" color="#1B1406" />
+                        ) : (
+                          <Text style={styles.submitScoreBtnText}>
+                            {t('mahjong.leaderboard.submitButton')}
+                          </Text>
+                        )}
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+              ) : null}
             </>
           ) : null}
 
           <View style={styles.actionsColumn}>
+            {isFinished && onOpenLeaderboard ? (
+              <Pressable
+                onPress={onOpenLeaderboard}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.leaderboardViewBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.leaderboardViewBtnText}>
+                  {t('mahjong.leaderboard.viewButton')}
+                </Text>
+              </Pressable>
+            ) : null}
             {mode === 'stuck' ? (
               <>
                 <View style={styles.stuckRow}>
@@ -242,6 +345,7 @@ export const MahjongVictoryModal = memo(function MahjongVictoryModal({
             </Pressable>
           </View>
         </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -251,9 +355,12 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(5, 11, 22, 0.82)',
+    padding: spacing.lg,
+  },
+  scrollBackdrop: {
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.lg,
   },
   card: {
     width: '100%',
@@ -384,6 +491,89 @@ const styles = StyleSheet.create({
   },
   disabledBtn: {
     opacity: 0.4,
+  },
+  leaderboardSubmitBox: {
+    width: '100%',
+    backgroundColor: 'rgba(8, 18, 26, 0.78)',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.34)',
+    padding: spacing.md,
+    gap: spacing.xs + 2,
+    alignItems: 'center',
+  },
+  leaderboardBoxTitle: {
+    fontFamily: fonts.serif,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#F7D08A',
+  },
+  leaderboardFinalScore: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#EAF7F0',
+  },
+  nameInput: {
+    width: '100%',
+    minHeight: 42,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(130, 200, 172, 0.38)',
+    backgroundColor: 'rgba(11, 24, 24, 0.92)',
+    paddingHorizontal: spacing.md,
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    color: '#FFFDF5',
+  },
+  submitScoreBtn: {
+    width: '100%',
+    minHeight: 42,
+    borderRadius: radius.pill,
+    backgroundColor: '#F7D08A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitScoreBtnText: {
+    fontFamily: fonts.serif,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1A1305',
+  },
+  leaderboardSuccessText: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#8CE8CF',
+    textAlign: 'center',
+  },
+  leaderboardNotQualifiedText: {
+    fontFamily: fonts.sans,
+    fontSize: 12.5,
+    color: 'rgba(220, 236, 228, 0.84)',
+    textAlign: 'center',
+  },
+  leaderboardErrorText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    color: '#F6A7B8',
+    textAlign: 'center',
+  },
+  leaderboardViewBtn: {
+    width: '100%',
+    minHeight: 42,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  leaderboardViewBtnText: {
+    fontFamily: fonts.sans,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#F7D08A',
   },
   pressed: {
     opacity: 0.85,

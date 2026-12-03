@@ -44,6 +44,11 @@ import {
   createTutorialGameState,
   evaluateTutorialEvent,
 } from '../src/features/mahjong/mahjongTutorial.ts';
+import {
+  MAHJONG_LEADERBOARD_LIMIT,
+  evaluateTop10Submission,
+  sanitizeLeaderboardPlayerName,
+} from '../src/features/mahjong/mahjongLeaderboardLogic.ts';
 import { en } from '../src/i18n/locales/en.ts';
 import { zhCN } from '../src/i18n/locales/zh-CN.ts';
 
@@ -705,4 +710,115 @@ test('Fair scoring system awards transparent points, prevents duplicate discover
   pracState = selectMahjongTile(pracState, pracPair.tileB.id, { competitiveTurn: false }).state;
   assert.equal(pracState.currentTurn, 'player');
   assert.equal(pracState.spirit.moves, 0);
+});
+
+test('Mirrored floating score positioning and Top-10 couple leaderboard logic & security invariants', () => {
+  // 1. Verify mirrored side positioning: Spirit on left, Player on right, board unobstructed
+  const floatingSrc = fs.readFileSync(
+    path.join(REPO_ROOT, 'src/features/mahjong/MahjongFloatingScore.tsx'),
+    'utf8',
+  );
+  const boardSrc = fs.readFileSync(
+    path.join(REPO_ROOT, 'src/features/mahjong/MahjongBoard.tsx'),
+    'utf8',
+  );
+  assert.match(floatingSrc, /spiritAnchor:\s*\{[^}]*left:\s*4/);
+  assert.match(floatingSrc, /playerAnchor:\s*\{[^}]*right:\s*4/);
+  assert.doesNotMatch(boardSrc, /MahjongFloatingScore/);
+
+  // 2. Top-10 leaderboard ranking, new #1, lower qualifying score, cutoff, and duplicate prevention
+  assert.equal(MAHJONG_LEADERBOARD_LIMIT, 10);
+  assert.equal(sanitizeLeaderboardPlayerName('   Alice   '), 'Alice');
+
+  let entries = [];
+  for (let i = 1; i <= 10; i += 1) {
+    const res = evaluateTop10Submission(entries, {
+      id: `id-${i}`,
+      roundCompletionId: `round-${i}`,
+      playerName: `Player ${i}`,
+      score: i * 500,
+      difficulty: 'clever',
+      timeSeconds: 120,
+      createdAt: `2026-12-03T00:00:0${i % 10}.000Z`,
+    });
+    assert.equal(res.qualified, true);
+    assert.equal(res.duplicate, false);
+    entries = [...res.entries];
+  }
+  assert.equal(entries.length, 10);
+  assert.equal(entries[0].score, 5000);
+  assert.equal(entries[9].score, 500);
+
+  // Score outside Top 10 (<= 500) must NOT qualify or replace #10
+  const outside = evaluateTop10Submission(entries, {
+    id: 'id-low',
+    roundCompletionId: 'round-low',
+    playerName: 'Low',
+    score: 500,
+    difficulty: 'gentle',
+    timeSeconds: 200,
+    createdAt: '2026-12-03T01:00:00.000Z',
+  });
+  assert.equal(outside.qualified, false);
+  assert.equal(outside.rank, null);
+  assert.equal(outside.entries.length, 10);
+  assert.equal(outside.entries[9].id, 'id-1');
+
+  // Lower qualifying score (2,750) lands in exact middle rank
+  const middle = evaluateTop10Submission(entries, {
+    id: 'id-mid',
+    roundCompletionId: 'round-mid',
+    playerName: 'Mid',
+    score: 2750,
+    difficulty: 'clever',
+    timeSeconds: 110,
+    createdAt: '2026-12-03T01:05:00.000Z',
+  });
+  assert.equal(middle.qualified, true);
+  assert.equal(middle.rank, 6);
+  assert.equal(middle.entries.length, 10);
+
+  // New #1 score beats previous first place
+  const newFirst = evaluateTop10Submission(middle.entries, {
+    id: 'id-top',
+    roundCompletionId: 'round-top',
+    playerName: 'Champ',
+    score: 9999,
+    difficulty: 'master',
+    timeSeconds: 95,
+    createdAt: '2026-12-03T01:10:00.000Z',
+  });
+  assert.equal(newFirst.qualified, true);
+  assert.equal(newFirst.rank, 1);
+  assert.equal(newFirst.entries[0].playerName, 'Champ');
+
+  // Duplicate submission for the same roundCompletionId is idempotent
+  const dup = evaluateTop10Submission(newFirst.entries, {
+    id: 'id-top-retry',
+    roundCompletionId: 'round-top',
+    playerName: 'Champ',
+    score: 9999,
+    difficulty: 'master',
+    timeSeconds: 95,
+    createdAt: '2026-12-03T01:10:05.000Z',
+  });
+  assert.equal(dup.duplicate, true);
+  assert.equal(dup.rank, 1);
+  assert.equal(dup.entries.length, 10);
+
+  // 3. Migration SQL security invariants & EN/zh-CN parity
+  const lbSql = fs.readFileSync(
+    path.join(REPO_ROOT, 'supabase/migrations/20261203000100_mahjong_leaderboard.sql'),
+    'utf8',
+  );
+  assert.match(lbSql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(lbSql, /mahjong_leaderboard_unique_round UNIQUE \(couple_id, round_completion_id\)/);
+  assert.match(lbSql, /submit_mahjong_leaderboard_score/);
+  assert.match(lbSql, /SET search_path = ''/);
+  assert.match(lbSql, /pg_advisory_xact_lock/);
+
+  assert.equal(en.mahjong.leaderboard.submitButton, 'Submit Score');
+  assert.equal(zhCN.mahjong.leaderboard.submitButton, '提交成绩');
+  assert.ok(en.mahjong.leaderboard.notQualified.includes('Top 10'));
+  assert.ok(zhCN.mahjong.leaderboard.notQualified.includes('前十'));
 });
