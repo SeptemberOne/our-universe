@@ -597,7 +597,22 @@ export function selectMahjongTile(
   );
   const points = scored.breakdown.total;
   const remainingCount = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
-  const nextPairs = remainingCount > 0 ? getAvailablePairs(nextTiles) : [];
+  let resolvedTiles: readonly MahjongBoardTile[] = nextTiles;
+  let resolvedShufflesUsed = state.shufflesUsed;
+  let nextPairs = remainingCount > 0 ? getAvailablePairs(nextTiles) : [];
+
+  if (remainingCount > 0 && nextPairs.length === 0) {
+    const reshuffled = shuffleRemainingMahjongTiles(
+      { ...state, tiles: nextTiles, status: 'playing' },
+      1,
+    );
+    const reshuffledPairs = getAvailablePairs(reshuffled.tiles);
+    if (reshuffledPairs.length > 0) {
+      resolvedTiles = reshuffled.tiles;
+      resolvedShufflesUsed = reshuffled.shufflesUsed;
+      nextPairs = reshuffledPairs;
+    }
+  }
 
   const nextStatus =
     remainingCount === 0 ? 'won' : nextPairs.length === 0 ? 'stuck' : 'playing';
@@ -629,7 +644,7 @@ export function selectMahjongTile(
 
   const nextState: MahjongGameState = {
     ...state,
-    tiles: nextTiles,
+    tiles: resolvedTiles,
     selectedTileId: null,
     currentTurn: nextTurn,
     score: nextPlayerScore,
@@ -642,6 +657,7 @@ export function selectMahjongTile(
     winner: outcomeWinner?.winner ?? null,
     winReason: outcomeWinner?.reason ?? null,
     hintPairIds: null,
+    shufflesUsed: resolvedShufflesUsed,
     undoStack: [
       ...state.undoStack,
       {
@@ -740,6 +756,64 @@ export function shuffleRemainingMahjongTiles(
         hintPairIds: null,
         shufflesUsed: state.shufflesUsed + 1,
       };
+    }
+  }
+
+  // Deterministic fallback: if matching pairs still exist among remaining tiles
+  // and at least 2 free positions exist, swap one matching pair onto free slots
+  // without removing any tiles or awarding any points.
+  const freeTiles = getFreeTiles(state.tiles);
+  if (freeTiles.length >= 2) {
+    const countByGroup = new Map<string, number>();
+    for (const tile of state.tiles) {
+      if (!tile.removed) {
+        countByGroup.set(tile.kind.matchGroup, (countByGroup.get(tile.kind.matchGroup) ?? 0) + 1);
+      }
+    }
+    const targetGroup = Array.from(countByGroup.entries()).find(([, count]) => count >= 2)?.[0];
+    if (targetGroup) {
+      const candidate = [...state.tiles];
+      const targetFreeA = freeTiles[0];
+      const targetFreeB = freeTiles[freeTiles.length - 1];
+      if (targetFreeA && targetFreeB && targetFreeA.id !== targetFreeB.id) {
+        const idxFreeA = candidate.findIndex((t) => t.id === targetFreeA.id);
+        const idxFreeB = candidate.findIndex((t) => t.id === targetFreeB.id);
+        const matchIndices: number[] = [];
+        for (let i = 0; i < candidate.length; i += 1) {
+          const tile = candidate[i];
+          if (tile && !tile.removed && tile.kind.matchGroup === targetGroup) {
+            matchIndices.push(i);
+            if (matchIndices.length === 2) break;
+          }
+        }
+        const [m0, m1] = matchIndices;
+        if (idxFreeA !== -1 && idxFreeB !== -1 && m0 !== undefined && m1 !== undefined) {
+          const swapKind = (idx1: number, idx2: number) => {
+            if (idx1 === idx2) return;
+            const t1 = candidate[idx1];
+            const t2 = candidate[idx2];
+            if (t1 && t2) {
+              candidate[idx1] = { ...t1, kind: t2.kind };
+              candidate[idx2] = { ...t2, kind: t1.kind };
+            }
+          };
+          swapKind(idxFreeA, m0);
+          const secondMatchIdx = m1 === idxFreeA ? m0 : m1;
+          swapKind(idxFreeB, secondMatchIdx);
+
+          if (getAvailablePairs(candidate).length > 0) {
+            return {
+              ...state,
+              tiles: candidate,
+              selectedTileId: null,
+              comboStreak: 0,
+              status: 'playing',
+              hintPairIds: null,
+              shufflesUsed: state.shufflesUsed + 1,
+            };
+          }
+        }
+      }
     }
   }
 
@@ -947,7 +1021,23 @@ export function stepSharedSpiritMove(
     state.discoveredTileIds ?? [],
   );
   const remainingCount = nextTiles.reduce((acc, t) => acc + (t.removed ? 0 : 1), 0);
-  const nextAvailable = remainingCount > 0 ? getAvailablePairs(nextTiles) : [];
+  let resolvedTiles: readonly MahjongBoardTile[] = nextTiles;
+  let resolvedShufflesUsed = state.shufflesUsed;
+  let nextAvailable = remainingCount > 0 ? getAvailablePairs(nextTiles) : [];
+
+  if (remainingCount > 0 && nextAvailable.length === 0) {
+    const reshuffled = shuffleRemainingMahjongTiles(
+      { ...state, tiles: nextTiles, status: 'playing' },
+      1,
+    );
+    const reshuffledPairs = getAvailablePairs(reshuffled.tiles);
+    if (reshuffledPairs.length > 0) {
+      resolvedTiles = reshuffled.tiles;
+      resolvedShufflesUsed = reshuffled.shufflesUsed;
+      nextAvailable = reshuffledPairs;
+    }
+  }
+
   const nextStatus =
     remainingCount === 0 ? 'won' : nextAvailable.length === 0 ? 'stuck' : 'playing';
 
@@ -975,11 +1065,12 @@ export function stepSharedSpiritMove(
 
   const nextState: MahjongGameState = {
     ...state,
-    tiles: nextTiles,
+    tiles: resolvedTiles,
     selectedTileId: null,
     currentTurn: nextStatus === 'playing' ? 'player' : 'spirit',
     discoveredTileIds: scored.nextDiscoveredTileIds,
     hintPairIds: null,
+    shufflesUsed: resolvedShufflesUsed,
     status: nextStatus,
     winner: outcomeWinner?.winner ?? null,
     winReason: outcomeWinner?.reason ?? null,

@@ -823,3 +823,120 @@ test('Mirrored floating score positioning and Top-10 couple leaderboard logic & 
   assert.ok(en.mahjong.leaderboard.notQualified.includes('Top 10'));
   assert.ok(zhCN.mahjong.leaderboard.notQualified.includes('前十'));
 });
+
+test('Mahjong pair detection, blocking rules, deadlock auto-reshuffle, and genuine game-over', () => {
+  const mkKind = (idSuffix, matchGroup) => ({
+    code: `K-${idSuffix}`,
+    category: 'dots',
+    matchGroup,
+    glyph: '●',
+    subLabel: '1',
+    accent: '#FFFFFF',
+    isBonus: false,
+  });
+
+  const baseState = createMahjongGameState({ seed: 7, difficulty: 'clever' });
+
+  // 1. Board with several legal pairs & 4. Blocked on one side vs both sides
+  const rowTiles = [
+    { id: 't1', kind: mkKind('1a', 'g1'), col2: 0, row2: 0, layer: 0, removed: false },
+    { id: 't2', kind: mkKind('2a', 'g2'), col2: 2, row2: 0, layer: 0, removed: false }, // blocked both sides
+    { id: 't3', kind: mkKind('1b', 'g1'), col2: 4, row2: 0, layer: 0, removed: false },
+    { id: 't4', kind: mkKind('2b', 'g2'), col2: 0, row2: 2, layer: 0, removed: false }, // free (blocked on neither side)
+    { id: 't5', kind: mkKind('3a', 'g3'), col2: 4, row2: 2, layer: 0, removed: false },
+    { id: 't6', kind: mkKind('3b', 'g3'), col2: 6, row2: 2, layer: 0, removed: false }, // blocked on left only -> free!
+  ];
+  // Free: t1(g1), t3(g1), t4(g2), t5(g3), t6(g3). Legal pairs: (t1,t3) and (t5,t6) -> 2 pairs.
+  // t2 is blocked on both left (t1) and right (t3), so (t2,t4) is NOT legal.
+  assert.equal(getAvailablePairs(rowTiles).length, 2);
+
+  // 2. Board with exactly one legal pair & 5. Covered matching tiles
+  const coveredBoard = [
+    { id: 'c1', kind: mkKind('1a', 'g1'), col2: 0, row2: 0, layer: 0, removed: false },
+    { id: 'c2', kind: mkKind('1b', 'g1'), col2: 4, row2: 0, layer: 0, removed: false },
+    { id: 'c3', kind: mkKind('2a', 'g2'), col2: 0, row2: 2, layer: 0, removed: false },
+    { id: 'c4', kind: mkKind('2b', 'g2'), col2: 4, row2: 2, layer: 0, removed: false },
+    // Cover c3 and c4 on layer 1 with non-matching tiles
+    { id: 'top1', kind: mkKind('3', 'g3'), col2: 0, row2: 2, layer: 1, removed: false },
+    { id: 'top2', kind: mkKind('4', 'g4'), col2: 4, row2: 2, layer: 1, removed: false },
+  ];
+  const onePair = getAvailablePairs(coveredBoard);
+  assert.equal(onePair.length, 1);
+  assert.deepEqual(
+    [onePair[0].tileA.id, onePair[0].tileB.id].sort(),
+    ['c1', 'c2'],
+  );
+
+  // 3. Deadlocked board with remaining matching pairs auto-reshuffles instead of ending prematurely
+  // Construct 4-in-a-row where (A, B, A, B) has free edges A and B (no legal match),
+  // even though 2 A's and 2 B's remain!
+  // Plus a 2-tile playable pair (C, C) on row 2 that human removes first -> leaving (A, B, A, B) deadlocked!
+  const deadlockAfterMove = {
+    ...baseState,
+    tiles: [
+      { id: 'd1', kind: mkKind('A1', 'gA'), col2: 0, row2: 0, layer: 0, removed: false },
+      { id: 'd2', kind: mkKind('B1', 'gB'), col2: 2, row2: 0, layer: 0, removed: false },
+      { id: 'd3', kind: mkKind('B2', 'gB'), col2: 4, row2: 0, layer: 0, removed: false },
+      { id: 'd4', kind: mkKind('A2', 'gA'), col2: 6, row2: 0, layer: 0, removed: false },
+      // Wait: d1(gA) and d4(gA) WOULD match if both free! So put d1=gA, d2=gA, d3=gB, d4=gB -> free are d1(gA) and d4(gB)!
+      // Let's use that exact (gA, gA, gB, gB) deadlocked row:
+      { id: 'p1', kind: mkKind('C1', 'gC'), col2: 0, row2: 4, layer: 0, removed: false },
+      { id: 'p2', kind: mkKind('C2', 'gC'), col2: 4, row2: 4, layer: 0, removed: false },
+    ],
+  };
+  deadlockAfterMove.tiles[1] = { id: 'd2', kind: mkKind('A2', 'gA'), col2: 2, row2: 0, layer: 0, removed: false };
+  deadlockAfterMove.tiles[2] = { id: 'd3', kind: mkKind('B1', 'gB'), col2: 4, row2: 0, layer: 0, removed: false };
+  deadlockAfterMove.tiles[3] = { id: 'd4', kind: mkKind('B2', 'gB'), col2: 6, row2: 0, layer: 0, removed: false };
+
+  // Human removes (p1, p2); remaining 4 tiles (gA, gA, gB, gB) would deadlock without reshuffle
+  const s1 = selectMahjongTile(deadlockAfterMove, 'p1').state;
+  const afterHumanMatch = selectMahjongTile(s1, 'p2');
+  assert.equal(afterHumanMatch.event, 'matched');
+  assert.equal(afterHumanMatch.state.status, 'playing');
+  assert.equal(afterHumanMatch.state.tiles.filter((t) => !t.removed).length, 4);
+  assert.equal(afterHumanMatch.state.shufflesUsed, 1);
+  assert.ok(getAvailablePairs(afterHumanMatch.state.tiles).length >= 1);
+
+  // 6. AI turn followed by human turn on the reshuffled board
+  assert.equal(afterHumanMatch.state.currentTurn, 'spirit');
+  const spiritMove = selectGardenSpiritMove(afterHumanMatch.state.tiles, 'clever', 1);
+  assert.ok(spiritMove);
+  const afterSpirit = stepSharedSpiritMove(afterHumanMatch.state, spiritMove);
+  assert.equal(afterSpirit.state.currentTurn, 'player');
+  assert.equal(afterSpirit.state.tiles.filter((t) => !t.removed).length, 2);
+
+  // 7. Detection after every pair removal across a full competitive game
+  let sim = createMahjongGameState({ seed: 99, difficulty: 'clever' });
+  let guard = 0;
+  while (sim.status === 'playing' && guard < 200) {
+    guard += 1;
+    if (sim.currentTurn === 'player') {
+      const pairs = getAvailablePairs(sim.tiles);
+      assert.ok(pairs.length > 0);
+      const pick = pairs[0];
+      sim = selectMahjongTile(selectMahjongTile(sim, pick.tileA.id).state, pick.tileB.id).state;
+    } else {
+      const aiPick = selectGardenSpiritMove(sim.tiles, 'clever', guard);
+      assert.ok(aiPick);
+      sim = stepSharedSpiritMove(sim, aiPick).state;
+    }
+  }
+  assert.equal(sim.status, 'won');
+  assert.equal(sim.tiles.filter((t) => !t.removed).length, 0);
+
+  // 8. Genuine game-over state when no matching pairs remain anywhere on the board
+  const unsolvableEnd = {
+    ...baseState,
+    currentTurn: 'player',
+    tiles: [
+      { id: 'u1', kind: mkKind('X1', 'gX'), col2: 0, row2: 0, layer: 0, removed: false },
+      { id: 'u2', kind: mkKind('Y1', 'gY'), col2: 4, row2: 0, layer: 0, removed: false },
+      { id: 'm1', kind: mkKind('Z1', 'gZ'), col2: 0, row2: 4, layer: 0, removed: false },
+      { id: 'm2', kind: mkKind('Z2', 'gZ'), col2: 4, row2: 4, layer: 0, removed: false },
+    ],
+  };
+  const endRes = selectMahjongTile(selectMahjongTile(unsolvableEnd, 'm1').state, 'm2');
+  assert.equal(endRes.event, 'stuck');
+  assert.equal(endRes.state.status, 'stuck');
+  assert.equal(endRes.state.tiles.filter((t) => !t.removed).length, 2);
+});
