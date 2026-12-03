@@ -115,36 +115,30 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
   return (
     <View style={styles.wrapper}>
       <View style={styles.hudRow}>
-        {/* LEFT: Garden Spirit Panel + Left-Side Floating Score */}
-        <Animated.View style={[styles.spiritCard, spiritGlowStyle]}>
+        {/* LEFT: Human Player Panel */}
+        <View style={[styles.playerCard, isPlayerTurn && styles.playerCardActive]}>
           <View style={styles.cardHeader}>
-            <Text style={styles.spiritHeader} numberOfLines={1}>
-              {t('mahjong.hud.spiritScore')}
-            </Text>
-            {isSpiritTurn ? <View style={styles.activeDotSpirit} /> : null}
+            <Text style={styles.playerHeader}>{t('mahjong.hud.yourScore')}</Text>
+            {isPlayerTurn ? <View style={styles.activeDotPlayer} /> : null}
           </View>
-
           <View style={styles.metricsRow}>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>{t('mahjong.hud.scoreLabel')}</Text>
-              <Text style={[styles.metricValue, styles.spiritValue]}>
-                {spiritScore.toLocaleString()}
-              </Text>
+              <Text style={styles.metricValue}>{playerScore.toLocaleString()}</Text>
             </View>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>{t('mahjong.hud.movesLabel')}</Text>
-              <Text style={[styles.metricValue, styles.spiritValue]}>{spiritMoves}</Text>
+              <Text style={styles.metricValue}>{playerMoves}</Text>
             </View>
           </View>
-
-          {spiritLastMove && isSpiritTurn ? (
-            <View style={styles.scoreToastSpirit}>
-              <Text style={styles.scoreToastSpiritText} numberOfLines={1}>
-                {formatScoreToast(spiritLastMove, t)}
+          {playerLastMove && isPlayerTurn ? (
+            <View style={styles.scoreToastPlayer}>
+              <Text style={styles.scoreToastText} numberOfLines={1}>
+                {formatScoreToast(playerLastMove, t)}
               </Text>
             </View>
           ) : null}
-        </Animated.View>
+        </View>
 
         {/* CENTER: Shared Board Status (Turn + Shared Tiles Left + Lead + Timer) */}
         <View style={styles.centerColumn}>
@@ -184,30 +178,36 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
           </View>
         </View>
 
-        {/* RIGHT: Human Player Panel + Right-Side Floating Score */}
-        <View style={[styles.playerCard, isPlayerTurn && styles.playerCardActive]}>
+        {/* RIGHT: Garden Spirit Panel */}
+        <Animated.View style={[styles.spiritCard, spiritGlowStyle]}>
           <View style={styles.cardHeader}>
-            <Text style={styles.playerHeader}>{t('mahjong.hud.yourScore')}</Text>
-            {isPlayerTurn ? <View style={styles.activeDotPlayer} /> : null}
+            <Text style={styles.spiritHeader} numberOfLines={1}>
+              {t('mahjong.hud.spiritScore')}
+            </Text>
+            {isSpiritTurn ? <View style={styles.activeDotSpirit} /> : null}
           </View>
+
           <View style={styles.metricsRow}>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>{t('mahjong.hud.scoreLabel')}</Text>
-              <Text style={styles.metricValue}>{playerScore.toLocaleString()}</Text>
+              <Text style={[styles.metricValue, styles.spiritValue]}>
+                {spiritScore.toLocaleString()}
+              </Text>
             </View>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>{t('mahjong.hud.movesLabel')}</Text>
-              <Text style={styles.metricValue}>{playerMoves}</Text>
+              <Text style={[styles.metricValue, styles.spiritValue]}>{spiritMoves}</Text>
             </View>
           </View>
-          {playerLastMove && isPlayerTurn ? (
-            <View style={styles.scoreToastPlayer}>
-              <Text style={styles.scoreToastText} numberOfLines={1}>
-                {formatScoreToast(playerLastMove, t)}
+
+          {spiritLastMove && isSpiritTurn ? (
+            <View style={styles.scoreToastSpirit}>
+              <Text style={styles.scoreToastSpiritText} numberOfLines={1}>
+                {formatScoreToast(spiritLastMove, t)}
               </Text>
             </View>
           ) : null}
-        </View>
+        </Animated.View>
       </View>
 
       {showInfo ? (
