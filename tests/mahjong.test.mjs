@@ -722,8 +722,9 @@ test('Mirrored floating score positioning and Top-10 couple leaderboard logic & 
     path.join(REPO_ROOT, 'src/features/mahjong/MahjongBoard.tsx'),
     'utf8',
   );
-  assert.match(floatingSrc, /spiritAnchor:\s*\{[^}]*left:\s*4/);
-  assert.match(floatingSrc, /playerAnchor:\s*\{[^}]*right:\s*4/);
+  assert.match(floatingSrc, /stageHeight \* 0\.46/);
+  assert.match(floatingSrc, /left:\s*sideOffset/);
+  assert.match(floatingSrc, /right:\s*sideOffset/);
   assert.doesNotMatch(boardSrc, /MahjongFloatingScore/);
 
   // 2. Top-10 leaderboard ranking, new #1, lower qualifying score, cutoff, and duplicate prevention

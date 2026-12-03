@@ -21,6 +21,7 @@ import { useCouple } from '@/features/couple/CoupleContext';
 import { claimGameStarReward } from '@/features/dreamGarden/dreamGardenService';
 import type { StarRewardBannerState } from '@/features/dreamGarden/StarRewardBanner';
 import { MahjongBoard } from '@/features/mahjong/MahjongBoard';
+import { MahjongFloatingScore } from '@/features/mahjong/MahjongFloatingScore';
 import {
   getSpiritTurnDurations,
   type MahjongTurnPhase,
@@ -905,11 +906,9 @@ export default function MahjongScreen() {
               playerScore={game.score}
               playerMoves={game.moves}
               playerLastMove={game.lastMoveBreakdown}
-              playerScoreEventId={playerScoreEventId}
               spiritScore={game.spirit.score}
               spiritMoves={game.spirit.moves}
               spiritLastMove={game.spirit.lastMoveBreakdown}
-              spiritScoreEventId={spiritScoreEventId}
               sharedRemaining={remainingTiles}
               elapsedSeconds={elapsedSeconds}
               turnPhase={effectiveTurnPhase}
@@ -991,6 +990,26 @@ export default function MahjongScreen() {
               onSelectTile={handleSelectTile}
             />
           </View>
+
+          {isStandard && game.spirit.lastMoveBreakdown && spiritScoreEventId > 0 ? (
+            <MahjongFloatingScore
+              eventId={spiritScoreEventId}
+              breakdown={game.spirit.lastMoveBreakdown}
+              tone="spirit"
+              stageHeight={stageHeight}
+              isNarrow={isNarrow}
+            />
+          ) : null}
+
+          {isStandard && game.lastMoveBreakdown && playerScoreEventId > 0 ? (
+            <MahjongFloatingScore
+              eventId={playerScoreEventId}
+              breakdown={game.lastMoveBreakdown}
+              tone="player"
+              stageHeight={stageHeight}
+              isNarrow={isNarrow}
+            />
+          ) : null}
 
           {isPaused ? (
             <View style={styles.pauseOverlay}>

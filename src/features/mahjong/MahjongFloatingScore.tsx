@@ -18,17 +18,21 @@ export interface MahjongFloatingScoreProps {
   readonly eventId: number;
   readonly breakdown: MahjongMoveScoreBreakdown;
   readonly tone?: 'player' | 'spirit';
+  readonly stageHeight?: number;
+  readonly isNarrow?: boolean;
 }
 
 /**
- * Animated floating score popup (+100, +150, +175, etc.) positioned on the
- * left for Garden Spirit and on the right for the human player, floating
- * upward without covering the central Mahjong board.
+ * Animated floating score popup (+100, +150, +175, etc.) originating near the
+ * vertical midpoint of the Mahjong board stage on the left (Garden Spirit) or
+ * right (human player) side and floating upward without obscuring the board.
  */
 export const MahjongFloatingScore = memo(function MahjongFloatingScore({
   eventId,
   breakdown,
   tone = 'player',
+  stageHeight = 0,
+  isNarrow = false,
 }: MahjongFloatingScoreProps) {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion() ?? false;
@@ -84,7 +88,12 @@ export const MahjongFloatingScore = memo(function MahjongFloatingScore({
     bonusParts.push(t('mahjong.scoring.finalBonus', { pts: breakdown.finalPairBonus }));
   }
 
-  const sideStyle = tone === 'spirit' ? styles.spiritAnchor : styles.playerAnchor;
+  const topOrigin = stageHeight > 0 ? Math.round(stageHeight * 0.46) : '46%';
+  const sideOffset = isNarrow ? 6 : 16;
+  const sideStyle =
+    tone === 'spirit'
+      ? { left: sideOffset, top: topOrigin }
+      : { right: sideOffset, top: topOrigin };
 
   return (
     <Animated.View
@@ -132,14 +141,6 @@ const styles = StyleSheet.create({
   spiritBg: {
     backgroundColor: 'rgba(12, 34, 30, 0.94)',
     borderColor: '#7ADEC2',
-  },
-  spiritAnchor: {
-    left: 4,
-    top: -4,
-  },
-  playerAnchor: {
-    right: 4,
-    top: -4,
   },
   totalText: {
     fontFamily: fonts.serif,

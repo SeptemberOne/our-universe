@@ -14,7 +14,6 @@ import Animated, {
 import { colors, fonts, radius, spacing } from '@/theme/tokens';
 
 import type { MahjongTurnPhase } from './mahjongCompanion';
-import { MahjongFloatingScore } from './MahjongFloatingScore';
 import { formatMahjongDuration } from './MahjongVictoryModal';
 import type { MahjongMoveScoreBreakdown } from './types';
 
@@ -22,11 +21,9 @@ export interface MahjongScoreboardHudProps {
   readonly playerScore: number;
   readonly playerMoves: number;
   readonly playerLastMove: MahjongMoveScoreBreakdown | null;
-  readonly playerScoreEventId?: number;
   readonly spiritScore: number;
   readonly spiritMoves: number;
   readonly spiritLastMove: MahjongMoveScoreBreakdown | null;
-  readonly spiritScoreEventId?: number;
   readonly sharedRemaining: number;
   readonly elapsedSeconds: number;
   readonly turnPhase: MahjongTurnPhase;
@@ -59,11 +56,9 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
   playerScore,
   playerMoves,
   playerLastMove,
-  playerScoreEventId = 0,
   spiritScore,
   spiritMoves,
   spiritLastMove,
-  spiritScoreEventId = 0,
   sharedRemaining,
   elapsedSeconds,
   turnPhase,
@@ -214,22 +209,6 @@ export const MahjongScoreboardHud = memo(function MahjongScoreboardHud({
           ) : null}
         </View>
       </View>
-
-      {spiritLastMove && spiritScoreEventId > 0 ? (
-        <MahjongFloatingScore
-          eventId={spiritScoreEventId}
-          breakdown={spiritLastMove}
-          tone="spirit"
-        />
-      ) : null}
-
-      {playerLastMove && playerScoreEventId > 0 ? (
-        <MahjongFloatingScore
-          eventId={playerScoreEventId}
-          breakdown={playerLastMove}
-          tone="player"
-        />
-      ) : null}
 
       {showInfo ? (
         <View style={styles.tooltipCard}>
