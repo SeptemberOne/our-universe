@@ -1,4 +1,4 @@
-import { ScrollViewStyleReset } from 'expo-router/html';
+import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
 import type { PropsWithChildren } from 'react';
 
 const SERVICE_WORKER_REGISTER_SCRIPT = `
@@ -10,8 +10,10 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 `;
 
 export default function RootHtml({ children }: PropsWithChildren) {
+  const { bodyAttributes, bodyNodes, htmlAttributes, headNodes } = useServerDocumentContext();
+
   return (
-    <html lang="en">
+    <html lang="en" {...htmlAttributes}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
@@ -28,9 +30,11 @@ export default function RootHtml({ children }: PropsWithChildren) {
         <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
         <ScrollViewStyleReset />
         <style>{`html, body { background-color: #070B1A; }`}</style>
+        {headNodes}
       </head>
-      <body>
+      <body {...bodyAttributes}>
         {children}
+        {bodyNodes}
         <script dangerouslySetInnerHTML={{ __html: SERVICE_WORKER_REGISTER_SCRIPT }} />
       </body>
     </html>
