@@ -225,11 +225,11 @@ export const zhCN: TranslationSchema = {
       submit: '创建双人空间',
     },
     joinForm: {
-      heading: '已有邀请口令？',
+      heading: '使用邀请口令加入',
       body: '粘贴另一半分享给你的私密邀请口令以完成连接。',
       tokenLabel: '邀请口令',
       tokenPlaceholder: '粘贴私密邀请口令',
-      submit: '加入双人空间',
+      submit: '接受邀请',
     },
     members: {
       heading: '空间成员',
@@ -259,6 +259,7 @@ export const zhCN: TranslationSchema = {
       generatedSuccess: '已生成新的邀请口令。',
       revokedSuccess: '邀请已撤销。',
       joinedSuccess: '连接成功！你们的两个账号现已绑定同一空间。',
+      enterUniverse: '进入我们的宇宙',
       sharedSuccess: '邀请口令已分享。',
       copiedSuccess: '邀请口令已复制到剪贴板。',
       shareFailed: '无法自动分享或复制口令，请手动选中并复制。',

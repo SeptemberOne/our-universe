@@ -224,11 +224,11 @@ export const en = {
       submit: 'Create Couple Space',
     },
     joinForm: {
-      heading: 'Have an invitation token?',
+      heading: 'Join with an invitation token',
       body: 'Paste the private token shared by your partner to link your accounts.',
       tokenLabel: 'Invitation token',
       tokenPlaceholder: 'Paste private invite token',
-      submit: 'Join Couple Space',
+      submit: 'Accept Invitation',
     },
     members: {
       heading: 'LINKED MEMBERS',
@@ -258,6 +258,7 @@ export const en = {
       generatedSuccess: 'Invitation token generated.',
       revokedSuccess: 'Invitation revoked.',
       joinedSuccess: 'Welcome! Your two accounts are now linked.',
+      enterUniverse: 'Enter Our Universe',
       sharedSuccess: 'Invitation shared.',
       copiedSuccess: 'Invitation token copied to clipboard.',
       shareFailed: 'Could not share or copy the token automatically. Please select and copy it manually.',

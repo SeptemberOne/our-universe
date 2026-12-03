@@ -389,6 +389,15 @@ export default function CoupleSpaceScreen() {
               {actionSuccess ? (
                 <View style={styles.successBanner} accessibilityLiveRegion="polite">
                   <Text style={styles.successText}>{actionSuccess}</Text>
+                  {actionSuccess === t('couple.invitation.joinedSuccess') && canNavigateHome ? (
+                    <View style={styles.enterAction}>
+                      <CelestialButton
+                        label={t('couple.invitation.enterUniverse')}
+                        onPress={handleBackHome}
+                        variant="primary"
+                      />
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -826,5 +835,8 @@ const styles = StyleSheet.create({
   successText: {
     ...typography.caption,
     color: colors.text.accent,
+  },
+  enterAction: {
+    marginTop: spacing.sm,
   },
 });
