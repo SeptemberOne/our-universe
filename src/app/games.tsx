@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialCard } from '@/components/CelestialCard';
+import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
 import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { GAME_STAR_REWARDS } from '@/features/dreamGarden/dreamGardenLogic';
 import type { RewardGameType } from '@/features/dreamGarden/types';
@@ -60,7 +60,7 @@ export default function GamesHubScreen() {
 
   return (
     <View style={styles.root}>
-      <CelestialBackdrop />
+      <HomeCelestialBackdrop />
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
