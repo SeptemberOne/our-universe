@@ -20,7 +20,7 @@
       "env": {
         "EXPO_PUBLIC_BACKEND_PROVIDER": "cloudflare",
         "EXPO_PUBLIC_CLOUDFLARE_API_URL": "https://our-universe-api-staging.valve-database.workers.dev",
-        "EXPO_PUBLIC_TRANSLATION_API_URL": "https://our-universe-1vq.pages.dev"
+        "EXPO_PUBLIC_TRANSLATION_API_URL": "https://preview-cloudflare.our-universe-1vq.pages.dev"
       }
     },
     "production": {
