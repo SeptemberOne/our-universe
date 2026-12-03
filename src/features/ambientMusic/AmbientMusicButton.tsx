@@ -15,7 +15,7 @@ import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { useAmbientMusic } from './AmbientMusicContext';
 import { colors } from '@/theme/tokens';
 
-export function AmbientMusicButton() {
+export function AmbientMusicButton({ compact = false }: { compact?: boolean } = {}) {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion() ?? false;
   const { visualState, toggleMusic } = useAmbientMusic();
@@ -77,13 +77,16 @@ export function AmbientMusicButton() {
       ? '#E5DAF9'
       : '#A4A2BF';
 
+  const iconSize = compact ? 17 : 20;
+
   return (
-    <View style={styles.buttonAnchor}>
+    <View style={[styles.buttonAnchor, compact && styles.buttonAnchorCompact]}>
       {isActive || isPendingTap ? (
         <Animated.View
           pointerEvents="none"
           style={[
             styles.activeHalo,
+            compact && styles.activeHaloCompact,
             isActive ? styles.activeHaloPlaying : styles.activeHaloPending,
             animatedHaloStyle,
           ]}
@@ -100,6 +103,7 @@ export function AmbientMusicButton() {
         testID="ambient-music-toggle"
         style={({ pressed }) => [
           styles.button,
+          compact && styles.buttonCompact,
           isActive
             ? styles.buttonPlaying
             : isPendingTap
@@ -108,7 +112,7 @@ export function AmbientMusicButton() {
           pressed && styles.buttonPressed,
         ]}
       >
-        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" aria-hidden>
+        <Svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" aria-hidden>
           <Path
             d="M9.5 16.5V6.6C9.5 6.08 9.86 5.63 10.36 5.51L17.9 3.7C18.54 3.55 19.15 4.04 19.15 4.7V14.7"
             stroke={noteStrokeColor}
@@ -176,11 +180,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  buttonAnchorCompact: {
+    width: 30,
+    height: 30,
+  },
   activeHalo: {
     position: 'absolute',
     width: 42,
     height: 42,
     borderRadius: 21,
+  },
+  activeHaloCompact: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
   },
   activeHaloPlaying: {
     backgroundColor: 'rgba(232, 214, 174, 0.14)',
@@ -207,6 +220,11 @@ const styles = StyleSheet.create({
           transitionDuration: '180ms',
         } as Record<string, unknown>)
       : null),
+  },
+  buttonCompact: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
   },
   buttonPlaying: {
     backgroundColor: 'rgba(22, 28, 56, 0.82)',

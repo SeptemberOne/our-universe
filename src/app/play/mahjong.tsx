@@ -37,7 +37,6 @@ import {
 import { MahjongLeaderboardModal } from '@/features/mahjong/MahjongLeaderboardModal';
 import { MahjongScoreboardHud } from '@/features/mahjong/MahjongScoreboardHud';
 import {
-  fetchMahjongStats,
   fetchMahjongTutorialCompleted,
   recordMahjongStatsResult,
   saveMahjongTutorialCompleted,
@@ -65,14 +64,10 @@ import {
   stepSharedSpiritMove,
   undoMahjongMove,
 } from '@/features/mahjong/mahjongEngine';
-import {
-  formatMahjongDuration,
-  MahjongVictoryModal,
-} from '@/features/mahjong/MahjongVictoryModal';
+import { MahjongVictoryModal } from '@/features/mahjong/MahjongVictoryModal';
 import type {
   MahjongDifficulty,
   MahjongGameState,
-  MahjongStatsRecord,
 } from '@/features/mahjong/types';
 import { colors, fonts, layout, radius, spacing } from '@/theme/tokens';
 
@@ -122,7 +117,6 @@ export default function MahjongScreen() {
   );
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [rewardState, setRewardState] = useState<StarRewardBannerState>({ status: 'idle' });
-  const [stats, setStats] = useState<MahjongStatsRecord | null>(null);
   const [stageHeight, setStageHeight] = useState(0);
 
   const claimedRoundRef = useRef<number | null>(null);
@@ -265,11 +259,6 @@ export default function MahjongScreen() {
 
   useEffect(() => {
     let active = true;
-    void fetchMahjongStats(user?.id ?? null).then((loaded) => {
-      if (active) {
-        setStats(loaded);
-      }
-    });
     void fetchMahjongTutorialCompleted(user?.id ?? null).then((completed) => {
       if (!active) {
         return;
@@ -471,8 +460,6 @@ export default function MahjongScreen() {
         difficulty,
         botScore: game.spirit.score,
         botCompleted: game.winner === 'spirit',
-      }).then((updated) => {
-        setStats(updated);
       });
     }
   }, [
@@ -810,10 +797,6 @@ export default function MahjongScreen() {
         ? 'compared'
         : 'stuck';
   const showPracticeWon = isPractice && game.status === 'won';
-  const winRatePct =
-    stats && stats.gamesPlayed > 0
-      ? Math.round((stats.gamesCompleted / stats.gamesPlayed) * 100)
-      : 0;
 
   return (
     <View style={styles.root}>
@@ -823,7 +806,7 @@ export default function MahjongScreen() {
         edges={['top', 'bottom']}
         onLayout={handleSafeLayout}
       >
-        {/* Top Bar: Back | How to Play | Music On/Off | Gentle / Clever / Master */}
+        {/* Top Bar: Back | How to Play | Top 10 | Gentle / Clever / Master | Music On/Off */}
         <View style={[styles.topBar, isNarrow && styles.topBarNarrow]}>
           <Pressable
             onPress={handleReturnMenu}
@@ -846,6 +829,7 @@ export default function MahjongScreen() {
               setHowToPlayVisible(true);
             }}
             accessibilityRole="button"
+            accessibilityLabel={t('mahjong.controls.howToPlay')}
             style={({ pressed }) => [
               styles.howToPlayPill,
               isNarrow && styles.howToPlayPillNarrow,
@@ -857,7 +841,20 @@ export default function MahjongScreen() {
             </Text>
           </Pressable>
 
-          <AmbientMusicButton />
+          <Pressable
+            onPress={handleOpenLeaderboard}
+            accessibilityRole="button"
+            accessibilityLabel={t('mahjong.leaderboard.button')}
+            style={({ pressed }) => [
+              styles.topTenPill,
+              isNarrow && styles.topTenPillNarrow,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={[styles.topTenText, isNarrow && styles.topTenTextNarrow]} numberOfLines={1}>
+              ★ {t('mahjong.leaderboard.button')}
+            </Text>
+          </Pressable>
 
           {isStandard ? (
             <View style={[styles.difficultyRow, isNarrow && styles.difficultyRowNarrow]}>
@@ -897,6 +894,8 @@ export default function MahjongScreen() {
               </Text>
             </View>
           )}
+
+          <AmbientMusicButton compact={isNarrow} />
         </View>
 
         {/* Clearly Labelled Scoreboard HUD or Tutorial / Practice Control Strip */}
@@ -1113,36 +1112,6 @@ export default function MahjongScreen() {
             </Pressable>
           )}
         </View>
-
-        {/* Compact Persistent Statistics & Leaderboard Strip (Standard mode only) */}
-        {isStandard ? (
-          <View style={styles.bottomMetaRow}>
-            {stats ? (
-              <View style={styles.statsStrip}>
-                <Text style={styles.statsStripText} numberOfLines={1}>
-                  {t('mahjong.stats.summary', {
-                    played: stats.gamesPlayed,
-                    winRate: winRatePct,
-                    bestTime:
-                      stats.bestTimeSeconds !== null
-                        ? formatMahjongDuration(stats.bestTimeSeconds)
-                        : '—',
-                    highScore: stats.highestScore,
-                  })}
-                </Text>
-              </View>
-            ) : null}
-            <Pressable
-              onPress={handleOpenLeaderboard}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.leaderboardPill, pressed && styles.pressed]}
-            >
-              <Text style={styles.leaderboardPillText} numberOfLines={1}>
-                ★ {t('mahjong.leaderboard.button')}
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
       </SafeAreaView>
 
       <MahjongHowToPlayModal
@@ -1218,12 +1187,14 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 960,
     flexDirection: 'row',
+    flexWrap: 'nowrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
   },
   topBarNarrow: {
     gap: 3,
+    paddingHorizontal: 2,
   },
   howToPlayPill: {
     minHeight: 36,
@@ -1234,10 +1205,11 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(247, 208, 138, 0.5)',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 1,
   },
   howToPlayPillNarrow: {
-    minHeight: 30,
-    paddingHorizontal: 7,
+    minHeight: 28,
+    paddingHorizontal: 5,
   },
   howToPlayText: {
     fontFamily: fonts.sans,
@@ -1246,7 +1218,31 @@ const styles = StyleSheet.create({
     color: '#F7D08A',
   },
   howToPlayTextNarrow: {
-    fontSize: 11,
+    fontSize: 10,
+  },
+  topTenPill: {
+    minHeight: 36,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 1,
+  },
+  topTenPillNarrow: {
+    minHeight: 28,
+    paddingHorizontal: 5,
+  },
+  topTenText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#F7D08A',
+  },
+  topTenTextNarrow: {
+    fontSize: 10,
   },
   modeBadge: {
     paddingHorizontal: spacing.md,
@@ -1350,8 +1346,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pillButtonNarrow: {
-    minHeight: 30,
-    paddingHorizontal: 7,
+    minHeight: 28,
+    paddingHorizontal: 5,
+    flexShrink: 1,
   },
   pillText: {
     fontFamily: fonts.sans,
@@ -1360,7 +1357,7 @@ const styles = StyleSheet.create({
     color: '#EAF7F0',
   },
   pillTextNarrow: {
-    fontSize: 11.5,
+    fontSize: 10,
   },
   difficultyRow: {
     flexDirection: 'row',
@@ -1371,9 +1368,10 @@ const styles = StyleSheet.create({
     padding: 3,
     borderWidth: 1,
     borderColor: 'rgba(130, 198, 168, 0.24)',
+    flexShrink: 1,
   },
   difficultyRowNarrow: {
-    gap: 2,
+    gap: 1,
     padding: 2,
   },
   diffChip: {
@@ -1382,7 +1380,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   diffChipNarrow: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 4,
   },
   diffChipActive: {
@@ -1395,7 +1393,7 @@ const styles = StyleSheet.create({
     color: 'rgba(204, 228, 216, 0.78)',
   },
   diffChipTextNarrow: {
-    fontSize: 10.5,
+    fontSize: 10,
   },
   diffChipTextActive: {
     color: '#FFFDF5',
@@ -1536,44 +1534,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     color: '#EAF7F0',
-  },
-  bottomMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    maxWidth: '100%',
-    paddingHorizontal: 4,
-  },
-  statsStrip: {
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(8, 18, 22, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(128, 206, 176, 0.18)',
-    flexShrink: 1,
-  },
-  statsStripText: {
-    fontFamily: fonts.sans,
-    fontSize: 10.5,
-    color: 'rgba(202, 224, 214, 0.84)',
-    textAlign: 'center',
-  },
-  leaderboardPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(247, 208, 138, 0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(247, 208, 138, 0.45)',
-    flexShrink: 0,
-  },
-  leaderboardPillText: {
-    fontFamily: fonts.sans,
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#F7D08A',
   },
   disabledBtn: {
     opacity: 0.4,
