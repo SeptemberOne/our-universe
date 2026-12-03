@@ -1,3 +1,5 @@
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 import {
   createLetterStarRewardClaimer,
@@ -9,6 +11,7 @@ import {
   parseLetterStarRewardResponse,
   type LoveLetterRepository,
   type LoveLetterResult,
+  type LoveLetterRow,
 } from './loveLetterLogic';
 import type {
   LetterStarRewardClaimOutcome,
@@ -20,7 +23,66 @@ import type {
 const LOVE_LETTER_COLUMNS =
   'id, couple_id, author_id, title, body, letter_type, open_when_category, reward_mode, created_at, updated_at';
 
+function createCloudflareLoveLetterRepository(): LoveLetterRepository {
+  return {
+    async listByCouple() {
+      const res = await cloudflareApiRequest<{ letters: LoveLetterRow[] }>('/api/letters');
+      if (!res.ok || !res.data) {
+        return { ok: false, errorKey: mapLoveLetterErrorToKey(res.errorMessage ?? undefined) };
+      }
+      return { ok: true, rows: res.data.letters };
+    },
+    async insertLetter(input) {
+      const res = await cloudflareApiRequest<{ letter: LoveLetterRow }>('/api/letters', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: input.title,
+          body: input.body,
+          letterType: input.letterType,
+          openWhenCategory: input.openWhenCategory,
+        }),
+      });
+      if (!res.ok || !res.data?.letter) {
+        return { ok: false, errorKey: mapLoveLetterErrorToKey(res.errorMessage ?? undefined) };
+      }
+      return { ok: true, row: res.data.letter };
+    },
+    async updateLetter(input) {
+      const res = await cloudflareApiRequest<{ letter: LoveLetterRow }>(
+        `/api/letters/${encodeURIComponent(input.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            title: input.title,
+            body: input.body,
+            letterType: input.letterType,
+            openWhenCategory: input.openWhenCategory,
+          }),
+        },
+      );
+      if (!res.ok || !res.data?.letter) {
+        return { ok: false, errorKey: mapLoveLetterErrorToKey(res.errorMessage ?? undefined) };
+      }
+      return { ok: true, row: res.data.letter };
+    },
+    async deleteLetter(input) {
+      const res = await cloudflareApiRequest(`/api/letters/${encodeURIComponent(input.id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        return { ok: false, errorKey: mapLoveLetterErrorToKey(res.errorMessage ?? undefined) };
+      }
+      return { ok: true };
+    },
+  };
+}
+
 function createSupabaseLoveLetterRepository(): LoveLetterRepository | null {
+  if (isCloudflareBackendEnabled()) {
+    return createCloudflareLoveLetterRepository();
+  }
   const client = getSupabaseClient();
   if (!client) {
     return null;
@@ -192,6 +254,21 @@ export const claimLetterStarReward = createLetterStarRewardClaimer(
     letterId: string,
     trigger: LoveLetterRewardTrigger,
   ): Promise<LoveLetterResult<LetterStarRewardClaimOutcome>> => {
+    if (isCloudflareBackendEnabled()) {
+      const res = await cloudflareApiRequest<LetterStarRewardClaimOutcome>(
+        `/api/letters/${encodeURIComponent(letterId)}/claim-reward`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ trigger }),
+        },
+      );
+      if (!res.ok || !res.data) {
+        return { ok: false, errorKey: mapLoveLetterErrorToKey(res.errorMessage ?? undefined) };
+      }
+      return { ok: true, data: res.data };
+    }
+
     const client = getSupabaseClient();
     if (!client) {
       return { ok: false, errorKey: 'notConfigured' };

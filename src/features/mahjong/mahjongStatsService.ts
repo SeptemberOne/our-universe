@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 
 import type { MahjongDifficulty, MahjongStatsRecord } from './types';
@@ -70,6 +72,13 @@ function normalizeStatsRecord(raw: unknown): MahjongStatsRecord | null {
 }
 
 export async function fetchMahjongStats(userId: string | null): Promise<MahjongStatsRecord> {
+  if (isCloudflareBackendEnabled() && userId) {
+    const res = await cloudflareApiRequest<{ stats: MahjongStatsRecord }>('/api/mahjong/stats');
+    if (res.ok && res.data?.stats) {
+      return res.data.stats;
+    }
+  }
+
   const client = getSupabaseClient();
   if (client && userId && !mahjongStatsSchemaUnavailable) {
     try {
@@ -134,6 +143,25 @@ export async function recordMahjongStatsResult(input: {
   readonly botScore: number;
   readonly botCompleted: boolean;
 }): Promise<MahjongStatsRecord> {
+  if (isCloudflareBackendEnabled() && input.userId) {
+    const res = await cloudflareApiRequest<MahjongStatsRecord>('/api/mahjong/stats', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        completed: input.completed,
+        beatSpirit: input.beatSpirit,
+        timeSeconds: input.timeSeconds,
+        score: input.score,
+        difficulty: input.difficulty,
+        botScore: input.botScore,
+        botCompleted: input.botCompleted,
+      }),
+    });
+    if (res.ok && res.data) {
+      return res.data;
+    }
+  }
+
   const client = getSupabaseClient();
   if (client && input.userId) {
     try {
@@ -182,6 +210,15 @@ export async function recordMahjongStatsResult(input: {
 }
 
 export async function fetchMahjongTutorialCompleted(userId: string | null): Promise<boolean> {
+  if (isCloudflareBackendEnabled() && userId) {
+    const res = await cloudflareApiRequest<{ stats: MahjongStatsRecord & { tutorialCompleted?: boolean } }>(
+      '/api/mahjong/stats',
+    );
+    if (res.ok && typeof res.data?.stats?.tutorialCompleted === 'boolean') {
+      return res.data.stats.tutorialCompleted;
+    }
+  }
+
   const client = getSupabaseClient();
   if (client && userId) {
     try {
@@ -215,6 +252,15 @@ export async function saveMahjongTutorialCompleted(
     await AsyncStorage.setItem(getLocalTutorialKey(userId), completed ? 'true' : 'false');
   } catch {
     // Ignore local storage errors.
+  }
+
+  if (isCloudflareBackendEnabled() && userId) {
+    await cloudflareApiRequest('/api/mahjong/tutorial', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ completed }),
+    });
+    return;
   }
 
   const client = getSupabaseClient();

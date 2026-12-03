@@ -1,0 +1,22 @@
+name = "our-universe-api-staging"
+main = "dist/worker.js"
+no_bundle = true
+compatibility_date = "2026-10-19"
+
+rules = [
+  { type = "ESModule", globs = ["**/*.js"], fallthrough = true }
+]
+
+[vars]
+PBKDF2_ITERATIONS = "100000"
+ALLOWED_ORIGINS = "https://our-universe-1vq.pages.dev,http://localhost:8081"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "our-universe-staging-db"
+database_id = "62e666c1-990d-45ac-8ecd-af4bb168c2fa"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PHOTOS_BUCKET"
+bucket_name = "our-universe-staging-photos"

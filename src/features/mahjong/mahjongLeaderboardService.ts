@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 
 import {
@@ -107,6 +109,19 @@ async function readLocalLeaderboard(): Promise<MahjongLeaderboardEntry[]> {
 export async function fetchMahjongLeaderboard(
   userId: string | null,
 ): Promise<LeaderboardServiceResult<readonly MahjongLeaderboardEntry[]>> {
+  if (isCloudflareBackendEnabled() && userId) {
+    const res = await cloudflareApiRequest<{ entries: unknown[] }>('/api/mahjong/leaderboard');
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: 'unknown' };
+    }
+    const entries: MahjongLeaderboardEntry[] = [];
+    for (const row of res.data.entries) {
+      const normalized = normalizeEntry(row);
+      if (normalized) entries.push(normalized);
+    }
+    return { ok: true, data: sortLeaderboardEntries(entries) };
+  }
+
   const client = getSupabaseClient();
   if (client && userId) {
     const { data, error } = await client
@@ -152,6 +167,42 @@ export async function submitMahjongLeaderboardScore(input: {
   const cleanName = sanitizeLeaderboardPlayerName(input.playerName);
   if (cleanName.length === 0) {
     return { ok: false, errorKey: 'invalidName' };
+  }
+
+  if (isCloudflareBackendEnabled() && input.userId) {
+    const res = await cloudflareApiRequest<{
+      qualified: boolean;
+      duplicate: boolean;
+      rank: number | null;
+      entries: unknown[];
+    }>('/api/mahjong/leaderboard', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        roundCompletionId: input.roundCompletionId,
+        playerName: cleanName,
+        score: Math.max(0, Math.floor(input.score)),
+        difficulty: input.difficulty,
+        timeSeconds: Math.max(0, Math.floor(input.timeSeconds)),
+      }),
+    });
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: 'unknown' };
+    }
+    const entries: MahjongLeaderboardEntry[] = [];
+    for (const row of res.data.entries) {
+      const normalized = normalizeEntry(row);
+      if (normalized) entries.push(normalized);
+    }
+    return {
+      ok: true,
+      data: {
+        qualified: Boolean(res.data.qualified),
+        duplicate: Boolean(res.data.duplicate),
+        rank: typeof res.data.rank === 'number' ? res.data.rank : null,
+        entries: sortLeaderboardEntries(entries),
+      },
+    };
   }
 
   const client = getSupabaseClient();

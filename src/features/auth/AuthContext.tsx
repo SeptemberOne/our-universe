@@ -12,6 +12,7 @@ import {
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 
 import type { PreferredLanguage } from '@/features/couple/types';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient, getSupabaseConfigStatus, type SupabaseConfigResult } from '@/lib/supabase';
 import {
   getInitialSession,
@@ -57,7 +58,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { readonly children: ReactNode }) {
   const configStatus = useMemo(() => getSupabaseConfigStatus(), []);
-  const isConfigured = configStatus.isConfigured;
+  const isConfigured = isCloudflareBackendEnabled() || configStatus.isConfigured;
 
   const [authState, setAuthState] = useState<AuthHydrationState<Session>>(() =>
     createInitialAuthState<Session>(isConfigured),

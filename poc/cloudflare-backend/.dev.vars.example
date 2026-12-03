@@ -1,0 +1,4 @@
+# Local development secrets for Wrangler (copy to .dev.vars; never commit .dev.vars)
+AUTH_SIGNING_SECRET=replace-with-local-dev-random-hex-secret-at-least-32-bytes
+PHOTO_URL_SIGNING_SECRET=replace-with-local-dev-photo-hmac-secret-at-least-32-bytes
+PBKDF2_ITERATIONS=10000

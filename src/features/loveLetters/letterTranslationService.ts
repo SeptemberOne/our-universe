@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 import {
   createTranslationRequestDeduplicator,
@@ -71,15 +73,37 @@ export async function getCachedLetterTranslation(input: {
   | { readonly ok: true; readonly translation: LoveLetterTranslationRecord | null }
   | { readonly ok: false; readonly errorKey: LoveLetterTranslationErrorKey }
 > {
-  const client = getSupabaseClient();
-  if (!client) {
-    return { ok: false, errorKey: 'notConfigured' };
-  }
-
   const cleanLetterId = input.letterId.trim().toLowerCase();
   const cleanCoupleId = input.coupleId.trim().toLowerCase();
   if (!isValidTranslationUuid(cleanLetterId) || !isValidTranslationUuid(cleanCoupleId)) {
     return { ok: false, errorKey: 'invalidInput' };
+  }
+
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{ translation: Record<string, unknown> | null }>(
+      `/api/letters/${encodeURIComponent(cleanLetterId)}/translations?targetLanguage=${encodeURIComponent(input.targetLanguage)}`,
+    );
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorKey: mapTranslationErrorToKey({ message: res.errorMessage ?? undefined }),
+      };
+    }
+    if (!res.data?.translation) {
+      return { ok: true, translation: null };
+    }
+    const mapped = mapRowToLoveLetterTranslation(
+      res.data.translation as unknown as Parameters<typeof mapRowToLoveLetterTranslation>[0],
+    );
+    if (!isTranslationFresh(mapped, { updatedAt: input.letterUpdatedAt })) {
+      return { ok: true, translation: null };
+    }
+    return { ok: true, translation: mapped };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, errorKey: 'notConfigured' };
   }
 
   try {

@@ -1,5 +1,7 @@
 import * as Crypto from 'expo-crypto';
 
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 import {
   buildPhotoStoragePath,
@@ -126,6 +128,60 @@ export async function listCouplePhotos(
   coupleId: string,
   options?: ListCouplePhotosOptions,
 ): Promise<PhotoServiceResult<PhotoLibraryItem[]>> {
+  if (isCloudflareBackendEnabled()) {
+    const folder = coupleId.trim().toLowerCase();
+    const forceRefresh = Boolean(options?.forceRefresh);
+    const nowMs = Date.now();
+    if (!forceRefresh) {
+      const cachedList = photoListCache.get(folder);
+      if (
+        cachedList &&
+        nowMs - cachedList.cachedAtMs < PHOTO_LIST_CACHE_TTL_MS &&
+        cachedList.items.every((item) =>
+          isSignedUrlFresh(signedUrlCache.get(getSignedUrlCacheKey(folder, item.path)), nowMs),
+        )
+      ) {
+        return { ok: true, data: [...cachedList.items] };
+      }
+    }
+
+    const res = await cloudflareApiRequest<{
+      photos: Array<{
+        id: string;
+        path: string;
+        name: string;
+        mimeType: string;
+        sizeBytes: number;
+        createdAt: string;
+        signedUrl: string;
+      }>;
+    }>('/api/photos');
+
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: mapPhotoErrorToKey(res.errorMessage ?? undefined) };
+    }
+
+    const expiresAtMs = Date.now() + SIGNED_URL_TTL_SECONDS * 1000;
+    const items: PhotoLibraryItem[] = res.data.photos.map((p) => {
+      const existing = signedUrlCache.get(getSignedUrlCacheKey(folder, p.path));
+      const signedUrl = isSignedUrlFresh(existing, Date.now()) ? existing.signedUrl : p.signedUrl;
+      if (!isSignedUrlFresh(existing, Date.now())) {
+        signedUrlCache.set(getSignedUrlCacheKey(folder, p.path), { signedUrl, expiresAtMs });
+      }
+      return {
+        path: p.path,
+        name: p.name,
+        createdAt: p.createdAt,
+        sizeBytes: p.sizeBytes,
+        mimeType: p.mimeType as PhotoLibraryItem['mimeType'],
+        signedUrl,
+      };
+    });
+
+    photoListCache.set(folder, { items, cachedAtMs: Date.now() });
+    return { ok: true, data: [...items] };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -262,8 +318,8 @@ export async function listCouplePhotos(
 export async function uploadCouplePhoto(
   input: UploadPhotoInput,
 ): Promise<PhotoServiceResult<string>> {
-  const client = getSupabaseClient();
-  if (!client) {
+  const client = isCloudflareBackendEnabled() ? null : getSupabaseClient();
+  if (!isCloudflareBackendEnabled() && !client) {
     return { ok: false, errorKey: 'notConfigured' };
   }
 
@@ -311,7 +367,21 @@ export async function uploadCouplePhoto(
   }
 
   try {
-    const { error } = await client.storage
+    if (isCloudflareBackendEnabled()) {
+      const uploadRes = await cloudflareApiRequest<{ path: string }>('/api/photos', {
+        method: 'POST',
+        headers: { 'content-type': byteValidation.mimeType },
+        body: arrayBuffer,
+      });
+      if (!uploadRes.ok || !uploadRes.data) {
+        return { ok: false, errorKey: mapPhotoErrorToKey(uploadRes.errorMessage ?? undefined) };
+      }
+      photoListCache.delete(input.coupleId.trim().toLowerCase());
+      emitCouplePhotoChange(input.coupleId);
+      return { ok: true, data: uploadRes.data.path };
+    }
+
+    const { error } = await client!.storage
       .from(COUPLE_PHOTOS_BUCKET)
       .upload(storagePath, arrayBuffer, {
         contentType: byteValidation.mimeType,
@@ -336,6 +406,25 @@ export async function deleteCouplePhoto(params: {
   readonly coupleId: string;
   readonly path: string;
 }): Promise<PhotoServiceResult<null>> {
+  if (isCloudflareBackendEnabled()) {
+    if (!isPathScopedToCouple(params.path, params.coupleId)) {
+      return { ok: false, errorKey: 'invalidPath' };
+    }
+    const fileName = params.path.split('/').pop() ?? '';
+    const photoId = fileName.replace(/\.[^.]+$/, '');
+    const res = await cloudflareApiRequest(`/api/photos/${encodeURIComponent(photoId)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      return { ok: false, errorKey: mapPhotoErrorToKey(res.errorMessage ?? undefined) };
+    }
+    const folderKey = params.coupleId.trim().toLowerCase();
+    photoListCache.delete(folderKey);
+    signedUrlCache.delete(getSignedUrlCacheKey(folderKey, params.path));
+    emitCouplePhotoChange(params.coupleId);
+    return { ok: true, data: null };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };

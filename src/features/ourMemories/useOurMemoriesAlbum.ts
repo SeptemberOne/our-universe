@@ -7,6 +7,8 @@ import { useCouple } from '@/features/couple/CoupleContext';
 import { createScopedRequestTracker } from '@/features/couple/coupleStateGuard';
 import { listCouplePhotos, subscribeCouplePhotoChanges } from '@/features/photos/photoService';
 import type { PhotoErrorKey, PhotoLibraryItem } from '@/features/photos/types';
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 
 import {
@@ -170,7 +172,7 @@ export function useOurMemoriesAlbum() {
       return;
     }
 
-    const client = getSupabaseClient();
+    const client = isCloudflareBackendEnabled() ? null : getSupabaseClient();
     const couplePrefix = `${coupleId.trim().toLowerCase()}/`;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -235,7 +237,24 @@ export function useOurMemoriesAlbum() {
           })
       : null;
 
+    let lastVersion: string | null = null;
+    const cfPollInterval = isCloudflareBackendEnabled()
+      ? setInterval(() => {
+          void cloudflareApiRequest<{ version: string }>('/api/photos/version').then((res) => {
+            if (res.ok && res.data?.version) {
+              if (lastVersion !== null && lastVersion !== res.data.version) {
+                scheduleIncrementalSync('incremental');
+              }
+              lastVersion = res.data.version;
+            }
+          });
+        }, 30_000)
+      : null;
+
     return () => {
+      if (cfPollInterval !== null) {
+        clearInterval(cfPollInterval);
+      }
       if (debounceTimer !== null) {
         clearTimeout(debounceTimer);
       }

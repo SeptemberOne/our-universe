@@ -1,0 +1,18 @@
+name = "our-universe-poc-api"
+main = "dist/worker.js"
+no_bundle = true
+compatibility_date = "2026-10-19"
+
+rules = [
+  { type = "ESModule", globs = ["**/*.js"], fallthrough = true }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "our-universe-poc-db"
+database_id = "081076f7-2476-4933-9c43-4fef445ff111"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PHOTOS_BUCKET"
+bucket_name = "our-universe-poc-photos"

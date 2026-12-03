@@ -1,3 +1,5 @@
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 import { assembleCoupleSnapshot, mapCoupleRpcErrorToKey } from './coupleLogic';
 import type {
@@ -17,6 +19,70 @@ export type CoupleServiceResult<T> =
 export async function fetchCoupleSnapshot(
   userId: string,
 ): Promise<CoupleServiceResult<CoupleSnapshot>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{
+      couple: { id: string; title: string; created_by: string; created_at: string } | null;
+      members: Array<{
+        couple_id: string;
+        user_id: string;
+        member_slot: number;
+        role: string;
+        joined_at: string;
+      }>;
+      profiles: Array<{
+        id: string;
+        display_name: string | null;
+        preferred_language: string;
+      }>;
+      invitations: Array<{
+        id: string;
+        couple_id: string;
+        invited_by: string;
+        status: string;
+        expires_at: string;
+        created_at: string;
+      }>;
+    }>('/api/couple');
+
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: mapCoupleRpcErrorToKey(res.errorMessage ?? undefined) };
+    }
+
+    const profiles: ProfileSummary[] = res.data.profiles.map((row) => ({
+      id: row.id,
+      displayName: row.display_name,
+      preferredLanguage: row.preferred_language === 'zh-CN' ? 'zh-CN' : 'en',
+    }));
+    const members: CoupleMemberRecord[] = res.data.members.map((row) => ({
+      coupleId: row.couple_id,
+      userId: row.user_id,
+      memberSlot: row.member_slot === 2 ? 2 : 1,
+      role: row.role,
+      joinedAt: row.joined_at,
+    }));
+    const couple: CoupleSummary | null = res.data.couple
+      ? {
+          id: res.data.couple.id,
+          title: res.data.couple.title,
+          createdBy: res.data.couple.created_by,
+          createdAt: res.data.couple.created_at,
+        }
+      : null;
+    const invitations: PendingInvitationSummary[] = res.data.invitations.map((row) => ({
+      id: row.id,
+      coupleId: row.couple_id,
+      invitedBy: row.invited_by,
+      status: row.status as PendingInvitationSummary['status'],
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+    }));
+
+    return {
+      ok: true,
+      data: assembleCoupleSnapshot({ userId, couple, members, profiles, invitations }),
+    };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -126,6 +192,18 @@ export async function fetchCoupleSnapshot(
 }
 
 export async function createCoupleSpace(title: string): Promise<CoupleServiceResult<string>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{ coupleId: string }>('/api/couple', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title }),
+    });
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: mapCoupleRpcErrorToKey(res.errorMessage ?? undefined) };
+    }
+    return { ok: true, data: res.data.coupleId };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -148,6 +226,29 @@ export async function createCoupleSpace(title: string): Promise<CoupleServiceRes
 export async function createCoupleInvitation(
   ttlHours = 24,
 ): Promise<CoupleServiceResult<GeneratedInvitation>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{
+      invitationId: string;
+      token: string;
+      expiresAt: string;
+    }>('/api/couple/invitations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ttlHours }),
+    });
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: mapCoupleRpcErrorToKey(res.errorMessage ?? undefined) };
+    }
+    return {
+      ok: true,
+      data: {
+        invitationId: res.data.invitationId,
+        inviteToken: res.data.token,
+        expiresAt: res.data.expiresAt,
+      },
+    };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -178,6 +279,18 @@ export async function createCoupleInvitation(
 export async function acceptCoupleInvitation(
   inviteToken: string,
 ): Promise<CoupleServiceResult<string>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{ coupleId: string }>('/api/couple/invitations/accept', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: inviteToken }),
+    });
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: mapCoupleRpcErrorToKey(res.errorMessage ?? undefined) };
+    }
+    return { ok: true, data: res.data.coupleId };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -200,6 +313,18 @@ export async function acceptCoupleInvitation(
 export async function revokeCoupleInvitation(
   invitationId: string,
 ): Promise<CoupleServiceResult<boolean>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{ revoked: boolean }>('/api/couple/invitations/revoke', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ invitationId }),
+    });
+    if (!res.ok || !res.data) {
+      return { ok: false, errorKey: mapCoupleRpcErrorToKey(res.errorMessage ?? undefined) };
+    }
+    return { ok: true, data: res.data.revoked };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -223,6 +348,18 @@ export async function updateOwnDisplayName(
   userId: string,
   displayName: string,
 ): Promise<CoupleServiceResult<null>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest('/api/couple/profile', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ displayName }),
+    });
+    if (!res.ok) {
+      return { ok: false, errorKey: mapCoupleRpcErrorToKey(res.errorMessage ?? undefined) };
+    }
+    return { ok: true, data: null };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };

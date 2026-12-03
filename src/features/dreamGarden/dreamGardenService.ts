@@ -1,3 +1,5 @@
+import { cloudflareApiRequest } from '@/lib/cloudflare/client';
+import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient } from '@/lib/supabase';
 
 import {
@@ -27,6 +29,73 @@ export type DreamGardenResult<T> =
 export async function fetchDreamGardenSnapshot(
   coupleId: string,
 ): Promise<DreamGardenResult<DreamGardenSnapshot>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{
+      starBalance: number;
+      lifetimeStars: number;
+      ownedIds: string[];
+      placements: Array<{ decorationId: string; gridCol: number; gridRow: number }>;
+      recentClaims: Array<{
+        id: string;
+        couple_id: string;
+        user_id: string;
+        game_type: string;
+        reward_date: string;
+        stars_awarded: number;
+        created_at: string;
+      }>;
+    }>('/api/garden');
+
+    if (!res.ok || !res.data) {
+      return {
+        ok: false,
+        errorKey: mapDreamGardenErrorToKey({ message: res.errorMessage ?? undefined }),
+      };
+    }
+
+    const ownedIds: GardenDecorationId[] = [];
+    for (const id of res.data.ownedIds) {
+      if (isValidDecorationId(id)) ownedIds.push(id);
+    }
+
+    const placements: GardenPlacement[] = [];
+    for (const p of res.data.placements) {
+      if (isValidDecorationId(p.decorationId) && isValidGridCell(p.gridCol, p.gridRow)) {
+        placements.push({
+          decorationId: p.decorationId,
+          gridCol: p.gridCol,
+          gridRow: p.gridRow,
+        });
+      }
+    }
+
+    const recentClaims: StarRewardClaimRecord[] = [];
+    for (const row of res.data.recentClaims) {
+      if (isValidClaimRecordGameType(row.game_type)) {
+        recentClaims.push({
+          id: row.id,
+          coupleId: row.couple_id,
+          userId: row.user_id,
+          gameType: row.game_type,
+          rewardDate: row.reward_date,
+          starsAwarded: row.stars_awarded,
+          createdAt: row.created_at,
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      data: {
+        starBalance: res.data.starBalance,
+        lifetimeStars: res.data.lifetimeStars,
+        ownedIds,
+        placements,
+        recentClaims,
+      },
+    };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -142,6 +211,21 @@ export async function fetchDreamGardenSnapshot(
 const claimCompletionRewardOnce = createGameCompletionRewardClaimer<
   DreamGardenResult<StarRewardClaimOutcome>
 >(async (gameType, completionId) => {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<StarRewardClaimOutcome>('/api/garden/rewards/claim', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gameType, completionId }),
+    });
+    if (!res.ok || !res.data) {
+      return {
+        ok: false,
+        errorKey: mapDreamGardenErrorToKey({ message: res.errorMessage ?? undefined }),
+      };
+    }
+    return { ok: true, data: res.data };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -193,6 +277,21 @@ export function claimGameStarReward(
 export async function purchaseGardenDecoration(
   decorationId: GardenDecorationId,
 ): Promise<DreamGardenResult<PurchaseDecorationOutcome>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<PurchaseDecorationOutcome>('/api/garden/purchase', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ decorationId }),
+    });
+    if (!res.ok || !res.data) {
+      return {
+        ok: false,
+        errorKey: mapDreamGardenErrorToKey({ message: res.errorMessage ?? undefined }),
+      };
+    }
+    return { ok: true, data: res.data };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
@@ -232,6 +331,21 @@ export async function purchaseGardenDecoration(
 export async function saveGardenPlacements(
   placements: readonly GardenPlacement[],
 ): Promise<DreamGardenResult<{ readonly count: number }>> {
+  if (isCloudflareBackendEnabled()) {
+    const res = await cloudflareApiRequest<{ count: number }>('/api/garden/placements', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ placements }),
+    });
+    if (!res.ok || !res.data) {
+      return {
+        ok: false,
+        errorKey: mapDreamGardenErrorToKey({ message: res.errorMessage ?? undefined }),
+      };
+    }
+    return { ok: true, data: { count: res.data.count } };
+  }
+
   const client = getSupabaseClient();
   if (!client) {
     return { ok: false, errorKey: 'notConfigured' };
