@@ -388,10 +388,6 @@ export default function DreamGardenScreen() {
           </View>
         </View>
 
-        <View style={styles.header}>
-          <Text style={styles.subtitle}>{t('dreamGarden.subtitle')}</Text>
-        </View>
-
         {bannerMessage ? (
           <View
             accessibilityLiveRegion="polite"
@@ -826,19 +822,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.text.accent,
     fontWeight: '700',
-  },
-  header: {
-    alignItems: 'center',
-    marginTop: -spacing.xs,
-  },
-  subtitle: {
-    ...typography.body,
-    color: 'rgba(240, 243, 255, 0.92)',
-    textAlign: 'center',
-    maxWidth: 360,
-    textShadowColor: 'rgba(6, 10, 24, 0.72)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
   },
   banner: {
     paddingHorizontal: spacing.md,

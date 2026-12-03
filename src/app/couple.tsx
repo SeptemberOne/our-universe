@@ -10,6 +10,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,6 +40,8 @@ import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
 export default function CoupleSpaceScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
+  const { width: viewportWidth } = useWindowDimensions();
+  const isNarrow = viewportWidth < 520;
   const {
     isConfigured,
     status: authStatus,
@@ -297,45 +300,61 @@ export default function CoupleSpaceScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, isNarrow && styles.scrollContentNarrow]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.innerColumn}>
-              <View style={styles.topBar}>
-                <View style={styles.topActions}>
-                  {canNavigateHome ? (
-                    <Pressable
-                      onPress={handleBackHome}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('couple.backAccessibility')}
-                      style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
+              <View style={[styles.topBar, isNarrow && styles.topBarNarrow]}>
+                {canNavigateHome ? (
+                  <Pressable
+                    onPress={handleBackHome}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('couple.backAccessibility')}
+                    style={({ pressed }) => [
+                      styles.pillButton,
+                      isNarrow && styles.pillButtonNarrow,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[styles.pillButtonText, isNarrow && styles.pillButtonTextNarrow]}
+                      numberOfLines={1}
                     >
-                      <Text style={styles.pillButtonText}>← {t('couple.backLabel')}</Text>
-                    </Pressable>
-                  ) : null}
+                      ← {t('couple.backLabel')}
+                    </Text>
+                  </Pressable>
+                ) : null}
 
-                  {isConfigured && authStatus === 'authenticated' ? (
-                    <Pressable
-                      onPress={() => void handleSignOut()}
-                      disabled={busyAction === 'signOut'}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('couple.signOutAccessibility')}
-                      style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
+                {isConfigured && authStatus === 'authenticated' ? (
+                  <Pressable
+                    onPress={() => void handleSignOut()}
+                    disabled={busyAction === 'signOut'}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('couple.signOutAccessibility')}
+                    style={({ pressed }) => [
+                      styles.pillButton,
+                      isNarrow && styles.pillButtonNarrow,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[styles.pillButtonText, isNarrow && styles.pillButtonTextNarrow]}
+                      numberOfLines={1}
                     >
-                      <Text style={styles.pillButtonText}>{t('couple.signOutLabel')}</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
+                      {t('couple.signOutLabel')}
+                    </Text>
+                  </Pressable>
+                ) : null}
 
-                <View style={styles.topActions}>
-                  <AmbientMusicButton />
-                  <LanguageToggle
-                    currentLanguage={currentLanguage}
-                    onSelectLanguage={handleSelectLanguage}
-                    groupAccessibilityLabel={t('language.groupLabel')}
-                  />
-                </View>
+                <AmbientMusicButton />
+
+                <LanguageToggle
+                  currentLanguage={currentLanguage}
+                  onSelectLanguage={handleSelectLanguage}
+                  groupAccessibilityLabel={t('language.groupLabel')}
+                  compact={isNarrow}
+                />
               </View>
 
               <View style={styles.header}>
@@ -343,9 +362,11 @@ export default function CoupleSpaceScreen() {
                   label={statusBadgeLabel}
                   tone={snapshot?.isCoupleFull ? 'accent' : 'subtle'}
                 />
-                <Text style={styles.title} accessibilityRole="header">
-                  {couple ? couple.title : t('couple.title')}
-                </Text>
+                {couple && couple.title.trim() !== 'Our Universe' ? (
+                  <Text style={styles.title} accessibilityRole="header">
+                    {couple.title}
+                  </Text>
+                ) : null}
                 <Text style={styles.subtitle}>{t('couple.subtitle')}</Text>
               </View>
 
@@ -640,22 +661,25 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
     alignItems: 'center',
   },
+  scrollContentNarrow: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
   innerColumn: {
     width: '100%',
     maxWidth: layout.maxContentWidth,
   },
   topBar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
     marginBottom: spacing.xl,
   },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
+  topBarNarrow: {
+    gap: 4,
+    marginBottom: spacing.lg,
   },
   pillButton: {
     minHeight: layout.minTouchTarget,
@@ -666,11 +690,19 @@ const styles = StyleSheet.create({
     borderColor: colors.border.subtle,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
+  },
+  pillButtonNarrow: {
+    minHeight: 34,
+    paddingHorizontal: 8,
   },
   pillButtonText: {
     ...typography.caption,
     color: colors.text.primary,
     fontWeight: '600',
+  },
+  pillButtonTextNarrow: {
+    fontSize: 11.5,
   },
   pressed: {
     opacity: 0.78,

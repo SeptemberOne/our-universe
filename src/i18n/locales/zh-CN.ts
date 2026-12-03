@@ -197,7 +197,7 @@ export const zhCN: TranslationSchema = {
   },
   couple: {
     title: '双人空间',
-    subtitle: '严格限制为两位已连接成员的专属私密空间。',
+    subtitle: '仅限两个关联账号的私密共享空间',
     backLabel: '首页',
     backAccessibility: '返回我们的宇宙首页',
     signOutLabel: '退出登录',

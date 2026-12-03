@@ -12,10 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CelestialBackdrop } from '@/components/CelestialBackdrop';
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { CelestialInput } from '@/components/CelestialInput';
+import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { OrbitBadge } from '@/components/OrbitBadge';
 import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
@@ -96,7 +96,7 @@ export default function AuthScreen() {
 
   return (
     <View style={styles.root}>
-      <CelestialBackdrop />
+      <HomeCelestialBackdrop />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.flex}

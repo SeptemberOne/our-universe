@@ -7,16 +7,18 @@ interface LanguageToggleProps {
   readonly currentLanguage: AppLanguage;
   readonly onSelectLanguage: (language: AppLanguage) => void;
   readonly groupAccessibilityLabel: string;
+  readonly compact?: boolean;
 }
 
 export function LanguageToggle({
   currentLanguage,
   onSelectLanguage,
   groupAccessibilityLabel,
+  compact = false,
 }: LanguageToggleProps) {
   return (
     <View
-      style={styles.container}
+      style={[styles.container, compact && styles.containerCompact]}
       accessible={false}
       accessibilityLabel={groupAccessibilityLabel}
     >
@@ -33,11 +35,15 @@ export function LanguageToggle({
             accessibilityState={{ selected: isSelected }}
             style={({ pressed }) => [
               styles.option,
+              compact && styles.optionCompact,
               isSelected && styles.optionSelected,
               pressed && styles.optionPressed,
             ]}
           >
-            <Text style={[styles.label, isSelected && styles.labelSelected]}>
+            <Text
+              style={[styles.label, compact && styles.labelCompact, isSelected && styles.labelSelected]}
+              numberOfLines={1}
+            >
               {option.nativeLabel}
             </Text>
           </Pressable>
@@ -57,6 +63,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border.subtle,
     padding: 3,
     gap: 2,
+    flexShrink: 0,
+  },
+  containerCompact: {
+    padding: 2,
+    gap: 1,
   },
   option: {
     minHeight: layout.minTouchTarget - 8,
@@ -65,6 +76,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: radius.pill,
+  },
+  optionCompact: {
+    minHeight: 30,
+    minWidth: 34,
+    paddingHorizontal: 8,
   },
   optionSelected: {
     backgroundColor: colors.surface.pillActive,
@@ -78,6 +94,9 @@ const styles = StyleSheet.create({
     ...typography.caption,
     fontSize: 12,
     color: colors.text.muted,
+  },
+  labelCompact: {
+    fontSize: 11,
   },
   labelSelected: {
     color: colors.text.accent,

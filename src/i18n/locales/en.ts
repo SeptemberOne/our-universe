@@ -196,7 +196,7 @@ export const en = {
   },
   couple: {
     title: 'Couple Space',
-    subtitle: 'Private shared sanctuary limited strictly to two linked accounts.',
+    subtitle: 'Private shared space limited to two linked accounts',
     backLabel: 'Home',
     backAccessibility: 'Back to Our Universe home',
     signOutLabel: 'Sign Out',
