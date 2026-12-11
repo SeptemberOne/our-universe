@@ -857,7 +857,7 @@ export default function LittleLoveScreen() {
                 </CelestialCard>
               ) : (
                 <View style={styles.historyList}>
-                  {history.slice(0, 12).map((item) => {
+                  {history.slice(0, 10).map((item) => {
                     const gesture = getLittleLoveGestureById(item.gestureId);
                     if (!gesture) {
                       return null;

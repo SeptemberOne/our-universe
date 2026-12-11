@@ -736,4 +736,5 @@ test('iOS notification click handoff is non-destructive until gesture is display
   assert.match(screenSource, /acknowledgePendingLittleLoveClick/);
   assert.match(screenSource, /received_gesture_displayed/);
   assert.match(screenSource, /inFlightGestureFetchRef/);
+  assert.match(screenSource, /history\.slice\(0, 10\)/);
 });
