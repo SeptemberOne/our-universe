@@ -10,6 +10,7 @@ import {
   LITTLE_LOVE_GESTURES,
   buildLittleLoveNotificationPayload,
   computeCooldownRemainingSeconds,
+  extractReceivedGestureIdFromUrl,
   getLittleLoveGestureById,
   isValidLittleLoveGestureId,
   mapLittleLoveErrorToKey,
@@ -97,6 +98,15 @@ function createMockLittleLoveDb() {
                 (g) => g.sender_id === bound[0] && g.client_request_id === bound[1],
               ) ?? null
             );
+          }
+          if (sql.includes('FROM little_love_gestures g') && sql.includes('WHERE g.id = ?')) {
+            const g = gestures.find((item) => item.id === bound[0]);
+            if (!g) return null;
+            return {
+              ...g,
+              sender_name: profiles.get(g.sender_id)?.display_name ?? '',
+              recipient_name: profiles.get(g.recipient_id)?.display_name ?? '',
+            };
           }
           if (sql.includes('SELECT id, couple_id, recipient_id, viewed_at FROM little_love_gestures')) {
             return gestures.find((g) => g.id === bound[0]) ?? null;
@@ -263,7 +273,17 @@ test('Little Love notification payload, cooldown helper, and SW click navigation
   const swSource = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
   assert.match(swSource, /addEventListener\('push'/);
   assert.match(swSource, /addEventListener\('notificationclick'/);
+  assert.match(swSource, /LITTLE_LOVE_NOTIFICATION_CLICK/);
+  assert.match(swSource, /recentNotificationClicks/);
   assert.match(swSource, /\/little-love/);
+
+  assert.equal(extractReceivedGestureIdFromUrl('?received=abc-123'), 'abc-123');
+  assert.equal(
+    extractReceivedGestureIdFromUrl('https://preview-cloudflare.our-universe-1vq.pages.dev/little-love?received=rec_99'),
+    'rec_99',
+  );
+  assert.equal(extractReceivedGestureIdFromUrl('/little-love'), null);
+  assert.equal(extractReceivedGestureIdFromUrl(''), null);
 });
 
 test('Web Push VAPID JWT signing, RFC 8291 encryption, and expired 410 handling work cleanly', async () => {
@@ -430,6 +450,37 @@ test('Little Love API enforces couple isolation, multi-device subscriptions, 30s
   );
   assert.equal(crossCoupleView.status, 404);
 
+  // Bob fetches the single received gesture by ID (recipient-verified)
+  const bobGetSingle = await handleLittleLoveRoutes(
+    new Request(`https://api.test/api/little-love/gestures/${sendJson.gesture.id}`),
+    env,
+    `/api/little-love/gestures/${sendJson.gesture.id}`,
+    authBob,
+  );
+  assert.equal(bobGetSingle.status, 200);
+  const bobSingleJson = await bobGetSingle.json();
+  assert.equal(bobSingleJson.isRecipient, true);
+  assert.equal(bobSingleJson.gesture.senderName, 'Alice');
+  assert.equal(bobSingleJson.gesture.gestureId, 'thinking_of_you');
+
+  // Cross-couple isolation on single gesture GET: Charlie gets 404
+  const charlieGetSingle = await handleLittleLoveRoutes(
+    new Request(`https://api.test/api/little-love/gestures/${sendJson.gesture.id}`),
+    env,
+    `/api/little-love/gestures/${sendJson.gesture.id}`,
+    authCharlie,
+  );
+  assert.equal(charlieGetSingle.status, 404);
+
+  // Missing gesture ID returns 404
+  const missingGetSingle = await handleLittleLoveRoutes(
+    new Request('https://api.test/api/little-love/gestures/non-existent-id'),
+    env,
+    '/api/little-love/gestures/non-existent-id',
+    authBob,
+  );
+  assert.equal(missingGetSingle.status, 404);
+
   // Bob views the gesture and fetches history
   const bobView = await handleLittleLoveRoutes(
     new Request(`https://api.test/api/little-love/gestures/${sendJson.gesture.id}/view`, {
@@ -442,6 +493,33 @@ test('Little Love API enforces couple isolation, multi-device subscriptions, 30s
   assert.equal(bobView.status, 200);
   const bobViewJson = await bobView.json();
   assert.ok(bobViewJson.viewedAt);
+
+  // Bob sends a reply ("Send one back") to Alice -> Alice is recipient, Bob gets 30s cooldown on immediate retry
+  const bobReplyRes = await handleLittleLoveRoutes(
+    new Request('https://api.test/api/little-love/send', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gestureId: 'sending_a_kiss', clientRequestId: 'reply-1' }),
+    }),
+    env,
+    '/api/little-love/send',
+    authBob,
+  );
+  assert.equal(bobReplyRes.status, 201);
+  const bobReplyJson = await bobReplyRes.json();
+  assert.equal(bobReplyJson.gesture.recipientId, 'user-a');
+
+  const bobReplyCooldown = await handleLittleLoveRoutes(
+    new Request('https://api.test/api/little-love/send', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gestureId: 'goodnight', clientRequestId: 'reply-2' }),
+    }),
+    env,
+    '/api/little-love/send',
+    authBob,
+  );
+  assert.equal(bobReplyCooldown.status, 429);
 
   const historyRes = await handleLittleLoveRoutes(
     new Request('https://api.test/api/little-love/gestures'),

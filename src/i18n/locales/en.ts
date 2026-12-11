@@ -1137,6 +1137,10 @@ export const en = {
     received: {
       from: 'From {{name}}',
       sendOneBack: 'Send one back',
+      loading: 'Opening your little love…',
+      replyPrompt: 'Choose a gesture below to send back to {{name}}',
+      replyCooldownHint: 'Your last gesture was sent recently — you can reply in {{seconds}}s.',
+      retry: 'Try Again',
     },
     history: {
       title: 'Recent Little Love',
@@ -1154,6 +1158,8 @@ export const en = {
       cooldownActive: 'Please wait {{seconds}}s before sending another Little Love.',
       duplicateRequest: 'That gesture was already sent.',
       invalidSubscription: 'Could not validate this device push subscription.',
+      notFound: 'This Little Love gesture could not be found.',
+      forbidden: 'You do not have permission to open this gesture.',
       networkError: 'Network error. Please check your connection and try again.',
       unknown: 'Could not send right now. Please try again.',
     },

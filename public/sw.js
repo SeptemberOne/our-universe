@@ -1,5 +1,6 @@
 /* eslint-env serviceworker */
-const STATIC_CACHE_NAME = 'our-universe-static-v2';
+const STATIC_CACHE_NAME = 'our-universe-static-v3';
+const recentNotificationClicks = new Map();
 
 const SAFE_STATIC_PREFIXES = [
   '/_expo/static/',
@@ -91,6 +92,12 @@ self.addEventListener('push', (event) => {
   const data =
     payload && typeof payload.data === 'object' && payload.data !== null ? payload.data : {};
 
+  const gestureRecordId =
+    typeof data.gestureRecordId === 'string' ? data.gestureRecordId : null;
+  const fallbackUrl = gestureRecordId
+    ? `/little-love?received=${encodeURIComponent(gestureRecordId)}`
+    : '/little-love';
+
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
@@ -98,9 +105,11 @@ self.addEventListener('push', (event) => {
       badge: typeof payload.badge === 'string' ? payload.badge : '/icons/icon-192.png',
       tag: typeof payload.tag === 'string' ? payload.tag : 'our-universe-little-love',
       data: {
-        url: typeof data.url === 'string' ? data.url : '/little-love',
+        url: typeof data.url === 'string' && data.url ? data.url : fallbackUrl,
         gestureId: typeof data.gestureId === 'string' ? data.gestureId : null,
-        gestureRecordId: typeof data.gestureRecordId === 'string' ? data.gestureRecordId : null,
+        gestureRecordId,
+        senderId: typeof data.senderId === 'string' ? data.senderId : null,
+        recipientId: typeof data.recipientId === 'string' ? data.recipientId : null,
       },
     }),
   );
@@ -109,25 +118,67 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
+  const notifData =
+    event.notification.data && typeof event.notification.data === 'object'
+      ? event.notification.data
+      : {};
+  const gestureRecordId =
+    typeof notifData.gestureRecordId === 'string' ? notifData.gestureRecordId : null;
+  const gestureId = typeof notifData.gestureId === 'string' ? notifData.gestureId : null;
   const rawUrl =
-    event.notification.data && typeof event.notification.data.url === 'string'
-      ? event.notification.data.url
-      : '/little-love';
+    typeof notifData.url === 'string' && notifData.url
+      ? notifData.url
+      : gestureRecordId
+        ? `/little-love?received=${encodeURIComponent(gestureRecordId)}`
+        : '/little-love';
   const targetUrl = new URL(rawUrl, self.location.origin).toString();
+
+  const dedupKey = gestureRecordId || targetUrl;
+  const now = Date.now();
+  const lastClickedAt = recentNotificationClicks.get(dedupKey) || 0;
+  if (now - lastClickedAt < 1500) {
+    console.info('[sw] notificationclick deduplicated', { gestureRecordId, targetUrl });
+    return;
+  }
+  recentNotificationClicks.set(dedupKey, now);
+
+  console.info('[sw] notificationclick', { gestureRecordId, gestureId, targetUrl });
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
-      for (const client of clients) {
-        if (client.url.startsWith(self.location.origin)) {
-          if ('focus' in client) {
-            await client.focus();
-          }
-          if ('navigate' in client) {
-            await client.navigate(targetUrl);
-          }
-          return;
+      const originClients = clients.filter(
+        (c) => typeof c.url === 'string' && c.url.startsWith(self.location.origin),
+      );
+
+      if (originClients.length > 0) {
+        const primary = originClients[0];
+        try {
+          primary.postMessage({
+            type: 'LITTLE_LOVE_NOTIFICATION_CLICK',
+            gestureRecordId,
+            gestureId,
+            url: targetUrl,
+          });
+        } catch {
+          // Ignore postMessage failure.
         }
+        if ('focus' in primary) {
+          try {
+            await primary.focus();
+          } catch {
+            // iOS Safari may reject focus() if already foregrounded or transitioning.
+          }
+        }
+        if ('navigate' in primary && primary.url !== targetUrl) {
+          try {
+            await primary.navigate(targetUrl);
+          } catch {
+            // iOS Standalone PWAs often do not support client.navigate(); postMessage handles navigation.
+          }
+        }
+        return;
       }
+
       if (self.clients.openWindow) {
         await self.clients.openWindow(targetUrl);
       }

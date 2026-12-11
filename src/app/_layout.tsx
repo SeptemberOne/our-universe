@@ -1,9 +1,9 @@
 import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
@@ -29,6 +29,68 @@ function AuthNavigationShell() {
   const router = useRouter();
 
   const hasCouple = Boolean(snapshot?.couple);
+  const pendingReceivedIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: string; gestureRecordId?: string | null; url?: string | null }
+        | undefined;
+      if (!data || data.type !== 'LITTLE_LOVE_NOTIFICATION_CLICK') {
+        return;
+      }
+
+      const recordId =
+        typeof data.gestureRecordId === 'string' && data.gestureRecordId.trim().length > 0
+          ? data.gestureRecordId.trim()
+          : null;
+
+      console.info('[little-love] sw_message_received', {
+        gestureRecordId: recordId,
+        authStatus,
+        pathname,
+      });
+
+      if (!recordId) {
+        router.push('/little-love' as Parameters<typeof router.push>[0]);
+        return;
+      }
+
+      if (isConfigured && authStatus !== 'authenticated') {
+        pendingReceivedIdRef.current = recordId;
+        return;
+      }
+
+      router.push(
+        `/little-love?received=${encodeURIComponent(recordId)}` as Parameters<typeof router.push>[0],
+      );
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [authStatus, isConfigured, pathname, router]);
+
+  useEffect(() => {
+    if (
+      pendingReceivedIdRef.current &&
+      (!isConfigured || authStatus === 'authenticated') &&
+      (!isConfigured || !coupleStatus || coupleStatus !== 'loading')
+    ) {
+      const pendingId = pendingReceivedIdRef.current;
+      pendingReceivedIdRef.current = null;
+      if (!isConfigured || hasCouple) {
+        router.push(
+          `/little-love?received=${encodeURIComponent(pendingId)}` as Parameters<typeof router.push>[0],
+        );
+      }
+    }
+  }, [authStatus, coupleStatus, hasCouple, isConfigured, router]);
 
   useEffect(() => {
     const target = resolveProtectedRoute({

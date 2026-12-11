@@ -1129,6 +1129,10 @@ export const zhCN: TranslationSchema = {
     received: {
       from: '来自 {{name}}',
       sendOneBack: '回送一份心意',
+      loading: '正在打开这份心动…',
+      replyPrompt: '在下方挑选一个心意回送给 {{name}}',
+      replyCooldownHint: '刚刚发送过心意了，请在 {{seconds}} 秒后再试。',
+      retry: '重试',
     },
     history: {
       title: '最近的心意记录',
@@ -1146,6 +1150,8 @@ export const zhCN: TranslationSchema = {
       cooldownActive: '请等待 {{seconds}} 秒后再发送下一次心意。',
       duplicateRequest: '这份心意已经发送过了。',
       invalidSubscription: '无法验证当前设备的推送订阅信息。',
+      notFound: '未找到这份心动记录。',
+      forbidden: '你无权查看这份心动记录。',
       networkError: '网络异常，请检查网络连接后重试。',
       unknown: '暂时无法发送，请稍后重试。',
     },

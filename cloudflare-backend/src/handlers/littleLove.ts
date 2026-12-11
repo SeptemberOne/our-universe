@@ -378,6 +378,8 @@ export async function handleLittleLoveRoutes(
           url: `/little-love?received=${encodeURIComponent(recordId)}`,
           gestureId,
           gestureRecordId: recordId,
+          senderId: auth.userId,
+          recipientId: partnerRow.user_id,
           senderName,
         },
       };
@@ -492,6 +494,66 @@ export async function handleLittleLoveRoutes(
       incoming: mapped.filter((g) => g.recipientId === auth.userId),
       outgoing: mapped.filter((g) => g.senderId === auth.userId),
       history: mapped,
+    });
+  }
+
+  // 5b. Retrieve a single gesture by ID (couple-scoped, recipient-verified)
+  const singleMatch = /^\/api\/little-love\/gestures\/([^/]+)$/.exec(path);
+  if (method === 'GET' && singleMatch) {
+    const gestureRecordId = decodeURIComponent(singleMatch[1] ?? '').trim();
+    if (!gestureRecordId) {
+      return errorResponse(request, env, 'NOT_FOUND', 'Gesture not found.', 404);
+    }
+
+    const row = await env.DB.prepare(
+      `SELECT g.id, g.couple_id, g.sender_id, g.recipient_id, g.gesture_id, g.created_at, g.viewed_at,
+              sp.display_name AS sender_name, rp.display_name AS recipient_name
+       FROM little_love_gestures g
+       JOIN profiles sp ON sp.id = g.sender_id
+       JOIN profiles rp ON rp.id = g.recipient_id
+       WHERE g.id = ?
+       LIMIT 1`,
+    )
+      .bind(gestureRecordId)
+      .first<{
+        id: string;
+        couple_id: string;
+        sender_id: string;
+        recipient_id: string;
+        gesture_id: string;
+        created_at: string;
+        viewed_at: string | null;
+        sender_name: string;
+        recipient_name: string;
+      }>();
+
+    if (!row || row.couple_id !== coupleId) {
+      return errorResponse(request, env, 'NOT_FOUND', 'Gesture not found.', 404);
+    }
+
+    if (row.recipient_id !== auth.userId && row.sender_id !== auth.userId) {
+      return errorResponse(
+        request,
+        env,
+        'FORBIDDEN',
+        'You do not have access to this gesture.',
+        403,
+      );
+    }
+
+    return jsonResponse(request, env, {
+      gesture: {
+        id: row.id,
+        coupleId: row.couple_id,
+        senderId: row.sender_id,
+        recipientId: row.recipient_id,
+        senderName: row.sender_name,
+        recipientName: row.recipient_name,
+        gestureId: row.gesture_id,
+        createdAt: row.created_at,
+        viewedAt: row.viewed_at,
+      },
+      isRecipient: row.recipient_id === auth.userId,
     });
   }
 

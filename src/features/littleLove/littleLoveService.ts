@@ -7,6 +7,7 @@ import type {
   LittleLoveGestureId,
   LittleLoveHistory,
   LittleLoveSendOutcome,
+  LittleLoveSingleGestureResponse,
   LittleLoveStatus,
 } from './types';
 
@@ -136,6 +137,31 @@ export async function fetchLittleLoveHistory(): Promise<LittleLoveResult<LittleL
     return { ok: false, errorKey: 'notConfigured' };
   }
   const res = await cloudflareApiRequest<LittleLoveHistory>('/api/little-love/gestures');
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      errorKey: mapLittleLoveErrorToKey({
+        code: res.errorCode ?? undefined,
+        message: res.errorMessage ?? undefined,
+      }),
+    };
+  }
+  return { ok: true, data: res.data };
+}
+
+export async function fetchLittleLoveGestureById(
+  gestureRecordId: string,
+): Promise<LittleLoveResult<LittleLoveSingleGestureResponse>> {
+  if (!isCloudflareBackendEnabled()) {
+    return { ok: false, errorKey: 'notConfigured' };
+  }
+  const cleanId = gestureRecordId.trim();
+  if (!cleanId) {
+    return { ok: false, errorKey: 'notFound' };
+  }
+  const res = await cloudflareApiRequest<LittleLoveSingleGestureResponse>(
+    `/api/little-love/gestures/${encodeURIComponent(cleanId)}`,
+  );
   if (!res.ok || !res.data) {
     return {
       ok: false,

@@ -59,6 +59,11 @@ export interface LittleLoveSendOutcome {
   readonly deduplicated?: boolean;
 }
 
+export interface LittleLoveSingleGestureResponse {
+  readonly gesture: LittleLoveGestureRecord;
+  readonly isRecipient: boolean;
+}
+
 export type LittleLoveErrorKey =
   | 'notConfigured'
   | 'notAuthenticated'
@@ -68,5 +73,7 @@ export type LittleLoveErrorKey =
   | 'cooldownActive'
   | 'duplicateRequest'
   | 'invalidSubscription'
+  | 'notFound'
+  | 'forbidden'
   | 'networkError'
   | 'unknown';

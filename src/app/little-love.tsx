@@ -3,7 +3,9 @@ import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } 
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  AppState,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,11 +23,13 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { useCompanionExclusionZone } from '@/features/companions/CompanionContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import {
+  extractReceivedGestureIdFromUrl,
   getLittleLoveGestureById,
   LITTLE_LOVE_COOLDOWN_SECONDS,
   LITTLE_LOVE_GESTURES,
 } from '@/features/littleLove/littleLoveLogic';
 import {
+  fetchLittleLoveGestureById,
   fetchLittleLoveHistory,
   fetchLittleLoveStatus,
   markLittleLoveViewed,
@@ -75,7 +79,7 @@ export default function LittleLoveScreen() {
   const params = useLocalSearchParams<{ received?: string }>();
   const { width: viewportWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { isConfigured, status: authStatus, user } = useAuth();
   const { snapshot: coupleSnapshot } = useCouple();
 
   const [isScreenFocused, setIsScreenFocused] = useState(true);
@@ -92,6 +96,12 @@ export default function LittleLoveScreen() {
   const [sendError, setSendError] = useState<string | null>(null);
 
   const [receivedSpotlight, setReceivedSpotlight] = useState<LittleLoveGestureRecord | null>(null);
+  const [receivedLoading, setReceivedLoading] = useState(false);
+  const [receivedError, setReceivedError] = useState<{
+    readonly gestureRecordId: string;
+    readonly message: string;
+  } | null>(null);
+  const [replyTargetName, setReplyTargetName] = useState<string | null>(null);
   const [confirmationZone, setConfirmationZone] = useState<{
     readonly x: number;
     readonly y: number;
@@ -101,8 +111,10 @@ export default function LittleLoveScreen() {
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const confirmationCardRef = useRef<ComponentRef<typeof View>>(null);
+  const gestureSectionYRef = useRef<number>(280);
   const handledReceivedParamRef = useRef<string | null>(null);
   const inFlightLockRef = useRef(false);
+  const isAuthReady = !isConfigured || authStatus === 'authenticated';
 
   useCompanionExclusionZone(
     'little-love-confirmation',
@@ -123,9 +135,70 @@ export default function LittleLoveScreen() {
   const isNarrow = viewportWidth < 480;
   const gridColumns = viewportWidth >= 760 ? 3 : 2;
 
+  const openReceivedGestureById = useCallback(
+    async (recordId: string, forceReload = false) => {
+      const cleanId = recordId.trim();
+      if (!cleanId || !isAuthReady) {
+        return;
+      }
+      if (!forceReload && handledReceivedParamRef.current === cleanId) {
+        return;
+      }
+      handledReceivedParamRef.current = cleanId;
+      setReceivedLoading(true);
+      setReceivedError(null);
+
+      console.info('[little-love] fetch_received_gesture', {
+        gestureRecordId: cleanId,
+        authStatus,
+      });
+
+      const res = await fetchLittleLoveGestureById(cleanId);
+      setReceivedLoading(false);
+
+      if (!res.ok) {
+        console.warn('[little-love] fetch_received_gesture_failed', {
+          gestureRecordId: cleanId,
+          errorKey: res.errorKey,
+        });
+        setReceivedError({
+          gestureRecordId: cleanId,
+          message: t(`littleLove.errors.${res.errorKey}`),
+        });
+        return;
+      }
+
+      const fetched = res.data.gesture;
+      setReceivedSpotlight(fetched);
+      console.info('[little-love] received_gesture_loaded', {
+        gestureRecordId: fetched.id,
+        gestureId: fetched.gestureId,
+        isRecipient: res.data.isRecipient,
+      });
+
+      if ((res.data.isRecipient || fetched.recipientId === user?.id) && !fetched.viewedAt) {
+        void markLittleLoveViewed(fetched.id).then((viewRes) => {
+          if (viewRes.ok) {
+            setHistory((prev) =>
+              prev.map((item) =>
+                item.id === fetched.id ? { ...item, viewedAt: viewRes.data.viewedAt } : item,
+              ),
+            );
+          }
+        });
+      }
+    },
+    [authStatus, isAuthReady, t, user?.id],
+  );
+
   const loadAll = useCallback(async () => {
-    setPushCapability(getPushCapabilityStatus());
+    if (!isAuthReady) {
+      return;
+    }
+
+    const capability = getPushCapabilityStatus();
     const endpoint = await getCurrentPushSubscriptionEndpoint();
+    setPushCapability(capability);
     const [statusRes, historyRes] = await Promise.all([
       fetchLittleLoveStatus(endpoint),
       fetchLittleLoveHistory(),
@@ -137,38 +210,71 @@ export default function LittleLoveScreen() {
     }
     if (historyRes.ok) {
       setHistory(historyRes.data.history);
-      const targetId = typeof params.received === 'string' ? params.received.trim() : '';
-      if (targetId && handledReceivedParamRef.current !== targetId) {
-        const match = historyRes.data.history.find((item) => item.id === targetId);
-        if (match) {
-          handledReceivedParamRef.current = targetId;
-          setReceivedSpotlight(match);
-          if (match.recipientId === user?.id && !match.viewedAt) {
-            void markLittleLoveViewed(match.id).then((res) => {
-              if (res.ok) {
-                setHistory((prev) =>
-                  prev.map((item) =>
-                    item.id === match.id ? { ...item, viewedAt: res.data.viewedAt } : item,
-                  ),
-                );
-              }
-            });
-          }
-        }
-      }
     }
     setLoading(false);
-  }, [params.received, user?.id]);
+
+    const paramId =
+      (typeof params.received === 'string' && params.received.trim()) ||
+      (Platform.OS === 'web' && typeof window !== 'undefined'
+        ? extractReceivedGestureIdFromUrl(window.location.search)
+        : null);
+
+    if (paramId) {
+      await openReceivedGestureById(paramId);
+    }
+  }, [isAuthReady, openReceivedGestureById, params.received]);
 
   useFocusEffect(
     useCallback(() => {
       setIsScreenFocused(true);
-      void loadAll();
+      if (isAuthReady) {
+        void loadAll();
+      }
       return () => {
         setIsScreenFocused(false);
       };
-    }, [loadAll]),
+    }, [isAuthReady, loadAll]),
   );
+
+  // Listen for Service Worker notificationclick postMessage (iOS standalone PWA foreground/background)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: string; gestureRecordId?: string | null; url?: string | null }
+        | undefined;
+      if (!data || data.type !== 'LITTLE_LOVE_NOTIFICATION_CLICK') {
+        return;
+      }
+      const nextId =
+        (typeof data.gestureRecordId === 'string' && data.gestureRecordId.trim()) ||
+        extractReceivedGestureIdFromUrl(data.url);
+      console.info('[little-love] direct_sw_message', {
+        gestureRecordId: nextId,
+        isAuthReady,
+      });
+      if (nextId && isAuthReady) {
+        void openReceivedGestureById(nextId, true);
+        void loadAll();
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
+  }, [isAuthReady, loadAll, openReceivedGestureById]);
+
+  // Refresh when returning from background (AppState / visibilitychange)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && isAuthReady && isScreenFocused) {
+        void loadAll();
+      }
+    });
+    return () => sub.remove();
+  }, [isAuthReady, isScreenFocused, loadAll]);
 
   // Cooldown ticker
   useEffect(() => {
@@ -249,6 +355,12 @@ export default function LittleLoveScreen() {
       setSendingId(gesture.id);
       setSendError(null);
       setSentConfirmation(gesture);
+      setReplyTargetName(null);
+
+      console.info('[little-love] send_gesture_submit', {
+        gestureId: gesture.id,
+        isReply: Boolean(replyTargetName),
+      });
 
       const res = await sendLittleLoveGesture({
         gestureId: gesture.id,
@@ -259,6 +371,10 @@ export default function LittleLoveScreen() {
       setSendingId(null);
 
       if (!res.ok) {
+        console.warn('[little-love] send_gesture_failed', {
+          gestureId: gesture.id,
+          errorKey: res.errorKey,
+        });
         setSentConfirmation(null);
         if (res.errorKey === 'cooldownActive') {
           setCooldownSeconds(res.retryAfterSeconds ?? LITTLE_LOVE_COOLDOWN_SECONDS);
@@ -273,10 +389,16 @@ export default function LittleLoveScreen() {
         return;
       }
 
+      console.info('[little-love] send_gesture_success', {
+        gestureRecordId: res.data.gesture.id,
+        pushAttempted: res.data.pushAttempted,
+        pushDelivered: res.data.pushDelivered,
+      });
+
       setCooldownSeconds(res.data.cooldownSeconds || LITTLE_LOVE_COOLDOWN_SECONDS);
       await loadAll();
     },
-    [cooldownSeconds, loadAll, t],
+    [cooldownSeconds, loadAll, replyTargetName, t],
   );
 
   const handleOpenReceivedItem = useCallback(
@@ -297,14 +419,6 @@ export default function LittleLoveScreen() {
     [user?.id],
   );
 
-  const handleSendOneBack = useCallback(() => {
-    setReceivedSpotlight(null);
-    (scrollRef.current as unknown as { scrollTo?: (opts: { y: number; animated?: boolean }) => void } | null)?.scrollTo?.({
-      y: 120,
-      animated: true,
-    });
-  }, []);
-
   const partnerName = useMemo(() => {
     if (statusData?.partnerDisplayName) {
       return statusData.partnerDisplayName;
@@ -312,6 +426,22 @@ export default function LittleLoveScreen() {
     const partnerMember = coupleSnapshot?.members.find((m) => m.userId !== user?.id);
     return partnerMember?.profile?.displayName ?? t('littleLove.partnerFallback');
   }, [coupleSnapshot?.members, statusData?.partnerDisplayName, t, user?.id]);
+
+  const handleSendOneBack = useCallback(() => {
+    const sender = receivedSpotlight?.senderName || partnerName;
+    console.info('[little-love] send_one_back_tapped', {
+      gestureRecordId: receivedSpotlight?.id ?? null,
+      cooldownSeconds,
+    });
+    setReceivedSpotlight(null);
+    setReplyTargetName(sender);
+    setTimeout(() => {
+      (scrollRef.current as unknown as { scrollTo?: (opts: { y: number; animated?: boolean }) => void } | null)?.scrollTo?.({
+        y: Math.max(0, gestureSectionYRef.current - 16),
+        animated: true,
+      });
+    }, 150);
+  }, [cooldownSeconds, partnerName, receivedSpotlight]);
 
   const isDeviceSubscribed = Boolean(statusData?.hasCurrentDeviceSubscribed);
   const spotlightGesture = receivedSpotlight
@@ -453,6 +583,36 @@ export default function LittleLoveScreen() {
               {pushFeedback ? <Text style={styles.pushFeedback}>{pushFeedback}</Text> : null}
             </CelestialCard>
 
+            {/* Loading or Error while opening a received notification */}
+            {receivedLoading ? (
+              <CelestialCard style={styles.receivedStatusCard}>
+                <ActivityIndicator size="small" color={colors.accent.starlight} />
+                <Text style={styles.receivedStatusText}>{t('littleLove.received.loading')}</Text>
+              </CelestialCard>
+            ) : null}
+
+            {receivedError ? (
+              <CelestialCard style={styles.receivedErrorCard}>
+                <Text style={styles.errorText}>{receivedError.message}</Text>
+                <View style={styles.receivedErrorActions}>
+                  <Pressable
+                    onPress={() => void openReceivedGestureById(receivedError.gestureRecordId, true)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.dismissPill, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.dismissPillText}>{t('littleLove.received.retry')}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setReceivedError(null)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.dismissPill, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.dismissPillText}>{t('littleLove.dismiss')}</Text>
+                  </Pressable>
+                </View>
+              </CelestialCard>
+            ) : null}
+
             {/* Partner Missing Notice or Cooldown Status */}
             {statusData && !statusData.hasPartner ? (
               <CelestialCard style={styles.noticeCard}>
@@ -480,9 +640,28 @@ export default function LittleLoveScreen() {
             ) : null}
 
             {/* 10 Gestures Grid */}
-            <Text style={styles.sectionTitle} accessibilityRole="header">
-              {t('littleLove.sendSectionTitle', { name: partnerName })}
-            </Text>
+            <View
+              onLayout={(e) => {
+                gestureSectionYRef.current = e.nativeEvent.layout.y;
+              }}
+            >
+              {replyTargetName ? (
+                <View style={styles.replyBanner}>
+                  <Text style={styles.replyBannerText}>
+                    💞 {t('littleLove.received.replyPrompt', { name: replyTargetName })}
+                  </Text>
+                  {cooldownSeconds > 0 ? (
+                    <Text style={styles.replyCooldownText}>
+                      {t('littleLove.received.replyCooldownHint', { seconds: cooldownSeconds })}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t('littleLove.sendSectionTitle', { name: partnerName })}
+              </Text>
+            </View>
 
             <View style={styles.gestureGrid}>
               {LITTLE_LOVE_GESTURES.map((gesture) => {
@@ -866,6 +1045,48 @@ const styles = StyleSheet.create({
   errorText: {
     ...typography.caption,
     color: '#FCA5A5',
+    textAlign: 'center',
+  },
+  receivedStatusCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  receivedStatusText: {
+    ...typography.caption,
+    color: colors.accent.starlight,
+  },
+  receivedErrorCard: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+    borderColor: 'rgba(239, 68, 68, 0.45)',
+  },
+  receivedErrorActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  replyBanner: {
+    padding: spacing.sm + 2,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(232, 121, 249, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(232, 121, 249, 0.45)',
+    marginBottom: spacing.sm,
+    gap: 4,
+  },
+  replyBannerText: {
+    ...typography.body,
+    fontSize: 13.5,
+    color: colors.text.primary,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  replyCooldownText: {
+    ...typography.caption,
+    color: colors.accent.starlight,
     textAlign: 'center',
   },
   sectionTitle: {

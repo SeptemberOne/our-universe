@@ -167,6 +167,26 @@ export function buildLittleLoveNotificationPayload(input: {
   };
 }
 
+export function extractReceivedGestureIdFromUrl(
+  rawUrlOrSearch: string | null | undefined,
+): string | null {
+  if (!rawUrlOrSearch || typeof rawUrlOrSearch !== 'string') {
+    return null;
+  }
+  const trimmed = rawUrlOrSearch.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const queryPart = trimmed.includes('?') ? trimmed.slice(trimmed.indexOf('?')) : `?${trimmed}`;
+    const params = new URLSearchParams(queryPart);
+    const val = params.get('received')?.trim() ?? '';
+    return val.length > 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 export function mapLittleLoveErrorToKey(input: {
   readonly code?: string;
   readonly message?: string;
@@ -191,6 +211,12 @@ export function mapLittleLoveErrorToKey(input: {
   }
   if (code === 'INVALID_SUBSCRIPTION') {
     return 'invalidSubscription';
+  }
+  if (code === 'NOT_FOUND') {
+    return 'notFound';
+  }
+  if (code === 'FORBIDDEN') {
+    return 'forbidden';
   }
   if (code === 'UNAUTHORIZED') {
     return 'notAuthenticated';
