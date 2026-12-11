@@ -42,7 +42,7 @@ export const ALLOWED_LITTLE_LOVE_GESTURES: Readonly<
   little_surprise: {
     title: 'A Little Surprise',
     emoji: '✨',
-    notificationBody: 'has a little surprise waiting for you ✨',
+    notificationBody: 'has a little surprise for you ✨',
   },
   i_miss_you: {
     title: 'I Miss You',
@@ -62,7 +62,7 @@ export const ALLOWED_LITTLE_LOVE_GESTURES: Readonly<
   im_here_for_you: {
     title: "I'm Here for You",
     emoji: '🫶',
-    notificationBody: "wants you to know they're here for you 🫶",
+    notificationBody: 'wants you to know they are here for you 🫶',
   },
   cant_wait_to_see_you: {
     title: "Can't Wait to See You",
@@ -70,6 +70,46 @@ export const ALLOWED_LITTLE_LOVE_GESTURES: Readonly<
     notificationBody: "can't wait to see you 💞",
   },
 };
+
+export function buildLittleLovePushMessage(input: {
+  readonly gestureId: string;
+  readonly senderName: string;
+  readonly senderGender?: string | null;
+}): { readonly title: string; readonly body: string } {
+  const gestureMeta = ALLOWED_LITTLE_LOVE_GESTURES[input.gestureId];
+  const cleanName = input.senderName.trim() || 'Your partner';
+  if (!gestureMeta) {
+    return {
+      title: 'Our Universe',
+      body: `${cleanName} is thinking of you ❤️`,
+    };
+  }
+
+  if (input.gestureId === 'im_here_for_you') {
+    const normalizedGender = (input.senderGender ?? '').trim().toLowerCase();
+    if (normalizedGender === 'male') {
+      return {
+        title: 'Our Universe',
+        body: `${cleanName} wants you to know he is here for you 🫶`,
+      };
+    }
+    if (normalizedGender === 'female') {
+      return {
+        title: 'Our Universe',
+        body: `${cleanName} wants you to know she is here for you 🫶`,
+      };
+    }
+    return {
+      title: 'Our Universe',
+      body: `${cleanName} wants you to know they are here for you 🫶`,
+    };
+  }
+
+  return {
+    title: 'Our Universe',
+    body: `${cleanName} ${gestureMeta.notificationBody}`,
+  };
+}
 
 function isValidPushEndpoint(endpoint: string): boolean {
   try {
@@ -370,9 +410,14 @@ export async function handleLittleLoveRoutes(
           .bind(partnerRow.user_id)
           .all<PushSubscriptionRecord>();
 
+        const pushMessage = buildLittleLovePushMessage({
+          gestureId,
+          senderName,
+        });
+
         const pushPayload = {
-          title: `Our Universe · ${gestureMeta.title}`,
-          body: `${senderName} ${gestureMeta.notificationBody}`,
+          title: pushMessage.title,
+          body: pushMessage.body,
           icon: '/icons/icon-192.png',
           badge: '/icons/icon-192.png',
           tag: `little-love-${recordId}`,

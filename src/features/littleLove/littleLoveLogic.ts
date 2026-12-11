@@ -55,7 +55,7 @@ export const LITTLE_LOVE_GESTURES: readonly LittleLoveGestureDefinition[] = [
     accentColor: '#F7D08A',
     glowColor: 'rgba(247, 208, 138, 0.38)',
     surfaceTint: 'rgba(247, 208, 138, 0.15)',
-    notificationPreview: 'A little surprise is waiting for you ✨',
+    notificationPreview: 'has a little surprise for you ✨',
   },
   {
     id: 'i_miss_you',
@@ -95,7 +95,7 @@ export const LITTLE_LOVE_GESTURES: readonly LittleLoveGestureDefinition[] = [
     accentColor: '#6EE7B7',
     glowColor: 'rgba(110, 231, 183, 0.32)',
     surfaceTint: 'rgba(110, 231, 183, 0.13)',
-    notificationPreview: "Someone wants you to know they're here for you 🫶",
+    notificationPreview: 'wants you to know they are here for you 🫶',
   },
   {
     id: 'cant_wait_to_see_you',
@@ -149,6 +149,7 @@ export function buildLittleLoveNotificationPayload(input: {
   readonly gestureId: LittleLoveGestureId;
   readonly gestureRecordId: string;
   readonly senderName: string;
+  readonly senderGender?: string | null;
 }): {
   readonly title: string;
   readonly body: string;
@@ -156,11 +157,53 @@ export function buildLittleLoveNotificationPayload(input: {
   readonly gestureId: LittleLoveGestureId;
   readonly gestureRecordId: string;
 } {
-  const gesture = getLittleLoveGestureById(input.gestureId)!;
   const cleanSender = input.senderName.trim() || 'Your partner';
+  let body: string;
+
+  switch (input.gestureId) {
+    case 'thinking_of_you':
+      body = `${cleanSender} is thinking of you ❤️`;
+      break;
+    case 'sending_a_kiss':
+      body = `${cleanSender} sent you a little kiss 😘`;
+      break;
+    case 'need_a_hug':
+      body = `${cleanSender} is sending you a big hug 🤗`;
+      break;
+    case 'goodnight':
+      body = `${cleanSender} wishes you a beautiful night 🌙`;
+      break;
+    case 'little_surprise':
+      body = `${cleanSender} has a little surprise for you ✨`;
+      break;
+    case 'i_miss_you':
+      body = `${cleanSender} misses you 🥺`;
+      break;
+    case 'proud_of_you':
+      body = `${cleanSender} is proud of you 🌟`;
+      break;
+    case 'you_make_me_smile':
+      body = `${cleanSender} is thinking about your smile 😊`;
+      break;
+    case 'im_here_for_you': {
+      const normalizedGender = (input.senderGender ?? '').trim().toLowerCase();
+      if (normalizedGender === 'male') {
+        body = `${cleanSender} wants you to know he is here for you 🫶`;
+      } else if (normalizedGender === 'female') {
+        body = `${cleanSender} wants you to know she is here for you 🫶`;
+      } else {
+        body = `${cleanSender} wants you to know they are here for you 🫶`;
+      }
+      break;
+    }
+    case 'cant_wait_to_see_you':
+      body = `${cleanSender} can't wait to see you 💞`;
+      break;
+  }
+
   return {
-    title: `Our Universe · ${gesture.name}`,
-    body: `${cleanSender} — ${gesture.notificationPreview.replace(/^Someone /, '')}`,
+    title: 'Our Universe',
+    body,
     url: `/little-love?received=${encodeURIComponent(input.gestureRecordId)}`,
     gestureId: input.gestureId,
     gestureRecordId: input.gestureRecordId,

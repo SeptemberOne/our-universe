@@ -17,6 +17,7 @@ import {
 } from '../src/features/littleLove/littleLoveLogic.ts';
 import {
   ALLOWED_LITTLE_LOVE_GESTURES,
+  buildLittleLovePushMessage,
   handleLittleLoveRoutes,
 } from '../cloudflare-backend/dist/handlers/littleLove.js';
 import {
@@ -253,8 +254,8 @@ test('Little Love notification payload, cooldown helper, and SW click navigation
     gestureRecordId: 'rec-123',
     senderName: 'Alice',
   });
-  assert.equal(payload.title, 'Our Universe · Goodnight');
-  assert.ok(payload.body.includes('Alice'));
+  assert.equal(payload.title, 'Our Universe');
+  assert.equal(payload.body, 'Alice wishes you a beautiful night 🌙');
   assert.equal(payload.url, '/little-love?received=rec-123');
 
   const now = Date.parse('2026-12-11T12:00:30.000Z');
@@ -287,6 +288,88 @@ test('Little Love notification payload, cooldown helper, and SW click navigation
   );
   assert.equal(extractReceivedGestureIdFromUrl('/little-love'), null);
   assert.equal(extractReceivedGestureIdFromUrl(''), null);
+});
+
+test('Little Love notification wording uses Our Universe title, exact 10 messages, and sender-based pronouns', () => {
+  const expectedBodies = {
+    thinking_of_you: 'George is thinking of you ❤️',
+    sending_a_kiss: 'George sent you a little kiss 😘',
+    need_a_hug: 'George is sending you a big hug 🤗',
+    goodnight: 'George wishes you a beautiful night 🌙',
+    little_surprise: 'George has a little surprise for you ✨',
+    i_miss_you: 'George misses you 🥺',
+    proud_of_you: 'George is proud of you 🌟',
+    you_make_me_smile: 'George is thinking about your smile 😊',
+    im_here_for_you: 'George wants you to know they are here for you 🫶',
+    cant_wait_to_see_you: "George can't wait to see you 💞",
+  };
+
+  for (const [gestureId, expectedBody] of Object.entries(expectedBodies)) {
+    const clientMsg = buildLittleLoveNotificationPayload({
+      gestureId,
+      gestureRecordId: `rec-${gestureId}`,
+      senderName: 'George',
+    });
+    const workerMsg = buildLittleLovePushMessage({
+      gestureId,
+      senderName: 'George',
+    });
+
+    assert.equal(clientMsg.title, 'Our Universe');
+    assert.equal(workerMsg.title, 'Our Universe');
+    assert.equal(clientMsg.body, expectedBody);
+    assert.equal(workerMsg.body, expectedBody);
+    assert.equal(clientMsg.body.includes('from Our Universe'), false);
+    assert.equal(workerMsg.body.includes('from Our Universe'), false);
+  }
+
+  // Masculine pronoun for male sender profile
+  assert.equal(
+    buildLittleLovePushMessage({
+      gestureId: 'im_here_for_you',
+      senderName: 'George',
+      senderGender: 'male',
+    }).body,
+    'George wants you to know he is here for you 🫶',
+  );
+  assert.equal(
+    buildLittleLoveNotificationPayload({
+      gestureId: 'im_here_for_you',
+      gestureRecordId: 'rec-m',
+      senderName: 'George',
+      senderGender: 'male',
+    }).body,
+    'George wants you to know he is here for you 🫶',
+  );
+
+  // Feminine pronoun for female sender profile
+  assert.equal(
+    buildLittleLovePushMessage({
+      gestureId: 'im_here_for_you',
+      senderName: 'Yuexia',
+      senderGender: 'female',
+    }).body,
+    'Yuexia wants you to know she is here for you 🫶',
+  );
+  assert.equal(
+    buildLittleLoveNotificationPayload({
+      gestureId: 'im_here_for_you',
+      gestureRecordId: 'rec-f',
+      senderName: 'Yuexia',
+      senderGender: 'female',
+    }).body,
+    'Yuexia wants you to know she is here for you 🫶',
+  );
+
+  // Neutral wording when gender is unspecified
+  assert.equal(
+    buildLittleLovePushMessage({
+      gestureId: 'im_here_for_you',
+      senderName: 'Yuexia',
+      senderGender: null,
+    }).body,
+    'Yuexia wants you to know they are here for you 🫶',
+  );
 });
 
 test('Web Push VAPID JWT signing, RFC 8291 encryption, and expired 410 handling work cleanly', async () => {
