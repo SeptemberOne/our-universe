@@ -275,6 +275,9 @@ test('Little Love notification payload, cooldown helper, and SW click navigation
   assert.match(swSource, /addEventListener\('notificationclick'/);
   assert.match(swSource, /LITTLE_LOVE_NOTIFICATION_CLICK/);
   assert.match(swSource, /recentNotificationClicks/);
+  assert.match(swSource, /our-universe-pending-click-v1/);
+  assert.match(swSource, /push_received/);
+  assert.match(swSource, /notificationclick_handled/);
   assert.match(swSource, /\/little-love/);
 
   assert.equal(extractReceivedGestureIdFromUrl('?received=abc-123'), 'abc-123');

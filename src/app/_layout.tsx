@@ -3,7 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
@@ -16,6 +16,7 @@ import { resolveProtectedRoute } from '@/features/auth/routeGuard';
 import { CompanionProvider } from '@/features/companions/CompanionContext';
 import { CompanionOverlay } from '@/features/companions/CompanionOverlay';
 import { CoupleProvider, useCouple } from '@/features/couple/CoupleContext';
+import { consumePendingLittleLoveClick } from '@/features/littleLove/pendingNotificationClick';
 import { hydrateLanguagePreference, i18n } from '@/i18n';
 import { colors, layout, spacing, typography } from '@/theme/tokens';
 
@@ -91,6 +92,56 @@ function AuthNavigationShell() {
       }
     }
   }, [authStatus, coupleStatus, hasCouple, isConfigured, router]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') {
+      return;
+    }
+    const authReady = !isConfigured || authStatus === 'authenticated';
+    const coupleReady = !isConfigured || (coupleStatus === 'loaded' && hasCouple);
+    if (!authReady || !coupleReady || pathname === '/little-love') {
+      return;
+    }
+
+    const checkPendingClick = () => {
+      void consumePendingLittleLoveClick().then((pending) => {
+        if (!pending) {
+          return;
+        }
+        console.info('[little-love] layout_consumed_pending_click', {
+          gestureRecordId: pending.gestureRecordId,
+          pathname,
+        });
+        const dest = pending.gestureRecordId
+          ? `/little-love?received=${encodeURIComponent(pending.gestureRecordId)}`
+          : '/little-love';
+        router.push(dest as Parameters<typeof router.push>[0]);
+      });
+    };
+
+    checkPendingClick();
+
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        checkPendingClick();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        checkPendingClick();
+      }
+    });
+
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      appSub.remove();
+    };
+  }, [authStatus, coupleStatus, hasCouple, isConfigured, pathname, router]);
 
   useEffect(() => {
     const target = resolveProtectedRoute({

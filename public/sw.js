@@ -1,5 +1,7 @@
 /* eslint-env serviceworker */
-const STATIC_CACHE_NAME = 'our-universe-static-v3';
+const STATIC_CACHE_NAME = 'our-universe-static-v4';
+const PENDING_CLICK_CACHE = 'our-universe-pending-click-v1';
+const PENDING_CLICK_URL = '/__pending_little_love_click__';
 const recentNotificationClicks = new Map();
 
 const SAFE_STATIC_PREFIXES = [
@@ -46,7 +48,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== STATIC_CACHE_NAME)
+            .filter((key) => key !== STATIC_CACHE_NAME && key !== PENDING_CLICK_CACHE)
             .map((key) => caches.delete(key)),
         ),
       )
@@ -94,9 +96,19 @@ self.addEventListener('push', (event) => {
 
   const gestureRecordId =
     typeof data.gestureRecordId === 'string' ? data.gestureRecordId : null;
+  const gestureId = typeof data.gestureId === 'string' ? data.gestureId : null;
   const fallbackUrl = gestureRecordId
     ? `/little-love?received=${encodeURIComponent(gestureRecordId)}`
     : '/little-love';
+  const resolvedUrl =
+    typeof data.url === 'string' && data.url ? data.url : fallbackUrl;
+
+  console.info('[sw] push_received', {
+    hasData: Boolean(event.data),
+    gestureRecordId,
+    gestureId,
+    url: resolvedUrl,
+  });
 
   event.waitUntil(
     self.registration.showNotification(title, {
@@ -105,8 +117,8 @@ self.addEventListener('push', (event) => {
       badge: typeof payload.badge === 'string' ? payload.badge : '/icons/icon-192.png',
       tag: typeof payload.tag === 'string' ? payload.tag : 'our-universe-little-love',
       data: {
-        url: typeof data.url === 'string' && data.url ? data.url : fallbackUrl,
-        gestureId: typeof data.gestureId === 'string' ? data.gestureId : null,
+        url: resolvedUrl,
+        gestureId,
         gestureRecordId,
         senderId: typeof data.senderId === 'string' ? data.senderId : null,
         recipientId: typeof data.recipientId === 'string' ? data.recipientId : null,
@@ -114,6 +126,21 @@ self.addEventListener('push', (event) => {
     }),
   );
 });
+
+async function persistPendingNotificationClick(record) {
+  try {
+    const cache = await caches.open(PENDING_CLICK_CACHE);
+    await cache.put(
+      PENDING_CLICK_URL,
+      new Response(JSON.stringify(record), {
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -123,7 +150,9 @@ self.addEventListener('notificationclick', (event) => {
       ? event.notification.data
       : {};
   const gestureRecordId =
-    typeof notifData.gestureRecordId === 'string' ? notifData.gestureRecordId : null;
+    typeof notifData.gestureRecordId === 'string' && notifData.gestureRecordId.trim()
+      ? notifData.gestureRecordId.trim()
+      : null;
   const gestureId = typeof notifData.gestureId === 'string' ? notifData.gestureId : null;
   const rawUrl =
     typeof notifData.url === 'string' && notifData.url
@@ -137,51 +166,87 @@ self.addEventListener('notificationclick', (event) => {
   const now = Date.now();
   const lastClickedAt = recentNotificationClicks.get(dedupKey) || 0;
   if (now - lastClickedAt < 1500) {
-    console.info('[sw] notificationclick deduplicated', { gestureRecordId, targetUrl });
+    console.info('[sw] notificationclick_deduplicated', { gestureRecordId, targetUrl });
     return;
   }
   recentNotificationClicks.set(dedupKey, now);
 
-  console.info('[sw] notificationclick', { gestureRecordId, gestureId, targetUrl });
-
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+    (async () => {
+      const pendingCacheSaved = await persistPendingNotificationClick({
+        gestureRecordId,
+        gestureId,
+        url: targetUrl,
+        clickedAt: now,
+      });
+
+      const clients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
       const originClients = clients.filter(
         (c) => typeof c.url === 'string' && c.url.startsWith(self.location.origin),
       );
 
+      let postMessageOk = false;
+      let focusOk = false;
+      let navigateOk = false;
+      let usedOpenWindow = false;
+
       if (originClients.length > 0) {
-        const primary = originClients[0];
-        try {
-          primary.postMessage({
-            type: 'LITTLE_LOVE_NOTIFICATION_CLICK',
-            gestureRecordId,
-            gestureId,
-            url: targetUrl,
-          });
-        } catch {
-          // Ignore postMessage failure.
+        for (const client of originClients) {
+          try {
+            client.postMessage({
+              type: 'LITTLE_LOVE_NOTIFICATION_CLICK',
+              gestureRecordId,
+              gestureId,
+              url: targetUrl,
+            });
+            postMessageOk = true;
+          } catch {
+            // Ignore postMessage failure on suspended client.
+          }
         }
+
+        const primary = originClients[0];
         if ('focus' in primary) {
           try {
             await primary.focus();
+            focusOk = true;
           } catch {
-            // iOS Safari may reject focus() if already foregrounded or transitioning.
+            // iOS Safari may reject focus() during transition.
           }
         }
+
         if ('navigate' in primary && primary.url !== targetUrl) {
           try {
             await primary.navigate(targetUrl);
+            navigateOk = true;
           } catch {
-            // iOS Standalone PWAs often do not support client.navigate(); postMessage handles navigation.
+            // iOS Standalone PWAs often do not support client.navigate(); Cache + postMessage handles navigation.
           }
         }
-        return;
+      } else if (self.clients.openWindow) {
+        try {
+          await self.clients.openWindow(targetUrl);
+          usedOpenWindow = true;
+        } catch {
+          // Ignore openWindow errors.
+        }
       }
 
-      if (self.clients.openWindow) {
-        await self.clients.openWindow(targetUrl);
-      }
-    }),
+      console.info('[sw] notificationclick_handled', {
+        hasNotificationData: Boolean(event.notification.data),
+        gestureRecordId,
+        gestureId,
+        targetUrl,
+        clientCount: originClients.length,
+        pendingCacheSaved,
+        postMessageOk,
+        focusOk,
+        navigateOk,
+        usedOpenWindow,
+      });
+    })(),
   );
 });

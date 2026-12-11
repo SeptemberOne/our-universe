@@ -37,6 +37,7 @@ import {
   sendLittleLoveGesture,
   unregisterPushSubscription,
 } from '@/features/littleLove/littleLoveService';
+import { consumePendingLittleLoveClick } from '@/features/littleLove/pendingNotificationClick';
 import { LittleLoveAnimation } from '@/features/littleLove/LittleLoveAnimation';
 import {
   getCurrentPushSubscriptionEndpoint,
@@ -216,14 +217,22 @@ export default function LittleLoveScreen() {
     }
     setLoading(false);
 
+    const pendingClick = await consumePendingLittleLoveClick();
+    if (pendingClick) {
+      console.info('[little-love] screen_consumed_pending_click', {
+        gestureRecordId: pendingClick.gestureRecordId,
+      });
+    }
+
     const paramId =
+      pendingClick?.gestureRecordId ||
       (typeof params.received === 'string' && params.received.trim()) ||
       (Platform.OS === 'web' && typeof window !== 'undefined'
         ? extractReceivedGestureIdFromUrl(window.location.search)
         : null);
 
     if (paramId) {
-      await openReceivedGestureById(paramId);
+      await openReceivedGestureById(paramId, Boolean(pendingClick?.gestureRecordId));
     }
   }, [isAuthReady, openReceivedGestureById, params.received]);
 
@@ -269,14 +278,33 @@ export default function LittleLoveScreen() {
     };
   }, [isAuthReady, loadAll, openReceivedGestureById]);
 
-  // Refresh when returning from background (AppState / visibilitychange)
+  // Refresh when returning from background (AppState / visibilitychange on iOS PWA)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && isAuthReady && isScreenFocused) {
         void loadAll();
       }
     });
-    return () => sub.remove();
+    const onVisibilityChange = () => {
+      if (
+        Platform.OS === 'web' &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        isAuthReady &&
+        isScreenFocused
+      ) {
+        void loadAll();
+      }
+    };
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    return () => {
+      sub.remove();
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
   }, [isAuthReady, isScreenFocused, loadAll]);
 
   // Cooldown ticker
