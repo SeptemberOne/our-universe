@@ -1,7 +1,7 @@
 import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { AppState, ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,7 +16,8 @@ import { resolveProtectedRoute } from '@/features/auth/routeGuard';
 import { CompanionProvider } from '@/features/companions/CompanionContext';
 import { CompanionOverlay } from '@/features/companions/CompanionOverlay';
 import { CoupleProvider, useCouple } from '@/features/couple/CoupleContext';
-import { consumePendingLittleLoveClick } from '@/features/littleLove/pendingNotificationClick';
+import { extractReceivedGestureIdFromUrl } from '@/features/littleLove/littleLoveLogic';
+import { readPendingLittleLoveClick } from '@/features/littleLove/pendingNotificationClick';
 import { hydrateLanguagePreference, i18n } from '@/i18n';
 import { colors, layout, spacing, typography } from '@/theme/tokens';
 
@@ -31,6 +32,46 @@ function AuthNavigationShell() {
 
   const hasCouple = Boolean(snapshot?.couple);
   const pendingReceivedIdRef = useRef<string | null>(null);
+  const lastNavigatedRef = useRef<{ id: string; at: number } | null>(null);
+
+  const navigateToReceivedGesture = useCallback(
+    (recordId: string | null, source: string) => {
+      if (pathname === '/little-love') {
+        console.info('[little-love] layout_skip_nav_already_on_screen', {
+          gestureRecordId: recordId,
+          source,
+        });
+        return;
+      }
+
+      const dedupKey = recordId ?? '__none__';
+      const now = Date.now();
+      if (
+        lastNavigatedRef.current &&
+        lastNavigatedRef.current.id === dedupKey &&
+        now - lastNavigatedRef.current.at < 3000
+      ) {
+        console.info('[little-love] layout_skip_duplicate_nav', {
+          gestureRecordId: recordId,
+          source,
+        });
+        return;
+      }
+      lastNavigatedRef.current = { id: dedupKey, at: now };
+
+      const dest = recordId
+        ? `/little-love?received=${encodeURIComponent(recordId)}`
+        : '/little-love';
+      console.info('[little-love] layout_router_push', {
+        gestureRecordId: recordId,
+        source,
+        fromPathname: pathname,
+        dest,
+      });
+      router.push(dest as Parameters<typeof router.push>[0]);
+    },
+    [pathname, router],
+  );
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
@@ -46,52 +87,48 @@ function AuthNavigationShell() {
       }
 
       const recordId =
-        typeof data.gestureRecordId === 'string' && data.gestureRecordId.trim().length > 0
+        (typeof data.gestureRecordId === 'string' && data.gestureRecordId.trim().length > 0
           ? data.gestureRecordId.trim()
-          : null;
+          : null) || extractReceivedGestureIdFromUrl(data.url);
 
-      console.info('[little-love] sw_message_received', {
+      console.info('[little-love] layout_sw_message_received', {
         gestureRecordId: recordId,
         authStatus,
+        coupleStatus,
         pathname,
       });
 
-      if (!recordId) {
-        router.push('/little-love' as Parameters<typeof router.push>[0]);
+      if (isConfigured && (authStatus !== 'authenticated' || coupleStatus !== 'loaded')) {
+        if (recordId) {
+          pendingReceivedIdRef.current = recordId;
+        }
         return;
       }
 
-      if (isConfigured && authStatus !== 'authenticated') {
-        pendingReceivedIdRef.current = recordId;
-        return;
+      if (!isConfigured || hasCouple) {
+        navigateToReceivedGesture(recordId, 'sw_message');
       }
-
-      router.push(
-        `/little-love?received=${encodeURIComponent(recordId)}` as Parameters<typeof router.push>[0],
-      );
     };
 
     navigator.serviceWorker.addEventListener('message', handleSwMessage);
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
-  }, [authStatus, isConfigured, pathname, router]);
+  }, [authStatus, coupleStatus, hasCouple, isConfigured, navigateToReceivedGesture, pathname]);
 
   useEffect(() => {
     if (
       pendingReceivedIdRef.current &&
       (!isConfigured || authStatus === 'authenticated') &&
-      (!isConfigured || !coupleStatus || coupleStatus !== 'loading')
+      (!isConfigured || coupleStatus === 'loaded')
     ) {
       const pendingId = pendingReceivedIdRef.current;
       pendingReceivedIdRef.current = null;
       if (!isConfigured || hasCouple) {
-        router.push(
-          `/little-love?received=${encodeURIComponent(pendingId)}` as Parameters<typeof router.push>[0],
-        );
+        navigateToReceivedGesture(pendingId, 'post_auth_hydration');
       }
     }
-  }, [authStatus, coupleStatus, hasCouple, isConfigured, router]);
+  }, [authStatus, coupleStatus, hasCouple, isConfigured, navigateToReceivedGesture]);
 
   useEffect(() => {
     if (Platform.OS !== 'web') {
@@ -104,18 +141,11 @@ function AuthNavigationShell() {
     }
 
     const checkPendingClick = () => {
-      void consumePendingLittleLoveClick().then((pending) => {
+      void readPendingLittleLoveClick().then((pending) => {
         if (!pending) {
           return;
         }
-        console.info('[little-love] layout_consumed_pending_click', {
-          gestureRecordId: pending.gestureRecordId,
-          pathname,
-        });
-        const dest = pending.gestureRecordId
-          ? `/little-love?received=${encodeURIComponent(pending.gestureRecordId)}`
-          : '/little-love';
-        router.push(dest as Parameters<typeof router.push>[0]);
+        navigateToReceivedGesture(pending.gestureRecordId, 'pending_cache');
       });
     };
 
@@ -141,7 +171,7 @@ function AuthNavigationShell() {
       }
       appSub.remove();
     };
-  }, [authStatus, coupleStatus, hasCouple, isConfigured, pathname, router]);
+  }, [authStatus, coupleStatus, hasCouple, isConfigured, navigateToReceivedGesture, pathname]);
 
   useEffect(() => {
     const target = resolveProtectedRoute({

@@ -37,7 +37,10 @@ import {
   sendLittleLoveGesture,
   unregisterPushSubscription,
 } from '@/features/littleLove/littleLoveService';
-import { consumePendingLittleLoveClick } from '@/features/littleLove/pendingNotificationClick';
+import {
+  acknowledgePendingLittleLoveClick,
+  readPendingLittleLoveClick,
+} from '@/features/littleLove/pendingNotificationClick';
 import { LittleLoveAnimation } from '@/features/littleLove/LittleLoveAnimation';
 import {
   getCurrentPushSubscriptionEndpoint,
@@ -117,6 +120,7 @@ export default function LittleLoveScreen() {
   const confirmationCardRef = useRef<ComponentRef<typeof View>>(null);
   const gestureSectionYRef = useRef<number>(280);
   const handledReceivedParamRef = useRef<string | null>(null);
+  const inFlightGestureFetchRef = useRef<string | null>(null);
   const inFlightLockRef = useRef(false);
   const isAuthReady = !isConfigured || authStatus === 'authenticated';
 
@@ -142,12 +146,23 @@ export default function LittleLoveScreen() {
   const openReceivedGestureById = useCallback(
     async (recordId: string, forceReload = false) => {
       const cleanId = recordId.trim();
-      if (!cleanId || !isAuthReady) {
+      if (!cleanId) {
+        return;
+      }
+      if (!isAuthReady) {
+        console.info('[little-love] open_received_deferred', {
+          gestureRecordId: cleanId,
+          authStatus,
+        });
+        return;
+      }
+      if (inFlightGestureFetchRef.current === cleanId) {
         return;
       }
       if (!forceReload && handledReceivedParamRef.current === cleanId) {
         return;
       }
+      inFlightGestureFetchRef.current = cleanId;
       handledReceivedParamRef.current = cleanId;
       setReceivedLoading(true);
       setReceivedError(null);
@@ -158,9 +173,11 @@ export default function LittleLoveScreen() {
       });
 
       const res = await fetchLittleLoveGestureById(cleanId);
+      inFlightGestureFetchRef.current = null;
       setReceivedLoading(false);
 
       if (!res.ok) {
+        handledReceivedParamRef.current = null;
         console.warn('[little-love] fetch_received_gesture_failed', {
           gestureRecordId: cleanId,
           errorKey: res.errorKey,
@@ -174,11 +191,13 @@ export default function LittleLoveScreen() {
 
       const fetched = res.data.gesture;
       setReceivedSpotlight(fetched);
-      console.info('[little-love] received_gesture_loaded', {
+      console.info('[little-love] received_gesture_displayed', {
         gestureRecordId: fetched.id,
         gestureId: fetched.gestureId,
         isRecipient: res.data.isRecipient,
       });
+
+      await acknowledgePendingLittleLoveClick(fetched.id);
 
       if ((res.data.isRecipient || fetched.recipientId === user?.id) && !fetched.viewedAt) {
         void markLittleLoveViewed(fetched.id).then((viewRes) => {
@@ -200,9 +219,25 @@ export default function LittleLoveScreen() {
       return;
     }
 
+    const pendingPromise = readPendingLittleLoveClick();
     const capability = getPushCapabilityStatus();
     const endpoint = await getCurrentPushSubscriptionEndpoint();
     setPushCapability(capability);
+
+    const pendingClick = await pendingPromise;
+    const paramId =
+      pendingClick?.gestureRecordId ||
+      (typeof params.received === 'string' && params.received.trim()) ||
+      (Platform.OS === 'web' && typeof window !== 'undefined'
+        ? extractReceivedGestureIdFromUrl(window.location.search)
+        : null);
+
+    if (paramId) {
+      void openReceivedGestureById(paramId, Boolean(pendingClick?.gestureRecordId));
+    } else if (pendingClick) {
+      await acknowledgePendingLittleLoveClick(null);
+    }
+
     const [statusRes, historyRes] = await Promise.all([
       fetchLittleLoveStatus(endpoint),
       fetchLittleLoveHistory(),
@@ -216,24 +251,17 @@ export default function LittleLoveScreen() {
       setHistory(historyRes.data.history);
     }
     setLoading(false);
+  }, [isAuthReady, openReceivedGestureById, params.received]);
 
-    const pendingClick = await consumePendingLittleLoveClick();
-    if (pendingClick) {
-      console.info('[little-love] screen_consumed_pending_click', {
-        gestureRecordId: pendingClick.gestureRecordId,
-      });
+  useEffect(() => {
+    const paramId = typeof params.received === 'string' ? params.received.trim() : '';
+    if (!paramId || !isAuthReady) {
+      return;
     }
-
-    const paramId =
-      pendingClick?.gestureRecordId ||
-      (typeof params.received === 'string' && params.received.trim()) ||
-      (Platform.OS === 'web' && typeof window !== 'undefined'
-        ? extractReceivedGestureIdFromUrl(window.location.search)
-        : null);
-
-    if (paramId) {
-      await openReceivedGestureById(paramId, Boolean(pendingClick?.gestureRecordId));
-    }
+    const timer = setTimeout(() => {
+      void openReceivedGestureById(paramId, false);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [isAuthReady, openReceivedGestureById, params.received]);
 
   useFocusEffect(
@@ -263,20 +291,24 @@ export default function LittleLoveScreen() {
       const nextId =
         (typeof data.gestureRecordId === 'string' && data.gestureRecordId.trim()) ||
         extractReceivedGestureIdFromUrl(data.url);
-      console.info('[little-love] direct_sw_message', {
+      console.info('[little-love] screen_sw_message_received', {
         gestureRecordId: nextId,
         isAuthReady,
       });
       if (nextId && isAuthReady) {
         void openReceivedGestureById(nextId, true);
-        void loadAll();
+        void fetchLittleLoveHistory().then((historyRes) => {
+          if (historyRes.ok) {
+            setHistory(historyRes.data.history);
+          }
+        });
       }
     };
     navigator.serviceWorker.addEventListener('message', onSwMessage);
     return () => {
       navigator.serviceWorker.removeEventListener('message', onSwMessage);
     };
-  }, [isAuthReady, loadAll, openReceivedGestureById]);
+  }, [isAuthReady, openReceivedGestureById]);
 
   // Refresh when returning from background (AppState / visibilitychange on iOS PWA)
   useEffect(() => {

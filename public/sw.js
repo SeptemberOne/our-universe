@@ -136,8 +136,17 @@ async function persistPendingNotificationClick(record) {
         headers: { 'content-type': 'application/json' },
       }),
     );
+    console.info('[sw] pending_cache_write', {
+      ok: true,
+      gestureRecordId: record.gestureRecordId,
+    });
     return true;
-  } catch {
+  } catch (err) {
+    console.warn('[sw] pending_cache_write', {
+      ok: false,
+      gestureRecordId: record.gestureRecordId,
+      error: err instanceof Error ? err.message : String(err),
+    });
     return false;
   }
 }
@@ -161,6 +170,13 @@ self.addEventListener('notificationclick', (event) => {
         ? `/little-love?received=${encodeURIComponent(gestureRecordId)}`
         : '/little-love';
   const targetUrl = new URL(rawUrl, self.location.origin).toString();
+
+  console.info('[sw] notificationclick_fired', {
+    hasNotificationData: Boolean(event.notification.data),
+    gestureRecordId,
+    gestureId,
+    targetUrl,
+  });
 
   const dedupKey = gestureRecordId || targetUrl;
   const now = Date.now();
@@ -190,7 +206,6 @@ self.addEventListener('notificationclick', (event) => {
 
       let postMessageOk = false;
       let focusOk = false;
-      let navigateOk = false;
       let usedOpenWindow = false;
 
       if (originClients.length > 0) {
@@ -204,7 +219,7 @@ self.addEventListener('notificationclick', (event) => {
             });
             postMessageOk = true;
           } catch {
-            // Ignore postMessage failure on suspended client.
+            // Ignore postMessage failure on suspended client; Cache Storage handoff remains intact.
           }
         }
 
@@ -217,15 +232,9 @@ self.addEventListener('notificationclick', (event) => {
             // iOS Safari may reject focus() during transition.
           }
         }
-
-        if ('navigate' in primary && primary.url !== targetUrl) {
-          try {
-            await primary.navigate(targetUrl);
-            navigateOk = true;
-          } catch {
-            // iOS Standalone PWAs often do not support client.navigate(); Cache + postMessage handles navigation.
-          }
-        }
+        // Do NOT call primary.navigate(targetUrl) when an origin client exists:
+        // on iOS Safari/PWA, client.navigate() triggers a conflicting hard reload
+        // that races with postMessage and visibilitychange recovery.
       } else if (self.clients.openWindow) {
         try {
           await self.clients.openWindow(targetUrl);
@@ -240,12 +249,13 @@ self.addEventListener('notificationclick', (event) => {
         gestureRecordId,
         gestureId,
         targetUrl,
+        allClientCount: clients.length,
         clientCount: originClients.length,
         pendingCacheSaved,
         postMessageOk,
         focusOk,
-        navigateOk,
         usedOpenWindow,
+        skippedNavigate: originClients.length > 0,
       });
     })(),
   );

@@ -702,3 +702,38 @@ test('Little Love reply stores gesture even if push delivery fails or subscripti
   assert.equal(replyJson.pushStatus, 'delivery_failed');
   assert.equal(gestures.length, 1);
 });
+
+test('iOS notification click handoff is non-destructive until gesture is displayed and avoids conflicting navigate', () => {
+  const swSource = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+  assert.match(swSource, /notificationclick_fired/);
+  assert.match(swSource, /pending_cache_write/);
+  assert.match(swSource, /notificationclick_handled/);
+  assert.match(swSource, /skippedNavigate/);
+  assert.equal(
+    /await\s+primary\.navigate\(/.test(swSource),
+    false,
+    'SW should not call primary.navigate() on existing origin clients because it races with postMessage and Cache recovery on iOS PWA',
+  );
+
+  const pendingSource = fs.readFileSync(
+    path.resolve('src/features/littleLove/pendingNotificationClick.ts'),
+    'utf8',
+  );
+  assert.match(pendingSource, /export async function readPendingLittleLoveClick/);
+  assert.match(pendingSource, /export async function acknowledgePendingLittleLoveClick/);
+  assert.match(pendingSource, /pending_cache_read/);
+  assert.match(pendingSource, /pending_cache_acknowledged/);
+  assert.match(pendingSource, /pending_cache_ack_skipped_newer/);
+
+  const layoutSource = fs.readFileSync(path.resolve('src/app/_layout.tsx'), 'utf8');
+  assert.match(layoutSource, /readPendingLittleLoveClick/);
+  assert.match(layoutSource, /layout_skip_nav_already_on_screen/);
+  assert.match(layoutSource, /layout_skip_duplicate_nav/);
+  assert.match(layoutSource, /layout_router_push/);
+
+  const screenSource = fs.readFileSync(path.resolve('src/app/little-love.tsx'), 'utf8');
+  assert.match(screenSource, /readPendingLittleLoveClick/);
+  assert.match(screenSource, /acknowledgePendingLittleLoveClick/);
+  assert.match(screenSource, /received_gesture_displayed/);
+  assert.match(screenSource, /inFlightGestureFetchRef/);
+});
