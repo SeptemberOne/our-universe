@@ -52,9 +52,12 @@ export interface LittleLoveHistory {
 }
 
 export interface LittleLoveSendOutcome {
+  readonly gestureStored?: boolean;
   readonly gesture: LittleLoveGestureRecord;
   readonly pushAttempted: number;
   readonly pushDelivered: number;
+  readonly pushExpiredRemoved?: number;
+  readonly pushStatus?: 'no_subscriptions' | 'delivered' | 'delivery_failed';
   readonly cooldownSeconds: number;
   readonly deduplicated?: boolean;
 }

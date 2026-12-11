@@ -547,3 +547,72 @@ test('Little Love API enforces couple isolation, multi-device subscriptions, 30s
   const delJson = await delRes.json();
   assert.equal(delJson.subscriptionCount, 1);
 });
+
+test('Little Love reply stores gesture even if push delivery fails or subscription is expired', async () => {
+  const { db, subscriptions, gestures } = createMockLittleLoveDb();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const pubJwk = publicKey.export({ format: 'jwk' });
+  const privJwk = privateKey.export({ format: 'jwk' });
+  const b64uToBuf = (s) =>
+    Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4), 'base64');
+
+  const env = {
+    DB: db,
+    PHOTOS_BUCKET: {},
+    AUTH_SIGNING_SECRET: 'test',
+    PHOTO_URL_SIGNING_SECRET: 'test',
+    VAPID_PUBLIC_KEY: Buffer.concat([
+      Buffer.from([0x04]),
+      b64uToBuf(pubJwk.x),
+      b64uToBuf(pubJwk.y),
+    ]).toString('base64url'),
+    VAPID_PRIVATE_KEY: b64uToBuf(privJwk.d).toString('base64url'),
+    VAPID_SUBJECT: 'mailto:hello@ravenfall.uk',
+  };
+
+  const authAlice = { userId: 'user-a', sessionId: 's1', email: 'alice@example.com' };
+  const authBob = { userId: 'user-b', sessionId: 's2', email: 'bob@example.com' };
+
+  // Register an unreachable/expired push subscription for Alice
+  const deviceKeys = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const devicePubJwk = deviceKeys.publicKey.export({ format: 'jwk' });
+  const p256dh = Buffer.concat([
+    Buffer.from([0x04]),
+    b64uToBuf(devicePubJwk.x),
+    b64uToBuf(devicePubJwk.y),
+  ]).toString('base64url');
+
+  await handleLittleLoveRoutes(
+    new Request('https://api.test/api/little-love/subscriptions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        endpoint: 'https://invalid-unreachable-push.test/sub-1',
+        keys: { p256dh, auth: crypto.randomBytes(16).toString('base64url') },
+      }),
+    }),
+    env,
+    '/api/little-love/subscriptions',
+    authAlice,
+  );
+  assert.equal(subscriptions.size, 1);
+
+  // Bob sends a reply; even if push fetch fails, gestureStored is true and 201 is returned
+  const replyRes = await handleLittleLoveRoutes(
+    new Request('https://api.test/api/little-love/send', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gestureId: 'cant_wait_to_see_you', clientRequestId: 'reply-fail-push' }),
+    }),
+    env,
+    '/api/little-love/send',
+    authBob,
+  );
+  assert.equal(replyRes.status, 201);
+  const replyJson = await replyRes.json();
+  assert.equal(replyJson.gestureStored, true);
+  assert.equal(replyJson.gesture.senderId, 'user-b');
+  assert.equal(replyJson.gesture.recipientId, 'user-a');
+  assert.equal(replyJson.pushStatus, 'delivery_failed');
+  assert.equal(gestures.length, 1);
+});

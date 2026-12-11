@@ -360,82 +360,108 @@ export async function handleLittleLoveRoutes(
 
     let pushAttempted = 0;
     let pushDelivered = 0;
+    let pushExpiredRemoved = 0;
 
     if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
-      const subsRes = await env.DB.prepare(
-        'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?',
-      )
-        .bind(partnerRow.user_id)
-        .all<PushSubscriptionRecord>();
+      try {
+        const subsRes = await env.DB.prepare(
+          'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?',
+        )
+          .bind(partnerRow.user_id)
+          .all<PushSubscriptionRecord>();
 
-      const pushPayload = {
-        title: `Our Universe · ${gestureMeta.title}`,
-        body: `${senderName} ${gestureMeta.notificationBody}`,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
-        tag: `little-love-${recordId}`,
-        data: {
-          url: `/little-love?received=${encodeURIComponent(recordId)}`,
-          gestureId,
-          gestureRecordId: recordId,
-          senderId: auth.userId,
-          recipientId: partnerRow.user_id,
-          senderName,
-        },
-      };
+        const pushPayload = {
+          title: `Our Universe · ${gestureMeta.title}`,
+          body: `${senderName} ${gestureMeta.notificationBody}`,
+          icon: '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
+          tag: `little-love-${recordId}`,
+          data: {
+            url: `/little-love?received=${encodeURIComponent(recordId)}`,
+            gestureId,
+            gestureRecordId: recordId,
+            senderId: auth.userId,
+            recipientId: partnerRow.user_id,
+            senderName,
+          },
+        };
 
-      const vapidSubject = env.VAPID_SUBJECT ?? 'mailto:hello@ravenfall.uk';
-      const deliveryResults = await Promise.all(
-        subsRes.results.map(async (sub) => {
-          pushAttempted += 1;
-          const res = await sendWebPushNotification({
-            subscription: sub,
-            payload: pushPayload,
-            vapidPublicKey: env.VAPID_PUBLIC_KEY!,
-            vapidPrivateKey: env.VAPID_PRIVATE_KEY!,
-            vapidSubject,
-          });
-          return { sub, res };
-        }),
-      );
+        const vapidSubject = env.VAPID_SUBJECT ?? 'mailto:hello@ravenfall.uk';
+        const deliveryResults = await Promise.all(
+          subsRes.results.map(async (sub) => {
+            pushAttempted += 1;
+            const res = await sendWebPushNotification({
+              subscription: sub,
+              payload: pushPayload,
+              vapidPublicKey: env.VAPID_PUBLIC_KEY!,
+              vapidPrivateKey: env.VAPID_PRIVATE_KEY!,
+              vapidSubject,
+            });
+            return { sub, res };
+          }),
+        );
 
-      const cleanupStatements = [];
-      for (const { sub, res } of deliveryResults) {
-        if (res.ok) {
-          pushDelivered += 1;
-          cleanupStatements.push(
-            env.DB.prepare(
-              'UPDATE push_subscriptions SET last_success_at = ?, last_failure_at = NULL WHERE id = ?',
-            ).bind(nowIso, sub.id),
-          );
-        } else if (res.expired) {
-          cleanupStatements.push(
-            env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(sub.id),
-          );
-        } else {
-          cleanupStatements.push(
-            env.DB.prepare(
-              'UPDATE push_subscriptions SET last_failure_at = ? WHERE id = ?',
-            ).bind(nowIso, sub.id),
-          );
+        const cleanupStatements = [];
+        for (const { sub, res } of deliveryResults) {
+          if (res.ok) {
+            pushDelivered += 1;
+            cleanupStatements.push(
+              env.DB.prepare(
+                'UPDATE push_subscriptions SET last_success_at = ?, last_failure_at = NULL WHERE id = ?',
+              ).bind(nowIso, sub.id),
+            );
+          } else if (res.expired) {
+            pushExpiredRemoved += 1;
+            cleanupStatements.push(
+              env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(sub.id),
+            );
+          } else {
+            cleanupStatements.push(
+              env.DB.prepare(
+                'UPDATE push_subscriptions SET last_failure_at = ? WHERE id = ?',
+              ).bind(nowIso, sub.id),
+            );
+          }
         }
-      }
 
-      cleanupStatements.push(
-        env.DB.prepare(
-          'UPDATE little_love_gestures SET push_attempted = ?, push_delivered = ? WHERE id = ?',
-        ).bind(pushAttempted, pushDelivered, recordId),
-      );
+        cleanupStatements.push(
+          env.DB.prepare(
+            'UPDATE little_love_gestures SET push_attempted = ?, push_delivered = ? WHERE id = ?',
+          ).bind(pushAttempted, pushDelivered, recordId),
+        );
 
-      if (cleanupStatements.length > 0) {
-        await env.DB.batch(cleanupStatements);
+        if (cleanupStatements.length > 0) {
+          await env.DB.batch(cleanupStatements);
+        }
+      } catch (pushErr) {
+        console.warn(
+          '[little-love-worker] push_delivery_error_non_fatal',
+          pushErr instanceof Error ? pushErr.message : String(pushErr),
+        );
       }
     }
+
+    const pushStatus =
+      pushAttempted === 0
+        ? 'no_subscriptions'
+        : pushDelivered > 0
+          ? 'delivered'
+          : 'delivery_failed';
+
+    console.info('[little-love-worker] gesture_sent', {
+      recordId,
+      gestureId,
+      pushAttempted,
+      pushDelivered,
+      pushExpiredRemoved,
+      pushStatus,
+    });
 
     return jsonResponse(
       request,
       env,
       {
+        gestureStored: true,
         gesture: {
           id: recordId,
           coupleId,
@@ -447,6 +473,8 @@ export async function handleLittleLoveRoutes(
         },
         pushAttempted,
         pushDelivered,
+        pushExpiredRemoved,
+        pushStatus,
         cooldownSeconds: LITTLE_LOVE_COOLDOWN_SECONDS,
       },
       201,

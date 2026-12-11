@@ -110,13 +110,30 @@ export async function sendLittleLoveGesture(input: {
   if (!isCloudflareBackendEnabled()) {
     return { ok: false, errorKey: 'notConfigured' };
   }
-  const res = await cloudflareApiRequest<LittleLoveSendOutcome>('/api/little-love/send', {
+  const endpoint = '/api/little-love/send';
+  console.info('[little-love] http_request', {
+    method: 'POST',
+    endpoint,
+    gestureId: input.gestureId,
+    clientRequestId: input.clientRequestId,
+  });
+  const res = await cloudflareApiRequest<LittleLoveSendOutcome>(endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       gestureId: input.gestureId,
       clientRequestId: input.clientRequestId,
     }),
+  });
+  console.info('[little-love] http_response', {
+    method: 'POST',
+    endpoint,
+    status: res.status,
+    ok: res.ok,
+    errorCode: res.errorCode,
+    gestureId: res.data?.gesture?.gestureId ?? input.gestureId,
+    pushStatus: res.data?.pushStatus ?? null,
+    pushDelivered: res.data?.pushDelivered ?? null,
   });
   if (!res.ok || !res.data) {
     const match = /\b(\d+)s\b/.exec(res.errorMessage ?? '');

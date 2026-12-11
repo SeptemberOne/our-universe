@@ -1137,6 +1137,8 @@ export const en = {
     received: {
       from: 'From {{name}}',
       sendOneBack: 'Send one back',
+      backToReceived: '← Back to gesture',
+      replyingHeader: 'Replying to {{name}}',
       loading: 'Opening your little love…',
       replyPrompt: 'Choose a gesture below to send back to {{name}}',
       replyCooldownHint: 'Your last gesture was sent recently — you can reply in {{seconds}}s.',

@@ -96,6 +96,9 @@ export default function LittleLoveScreen() {
   const [sendError, setSendError] = useState<string | null>(null);
 
   const [receivedSpotlight, setReceivedSpotlight] = useState<LittleLoveGestureRecord | null>(null);
+  const [replySelectorOpen, setReplySelectorOpen] = useState(false);
+  const [replySendingId, setReplySendingId] = useState<LittleLoveGestureId | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
   const [receivedLoading, setReceivedLoading] = useState(false);
   const [receivedError, setReceivedError] = useState<{
     readonly gestureRecordId: string;
@@ -428,20 +431,75 @@ export default function LittleLoveScreen() {
   }, [coupleSnapshot?.members, statusData?.partnerDisplayName, t, user?.id]);
 
   const handleSendOneBack = useCallback(() => {
-    const sender = receivedSpotlight?.senderName || partnerName;
     console.info('[little-love] send_one_back_tapped', {
       gestureRecordId: receivedSpotlight?.id ?? null,
       cooldownSeconds,
     });
+    setReplyError(null);
+    setReplySelectorOpen(true);
+  }, [cooldownSeconds, receivedSpotlight]);
+
+  const handleCloseReceivedModal = useCallback(() => {
+    setReplySelectorOpen(false);
+    setReplyError(null);
     setReceivedSpotlight(null);
-    setReplyTargetName(sender);
-    setTimeout(() => {
-      (scrollRef.current as unknown as { scrollTo?: (opts: { y: number; animated?: boolean }) => void } | null)?.scrollTo?.({
-        y: Math.max(0, gestureSectionYRef.current - 16),
-        animated: true,
+  }, []);
+
+  const handleSendReplyGesture = useCallback(
+    async (gesture: LittleLoveGestureDefinition) => {
+      if (inFlightLockRef.current || cooldownSeconds > 0) {
+        return;
+      }
+      inFlightLockRef.current = true;
+      setReplySendingId(gesture.id);
+      setReplyError(null);
+      setSendError(null);
+
+      console.info('[little-love] reply_gesture_submit', {
+        replyToRecordId: receivedSpotlight?.id ?? null,
+        selectedGestureId: gesture.id,
       });
-    }, 150);
-  }, [cooldownSeconds, partnerName, receivedSpotlight]);
+
+      const res = await sendLittleLoveGesture({
+        gestureId: gesture.id,
+        clientRequestId: makeClientRequestId(),
+      });
+
+      inFlightLockRef.current = false;
+      setReplySendingId(null);
+
+      if (!res.ok) {
+        console.warn('[little-love] reply_gesture_failed', {
+          selectedGestureId: gesture.id,
+          errorKey: res.errorKey,
+          retryAfterSeconds: res.retryAfterSeconds ?? null,
+        });
+        if (res.errorKey === 'cooldownActive') {
+          const secs = res.retryAfterSeconds ?? LITTLE_LOVE_COOLDOWN_SECONDS;
+          setCooldownSeconds(secs);
+          setReplyError(t('littleLove.errors.cooldownActive', { seconds: secs }));
+        } else {
+          setReplyError(t(`littleLove.errors.${res.errorKey}`));
+        }
+        return;
+      }
+
+      console.info('[little-love] reply_gesture_success', {
+        gestureRecordId: res.data.gesture.id,
+        pushStatus: res.data.pushStatus ?? null,
+        pushDelivered: res.data.pushDelivered,
+      });
+
+      setCooldownSeconds(res.data.cooldownSeconds || LITTLE_LOVE_COOLDOWN_SECONDS);
+      setReplySelectorOpen(false);
+      setReplyError(null);
+      setReceivedSpotlight(null);
+      setReplyTargetName(null);
+      setSentConfirmation(gesture);
+      await loadAll();
+    },
+    [cooldownSeconds, loadAll, receivedSpotlight?.id, t],
+  );
 
   const isDeviceSubscribed = Boolean(statusData?.hasCurrentDeviceSubscribed);
   const spotlightGesture = receivedSpotlight
@@ -788,50 +846,149 @@ export default function LittleLoveScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      {/* Received Gesture Celebration Modal */}
+      {/* Received Gesture Celebration & Reply Selector Modal */}
       <Modal
         visible={Boolean(receivedSpotlight && spotlightGesture)}
         transparent
         animationType="fade"
-        onRequestClose={() => setReceivedSpotlight(null)}
+        onRequestClose={handleCloseReceivedModal}
       >
         <View style={styles.modalBackdrop}>
-          <CelestialCard highlighted style={styles.modalCard}>
+          <CelestialCard
+            highlighted
+            style={[styles.modalCard, replySelectorOpen && styles.replyModalCard]}
+          >
             {spotlightGesture && receivedSpotlight ? (
-              <>
-                <Text style={styles.modalFrom}>
-                  {t('littleLove.received.from', {
-                    name: receivedSpotlight.senderName || partnerName,
-                  })}
-                </Text>
+              replySelectorOpen ? (
+                <>
+                  <View style={styles.replyModalHeader}>
+                    <Pressable
+                      onPress={() => {
+                        setReplySelectorOpen(false);
+                        setReplyError(null);
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.dismissPill, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.dismissPillText}>
+                        {t('littleLove.received.backToReceived')}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleCloseReceivedModal}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.dismissPill, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.dismissPillText}>{t('littleLove.dismiss')}</Text>
+                    </Pressable>
+                  </View>
 
-                <LittleLoveAnimation
-                  gestureId={spotlightGesture.id}
-                  size={150}
-                  isActive={Boolean(receivedSpotlight)}
-                />
+                  <Text style={styles.modalFrom}>
+                    {t('littleLove.received.replyingHeader', {
+                      name: receivedSpotlight.senderName || partnerName,
+                    })}{' '}
+                    · {spotlightGesture.emoji} {t(`littleLove.gestures.${spotlightGesture.id}.name`)}
+                  </Text>
 
-                <Text style={styles.modalTitle}>
-                  {spotlightGesture.emoji} {t(`littleLove.gestures.${spotlightGesture.id}.name`)}
-                </Text>
+                  <Text style={styles.replyModalPrompt}>
+                    {t('littleLove.received.replyPrompt', {
+                      name: receivedSpotlight.senderName || partnerName,
+                    })}
+                  </Text>
 
-                <Text style={styles.modalMessage}>
-                  “{t(`littleLove.gestures.${spotlightGesture.id}.message`)}”
-                </Text>
+                  {cooldownSeconds > 0 ? (
+                    <View style={styles.replyModalBanner}>
+                      <Text style={styles.replyCooldownText}>
+                        ✦ {t('littleLove.received.replyCooldownHint', { seconds: cooldownSeconds })}
+                      </Text>
+                    </View>
+                  ) : null}
 
-                <View style={styles.modalActions}>
-                  <CelestialButton
-                    label={t('littleLove.received.sendOneBack')}
-                    onPress={handleSendOneBack}
-                    variant="primary"
+                  {replyError ? (
+                    <View style={styles.errorBanner}>
+                      <Text style={styles.errorText}>{replyError}</Text>
+                    </View>
+                  ) : null}
+
+                  <ScrollView
+                    style={styles.replyModalScroll}
+                    contentContainerStyle={styles.replyModalGrid}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {LITTLE_LOVE_GESTURES.map((gesture) => {
+                      const isSendingReply = replySendingId === gesture.id;
+                      const replyDisabled = Boolean(replySendingId) || cooldownSeconds > 0;
+                      return (
+                        <Pressable
+                          key={gesture.id}
+                          onPress={() => void handleSendReplyGesture(gesture)}
+                          disabled={replyDisabled}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t(`littleLove.gestures.${gesture.id}.name`)}. ${t(`littleLove.gestures.${gesture.id}.message`)}`}
+                          style={({ pressed }) => [
+                            styles.replyGestureTile,
+                            {
+                              borderColor: gesture.accentColor,
+                              backgroundColor: gesture.surfaceTint,
+                            },
+                            replyDisabled && styles.gestureCardDisabled,
+                            pressed && !replyDisabled && styles.pressed,
+                          ]}
+                        >
+                          <Text style={styles.replyTileEmoji}>{gesture.emoji}</Text>
+                          <Text style={styles.replyTileName} numberOfLines={2}>
+                            {t(`littleLove.gestures.${gesture.id}.name`)}
+                          </Text>
+                          {isSendingReply ? (
+                            <ActivityIndicator size="small" color={gesture.accentColor} />
+                          ) : (
+                            <Text style={[styles.sendChipText, { color: gesture.accentColor }]}>
+                              {cooldownSeconds > 0
+                                ? `${cooldownSeconds}s`
+                                : t('littleLove.sendButton')}
+                            </Text>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.modalFrom}>
+                    {t('littleLove.received.from', {
+                      name: receivedSpotlight.senderName || partnerName,
+                    })}
+                  </Text>
+
+                  <LittleLoveAnimation
+                    gestureId={spotlightGesture.id}
+                    size={150}
+                    isActive={Boolean(receivedSpotlight)}
                   />
-                  <CelestialButton
-                    label={t('littleLove.dismiss')}
-                    onPress={() => setReceivedSpotlight(null)}
-                    variant="subtle"
-                  />
-                </View>
-              </>
+
+                  <Text style={styles.modalTitle}>
+                    {spotlightGesture.emoji} {t(`littleLove.gestures.${spotlightGesture.id}.name`)}
+                  </Text>
+
+                  <Text style={styles.modalMessage}>
+                    “{t(`littleLove.gestures.${spotlightGesture.id}.message`)}”
+                  </Text>
+
+                  <View style={styles.modalActions}>
+                    <CelestialButton
+                      label={t('littleLove.received.sendOneBack')}
+                      onPress={handleSendOneBack}
+                      variant="primary"
+                    />
+                    <CelestialButton
+                      label={t('littleLove.dismiss')}
+                      onPress={handleCloseReceivedModal}
+                      variant="subtle"
+                    />
+                  </View>
+                </>
+              )
             ) : null}
           </CelestialCard>
         </View>
@@ -1241,6 +1398,61 @@ const styles = StyleSheet.create({
   modalActions: {
     width: '100%',
     gap: spacing.sm,
+  },
+  replyModalCard: {
+    maxWidth: 440,
+    maxHeight: '86%',
+    padding: spacing.lg,
+  },
+  replyModalHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  replyModalPrompt: {
+    ...typography.body,
+    fontSize: 14,
+    color: colors.text.primary,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  replyModalBanner: {
+    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.4)',
+  },
+  replyModalScroll: {
+    width: '100%',
+    maxHeight: 380,
+  },
+  replyModalGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: spacing.xs + 2,
+    paddingBottom: spacing.sm,
+  },
+  replyGestureTile: {
+    width: '48.5%',
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: spacing.sm + 2,
+    alignItems: 'center',
+    gap: 4,
+  },
+  replyTileEmoji: {
+    fontSize: 24,
+  },
+  replyTileName: {
+    ...typography.caption,
+    color: colors.text.primary,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   pressed: {
     opacity: 0.84,
