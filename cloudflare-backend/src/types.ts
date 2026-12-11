@@ -52,6 +52,9 @@ export interface Env {
   readonly AUTH_SIGNING_SECRET: string;
   readonly PHOTO_URL_SIGNING_SECRET: string;
   readonly RECOVERY_ADMIN_SECRET?: string;
+  readonly VAPID_PUBLIC_KEY?: string;
+  readonly VAPID_PRIVATE_KEY?: string;
+  readonly VAPID_SUBJECT?: string;
   readonly PBKDF2_ITERATIONS?: string;
   readonly ALLOWED_ORIGINS?: string;
 }

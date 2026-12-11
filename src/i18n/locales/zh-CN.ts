@@ -38,6 +38,7 @@ export const zhCN: TranslationSchema = {
     openMahjongHint: '进入幽夜中式庭院麻将，与园灵对弈配对',
     openPhotosHint: '打开你们的私密共享相册',
     openLettersHint: '打开属于你们的私密情书与“当你……时打开”信封',
+    openLittleLoveHint: '打开「一点心动」，一键发送浪漫心意与实时推送提醒',
     openGardenHint: '打开你们的共享梦境花园与星光收藏',
     footerNote: '默认私密保护 · 本地原型模式',
     coupleCard: {
@@ -76,6 +77,10 @@ export const zhCN: TranslationSchema = {
       letters: {
         title: '恋爱长信',
         subtitle: '源自我们心底的话语，珍藏进我们的宇宙。',
+      },
+      littleLove: {
+        title: '一点心动',
+        subtitle: '轻点一下，给另一半送去浪漫心意与实时推送。',
       },
       garden: {
         title: '梦境花园',
@@ -1049,6 +1054,100 @@ export const zhCN: TranslationSchema = {
       wonSpirit: '干得漂亮！你清空了整盘练习牌，准备好挑战 144 张标准庭院了吗？',
       playAgain: '再练一局',
       playStandard: '进入标准对局',
+    },
+  },
+  littleLove: {
+    badge: '两心相印 · 一键传情',
+    title: '一点心动',
+    quote: '只要心意相通，再远的距离也微不足道。',
+    backLabel: '返回',
+    backAccessibility: '返回我们的宇宙首页',
+    partnerFallback: '另一半',
+    sendSectionTitle: '给 {{name}} 送去一份心意',
+    sendButton: '发送',
+    confirmationBanner: '你的一点心动正在飞向另一半 ❤️',
+    toPartner: '已发送给 {{name}}',
+    dismiss: '关闭',
+    openCoupleSpace: '前往双人空间',
+    cooldownStatus: '距下次发送还需等待 {{seconds}} 秒',
+    push: {
+      title: 'iPhone 与设备推送通知',
+      enableButton: '开启推送',
+      disableButton: '关闭推送',
+      enabledBody: '当前设备已开启推送通知（已绑定 {{count}} 台设备）。',
+      disabledBody: '轻点「开启推送」，即使应用已关闭也能收到另一半的实时心动提醒。',
+      iosHomeScreenRequired:
+        '如需在 iPhone 上接收推送，请在 Safari（iOS 16.4+）中轻点「分享 → 添加到主屏幕」，再从主屏幕图标打开后开启推送。',
+      unsupported: '当前浏览器不支持 Web Push 推送通知。',
+      permissionDenied: '浏览器已拒绝通知权限，请在系统设置中允许通知。',
+      enabledSuccess: '当前设备的推送通知已开启 ✦',
+      disabledSuccess: '已关闭当前设备的推送通知。',
+      registrationFailed: '暂时无法注册推送通知，请稍后重试。',
+    },
+    gestures: {
+      thinking_of_you: {
+        name: '我在想你',
+        message: '此刻我的心里全都是你。',
+      },
+      sending_a_kiss: {
+        name: '送你一个吻',
+        message: '隔着屏幕送你一个甜甜的吻。',
+      },
+      need_a_hug: {
+        name: '抱抱你',
+        message: '给你一个大大又温暖的拥抱。',
+      },
+      goodnight: {
+        name: '晚安星月',
+        message: '真希望此刻能依偎在你身边入睡。',
+      },
+      little_surprise: {
+        name: '小小惊喜',
+        message: '只因为你对我来说如此特别。',
+      },
+      i_miss_you: {
+        name: '好想见你',
+        message: '真希望你此刻就在我身边。',
+      },
+      proud_of_you: {
+        name: '为你骄傲',
+        message: '你每天都让我感到无比骄傲。',
+      },
+      you_make_me_smile: {
+        name: '因你微笑',
+        message: '只要一想到你，心里就甜甜的。',
+      },
+      im_here_for_you: {
+        name: '我一直都在',
+        message: '无论发生什么，我们都一起面对。',
+      },
+      cant_wait_to_see_you: {
+        name: '期待重逢',
+        message: '正在倒数着再次相见的每一刻。',
+      },
+    },
+    received: {
+      from: '来自 {{name}}',
+      sendOneBack: '回送一份心意',
+    },
+    history: {
+      title: '最近的心意记录',
+      empty: '还没有发送过心意——轻点上方卡片送出第一份心动吧。',
+      you: '我',
+      viewed: '已查看',
+      tapToOpen: '轻点查看',
+    },
+    errors: {
+      notConfigured: '尚未配置 Cloudflare 后端。',
+      notAuthenticated: '请重新登录后再发送「一点心动」。',
+      coupleRequired: '请先创建或加入你们的双人空间。',
+      partnerRequired: '请先邀请另一半加入双人空间，再发送心意。',
+      invalidGesture: '无效的心意选项。',
+      cooldownActive: '请等待 {{seconds}} 秒后再发送下一次心意。',
+      duplicateRequest: '这份心意已经发送过了。',
+      invalidSubscription: '无法验证当前设备的推送订阅信息。',
+      networkError: '网络异常，请检查网络连接后重试。',
+      unknown: '暂时无法发送，请稍后重试。',
     },
   },
 };

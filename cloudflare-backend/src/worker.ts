@@ -2,6 +2,7 @@ import { handleAuthRoutes } from './handlers/auth.js';
 import { handleCoupleRoutes } from './handlers/couple.js';
 import { handleGardenRoutes } from './handlers/garden.js';
 import { handleLetterRoutes } from './handlers/letters.js';
+import { handleLittleLoveRoutes } from './handlers/littleLove.js';
 import { handleMahjongRoutes } from './handlers/mahjong.js';
 import { handlePhotoRoutes } from './handlers/photos.js';
 import {
@@ -67,6 +68,11 @@ export default {
       const mahjongResponse = await handleMahjongRoutes(request, env, path, auth);
       if (mahjongResponse) {
         return mahjongResponse;
+      }
+
+      const littleLoveResponse = await handleLittleLoveRoutes(request, env, path, auth);
+      if (littleLoveResponse) {
+        return littleLoveResponse;
       }
 
       return errorResponse(request, env, 'NOT_FOUND', 'Route not found.', 404);

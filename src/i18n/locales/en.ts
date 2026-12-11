@@ -37,6 +37,7 @@ export const en = {
     openMahjongHint: 'Opens Enchanted Mahjong against the Garden Spirit',
     openPhotosHint: 'Opens your shared private Photo Library',
     openLettersHint: 'Opens your private Love Letters and Open When envelopes',
+    openLittleLoveHint: 'Opens Little Love to send a romantic gesture and push notification',
     openGardenHint: 'Opens your shared Dream Garden and star collection',
     footerNote: 'Private by design · Local prototype mode',
     coupleCard: {
@@ -75,6 +76,10 @@ export const en = {
       letters: {
         title: 'Love Letters',
         subtitle: 'Words from our heart, saved for our universe.',
+      },
+      littleLove: {
+        title: 'Little Love',
+        subtitle: 'Send a gentle gesture and real push notification with one tap.',
       },
       garden: {
         title: 'Dream Garden',
@@ -1057,6 +1062,100 @@ export const en = {
       wonSpirit: "Wonderful work! You cleared the entire practice board. Ready for the 144-tile garden?",
       playAgain: 'Practice Again',
       playStandard: 'Play Standard Game',
+    },
+  },
+  littleLove: {
+    badge: 'Two Hearts · One Tap',
+    title: 'Little Love',
+    quote: 'Distance means so little when someone means so much.',
+    backLabel: 'Back',
+    backAccessibility: 'Back to Our Universe home',
+    partnerFallback: 'your partner',
+    sendSectionTitle: 'Send a little love to {{name}}',
+    sendButton: 'Send',
+    confirmationBanner: 'Your little love is on its way ❤️',
+    toPartner: 'Sent to {{name}}',
+    dismiss: 'Close',
+    openCoupleSpace: 'Open Couple Space',
+    cooldownStatus: 'Next little love unlocks in {{seconds}}s',
+    push: {
+      title: 'iPhone & Device Notifications',
+      enableButton: 'Enable',
+      disableButton: 'Disable',
+      enabledBody: 'Notifications are active on this device ({{count}} registered device).',
+      disabledBody: 'Tap Enable to receive Little Love gestures even when Our Universe is closed.',
+      iosHomeScreenRequired:
+        'To receive iPhone push notifications, tap Share → Add to Home Screen in Safari (iOS 16.4+), then open Our Universe from your Home Screen and tap Enable.',
+      unsupported: 'Push notifications are not supported in this browser.',
+      permissionDenied: 'Notification permission was declined in browser settings.',
+      enabledSuccess: 'Push notifications enabled for this device ✦',
+      disabledSuccess: 'Push notifications disabled for this device.',
+      registrationFailed: 'Could not register push notifications right now. Please try again.',
+    },
+    gestures: {
+      thinking_of_you: {
+        name: 'Thinking of You',
+        message: 'I have you on my mind.',
+      },
+      sending_a_kiss: {
+        name: 'Sending a Kiss',
+        message: 'A little kiss from far away.',
+      },
+      need_a_hug: {
+        name: 'Need a Hug?',
+        message: 'Sending you the biggest hug.',
+      },
+      goodnight: {
+        name: 'Goodnight',
+        message: 'Wish I could fall asleep beside you.',
+      },
+      little_surprise: {
+        name: 'A Little Surprise',
+        message: "Just because you're special.",
+      },
+      i_miss_you: {
+        name: 'I Miss You',
+        message: 'I wish you were here with me.',
+      },
+      proud_of_you: {
+        name: "I'm Proud of You",
+        message: 'You make me proud every day.',
+      },
+      you_make_me_smile: {
+        name: 'You Make Me Smile',
+        message: 'Just thinking about you makes me happy.',
+      },
+      im_here_for_you: {
+        name: "I'm Here for You",
+        message: "Whatever happens, we're in this together.",
+      },
+      cant_wait_to_see_you: {
+        name: "Can't Wait to See You",
+        message: "Counting the moments until we're together.",
+      },
+    },
+    received: {
+      from: 'From {{name}}',
+      sendOneBack: 'Send one back',
+    },
+    history: {
+      title: 'Recent Little Love',
+      empty: 'No gestures sent yet — send the first spark above.',
+      you: 'You',
+      viewed: 'Viewed',
+      tapToOpen: 'Tap to open',
+    },
+    errors: {
+      notConfigured: 'Cloudflare backend is not configured.',
+      notAuthenticated: 'Please sign in again to send Little Love.',
+      coupleRequired: 'Create or join your Couple Space first.',
+      partnerRequired: 'Invite your partner to your Couple Space before sending Little Love.',
+      invalidGesture: 'Invalid gesture selection.',
+      cooldownActive: 'Please wait {{seconds}}s before sending another Little Love.',
+      duplicateRequest: 'That gesture was already sent.',
+      invalidSubscription: 'Could not validate this device push subscription.',
+      networkError: 'Network error. Please check your connection and try again.',
+      unknown: 'Could not send right now. Please try again.',
     },
   },
 } as const;

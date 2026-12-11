@@ -1,0 +1,970 @@
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { CelestialButton } from '@/components/CelestialButton';
+import { CelestialCard } from '@/components/CelestialCard';
+import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
+import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
+import { useAuth } from '@/features/auth/AuthContext';
+import { useCouple } from '@/features/couple/CoupleContext';
+import {
+  getLittleLoveGestureById,
+  LITTLE_LOVE_COOLDOWN_SECONDS,
+  LITTLE_LOVE_GESTURES,
+} from '@/features/littleLove/littleLoveLogic';
+import {
+  fetchLittleLoveHistory,
+  fetchLittleLoveStatus,
+  markLittleLoveViewed,
+  registerPushSubscription,
+  sendLittleLoveGesture,
+  unregisterPushSubscription,
+} from '@/features/littleLove/littleLoveService';
+import { LittleLoveAnimation } from '@/features/littleLove/LittleLoveAnimation';
+import {
+  getCurrentPushSubscriptionEndpoint,
+  getPushCapabilityStatus,
+  subscribeBrowserToWebPush,
+  unsubscribeBrowserFromWebPush,
+  type PushCapabilityStatus,
+} from '@/features/littleLove/pushRegistration';
+import type {
+  LittleLoveGestureDefinition,
+  LittleLoveGestureId,
+  LittleLoveGestureRecord,
+  LittleLoveStatus,
+} from '@/features/littleLove/types';
+import { colors, layout, radius, spacing, typography } from '@/theme/tokens';
+
+function makeClientRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `ll-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function formatGestureTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+export default function LittleLoveScreen() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ received?: string }>();
+  const { width: viewportWidth } = useWindowDimensions();
+  const { user } = useAuth();
+  const { snapshot: coupleSnapshot } = useCouple();
+
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [statusData, setStatusData] = useState<LittleLoveStatus | null>(null);
+  const [history, setHistory] = useState<readonly LittleLoveGestureRecord[]>([]);
+  const [pushCapability, setPushCapability] = useState<PushCapabilityStatus>('unsupported');
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+
+  const [sendingId, setSendingId] = useState<LittleLoveGestureId | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [sentConfirmation, setSentConfirmation] = useState<LittleLoveGestureDefinition | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+
+  const [receivedSpotlight, setReceivedSpotlight] = useState<LittleLoveGestureRecord | null>(null);
+
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const handledReceivedParamRef = useRef<string | null>(null);
+  const inFlightLockRef = useRef(false);
+
+  const isNarrow = viewportWidth < 480;
+  const gridColumns = viewportWidth >= 760 ? 3 : 2;
+
+  const loadAll = useCallback(async () => {
+    setPushCapability(getPushCapabilityStatus());
+    const endpoint = await getCurrentPushSubscriptionEndpoint();
+    const [statusRes, historyRes] = await Promise.all([
+      fetchLittleLoveStatus(endpoint),
+      fetchLittleLoveHistory(),
+    ]);
+
+    if (statusRes.ok) {
+      setStatusData(statusRes.data);
+      setCooldownSeconds(statusRes.data.cooldownRemainingSeconds);
+    }
+    if (historyRes.ok) {
+      setHistory(historyRes.data.history);
+      const targetId = typeof params.received === 'string' ? params.received.trim() : '';
+      if (targetId && handledReceivedParamRef.current !== targetId) {
+        const match = historyRes.data.history.find((item) => item.id === targetId);
+        if (match) {
+          handledReceivedParamRef.current = targetId;
+          setReceivedSpotlight(match);
+          if (match.recipientId === user?.id && !match.viewedAt) {
+            void markLittleLoveViewed(match.id).then((res) => {
+              if (res.ok) {
+                setHistory((prev) =>
+                  prev.map((item) =>
+                    item.id === match.id ? { ...item, viewedAt: res.data.viewedAt } : item,
+                  ),
+                );
+              }
+            });
+          }
+        }
+      }
+    }
+    setLoading(false);
+  }, [params.received, user?.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      void loadAll();
+      return () => {
+        setIsScreenFocused(false);
+      };
+    }, [loadAll]),
+  );
+
+  // Cooldown ticker
+  useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  }, [router]);
+
+  const handleEnablePush = useCallback(async () => {
+    const vapidKey = statusData?.vapidPublicKey;
+    if (pushBusy || !vapidKey) {
+      return;
+    }
+    setPushBusy(true);
+    setPushFeedback(null);
+
+    const browserSub = await subscribeBrowserToWebPush(vapidKey);
+    if (!browserSub.ok) {
+      setPushBusy(false);
+      if (browserSub.reason === 'permission_denied') {
+        setPushFeedback(t('littleLove.push.permissionDenied'));
+      } else if (browserSub.reason === 'unsupported') {
+        setPushFeedback(t('littleLove.push.unsupported'));
+      } else {
+        setPushFeedback(t('littleLove.push.registrationFailed'));
+      }
+      return;
+    }
+
+    const saveRes = await registerPushSubscription({
+      endpoint: browserSub.endpoint,
+      p256dh: browserSub.p256dh,
+      auth: browserSub.auth,
+      userAgent: browserSub.userAgent,
+    });
+
+    setPushBusy(false);
+    if (saveRes.ok) {
+      setPushFeedback(t('littleLove.push.enabledSuccess'));
+      await loadAll();
+    } else {
+      setPushFeedback(t('littleLove.push.registrationFailed'));
+    }
+  }, [loadAll, pushBusy, statusData, t]);
+
+  const handleDisablePush = useCallback(async () => {
+    if (pushBusy) {
+      return;
+    }
+    setPushBusy(true);
+    setPushFeedback(null);
+
+    const endpoint = await unsubscribeBrowserFromWebPush();
+    await unregisterPushSubscription(endpoint);
+    setPushBusy(false);
+    setPushFeedback(t('littleLove.push.disabledSuccess'));
+    await loadAll();
+  }, [loadAll, pushBusy, t]);
+
+  const handleSendGesture = useCallback(
+    async (gesture: LittleLoveGestureDefinition) => {
+      if (inFlightLockRef.current || cooldownSeconds > 0) {
+        return;
+      }
+      inFlightLockRef.current = true;
+      setSendingId(gesture.id);
+      setSendError(null);
+      setSentConfirmation(gesture);
+
+      const res = await sendLittleLoveGesture({
+        gestureId: gesture.id,
+        clientRequestId: makeClientRequestId(),
+      });
+
+      inFlightLockRef.current = false;
+      setSendingId(null);
+
+      if (!res.ok) {
+        setSentConfirmation(null);
+        if (res.errorKey === 'cooldownActive') {
+          setCooldownSeconds(res.retryAfterSeconds ?? LITTLE_LOVE_COOLDOWN_SECONDS);
+          setSendError(
+            t('littleLove.errors.cooldownActive', {
+              seconds: res.retryAfterSeconds ?? LITTLE_LOVE_COOLDOWN_SECONDS,
+            }),
+          );
+        } else {
+          setSendError(t(`littleLove.errors.${res.errorKey}`));
+        }
+        return;
+      }
+
+      setCooldownSeconds(res.data.cooldownSeconds || LITTLE_LOVE_COOLDOWN_SECONDS);
+      await loadAll();
+    },
+    [cooldownSeconds, loadAll, t],
+  );
+
+  const handleOpenReceivedItem = useCallback(
+    (item: LittleLoveGestureRecord) => {
+      setReceivedSpotlight(item);
+      if (item.recipientId === user?.id && !item.viewedAt) {
+        void markLittleLoveViewed(item.id).then((res) => {
+          if (res.ok) {
+            setHistory((prev) =>
+              prev.map((entry) =>
+                entry.id === item.id ? { ...entry, viewedAt: res.data.viewedAt } : entry,
+              ),
+            );
+          }
+        });
+      }
+    },
+    [user?.id],
+  );
+
+  const handleSendOneBack = useCallback(() => {
+    setReceivedSpotlight(null);
+    (scrollRef.current as unknown as { scrollTo?: (opts: { y: number; animated?: boolean }) => void } | null)?.scrollTo?.({
+      y: 120,
+      animated: true,
+    });
+  }, []);
+
+  const partnerName = useMemo(() => {
+    if (statusData?.partnerDisplayName) {
+      return statusData.partnerDisplayName;
+    }
+    const partnerMember = coupleSnapshot?.members.find((m) => m.userId !== user?.id);
+    return partnerMember?.profile?.displayName ?? t('littleLove.partnerFallback');
+  }, [coupleSnapshot?.members, statusData?.partnerDisplayName, t, user?.id]);
+
+  const isDeviceSubscribed = Boolean(statusData?.hasCurrentDeviceSubscribed);
+  const spotlightGesture = receivedSpotlight
+    ? getLittleLoveGestureById(receivedSpotlight.gestureId)
+    : null;
+
+  return (
+    <View style={styles.root}>
+      <HomeCelestialBackdrop />
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[styles.scrollContent, isNarrow && styles.scrollContentNarrow]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.innerColumn}>
+            {/* Top Navigation Bar */}
+            <View style={styles.topBar}>
+              <Pressable
+                onPress={handleBack}
+                accessibilityRole="button"
+                accessibilityLabel={t('littleLove.backAccessibility')}
+                style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.pillButtonText}>← {t('littleLove.backLabel')}</Text>
+              </Pressable>
+
+              <View style={styles.topRight}>
+                <AmbientMusicButton />
+                <Pressable
+                  onPress={() => void loadAll()}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.pillButtonText}>↻</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {/* Hero Quote */}
+            <View style={styles.hero}>
+              <Text style={styles.heroBadge}>✦ {t('littleLove.badge')} ✦</Text>
+              <Text style={styles.heroTitle} accessibilityRole="header">
+                {t('littleLove.title')}
+              </Text>
+              <Text style={styles.heroQuote}>
+                “{t('littleLove.quote')}”
+              </Text>
+            </View>
+
+            {/* Sender Confirmation + Custom Animation Banner */}
+            {sentConfirmation ? (
+              <CelestialCard highlighted style={styles.confirmationCard}>
+                <LittleLoveAnimation
+                  gestureId={sentConfirmation.id}
+                  size={110}
+                  isActive={isScreenFocused}
+                />
+                <Text style={styles.confirmationTitle}>
+                  {t('littleLove.confirmationBanner')}
+                </Text>
+                <Text style={styles.confirmationSub}>
+                  {sentConfirmation.name} · {t('littleLove.toPartner', { name: partnerName })}
+                </Text>
+                <Pressable
+                  onPress={() => setSentConfirmation(null)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.dismissPill, pressed && styles.pressed]}
+                >
+                  <Text style={styles.dismissPillText}>{t('littleLove.dismiss')}</Text>
+                </Pressable>
+              </CelestialCard>
+            ) : null}
+
+            {/* Push Notification Setup Card */}
+            <CelestialCard style={styles.pushCard}>
+              <View style={styles.pushHeaderRow}>
+                <View style={styles.pushTitleWrap}>
+                  <Text style={styles.pushTitle}>{t('littleLove.push.title')}</Text>
+                  <Text style={styles.pushBody}>
+                    {pushCapability === 'ios_requires_home_screen'
+                      ? t('littleLove.push.iosHomeScreenRequired')
+                      : pushCapability === 'unsupported'
+                        ? t('littleLove.push.unsupported')
+                        : isDeviceSubscribed
+                          ? t('littleLove.push.enabledBody', {
+                              count: statusData?.subscriptionCount ?? 1,
+                            })
+                          : t('littleLove.push.disabledBody')}
+                  </Text>
+                </View>
+
+                {pushCapability === 'supported' && statusData?.pushConfigured ? (
+                  <Pressable
+                    onPress={() => void (isDeviceSubscribed ? handleDisablePush() : handleEnablePush())}
+                    disabled={pushBusy}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.pushActionPill,
+                      isDeviceSubscribed && styles.pushActionPillActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    {pushBusy ? (
+                      <ActivityIndicator size="small" color={colors.accent.starlight} />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.pushActionText,
+                          isDeviceSubscribed && styles.pushActionTextActive,
+                        ]}
+                      >
+                        {isDeviceSubscribed
+                          ? t('littleLove.push.disableButton')
+                          : t('littleLove.push.enableButton')}
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : null}
+              </View>
+
+              {pushFeedback ? <Text style={styles.pushFeedback}>{pushFeedback}</Text> : null}
+            </CelestialCard>
+
+            {/* Partner Missing Notice or Cooldown Status */}
+            {statusData && !statusData.hasPartner ? (
+              <CelestialCard style={styles.noticeCard}>
+                <Text style={styles.noticeText}>{t('littleLove.errors.partnerRequired')}</Text>
+                <CelestialButton
+                  label={t('littleLove.openCoupleSpace')}
+                  onPress={() => router.push('/couple')}
+                  variant="secondary"
+                />
+              </CelestialCard>
+            ) : null}
+
+            {cooldownSeconds > 0 ? (
+              <View style={styles.cooldownBanner}>
+                <Text style={styles.cooldownText}>
+                  ✦ {t('littleLove.cooldownStatus', { seconds: cooldownSeconds })}
+                </Text>
+              </View>
+            ) : null}
+
+            {sendError ? (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorText}>{sendError}</Text>
+              </View>
+            ) : null}
+
+            {/* 10 Gestures Grid */}
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              {t('littleLove.sendSectionTitle', { name: partnerName })}
+            </Text>
+
+            <View style={styles.gestureGrid}>
+              {LITTLE_LOVE_GESTURES.map((gesture) => {
+                const isSendingThis = sendingId === gesture.id;
+                const disabled =
+                  Boolean(sendingId) ||
+                  cooldownSeconds > 0 ||
+                  Boolean(statusData && !statusData.hasPartner);
+
+                return (
+                  <Pressable
+                    key={gesture.id}
+                    onPress={() => void handleSendGesture(gesture)}
+                    disabled={disabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t(`littleLove.gestures.${gesture.id}.name`)}. ${t(`littleLove.gestures.${gesture.id}.message`)}`}
+                    style={({ pressed }) => [
+                      styles.gestureCard,
+                      gridColumns === 3 ? styles.gestureCardThreeCol : styles.gestureCardTwoCol,
+                      {
+                        borderColor: gesture.accentColor,
+                        backgroundColor: gesture.surfaceTint,
+                      },
+                      disabled && styles.gestureCardDisabled,
+                      pressed && !disabled && styles.pressed,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.emojiOrbit,
+                        {
+                          borderColor: gesture.accentColor,
+                          backgroundColor: gesture.glowColor,
+                        },
+                      ]}
+                    >
+                      <Text style={styles.gestureEmoji}>{gesture.emoji}</Text>
+                    </View>
+
+                    <Text style={styles.gestureName} numberOfLines={2}>
+                      {t(`littleLove.gestures.${gesture.id}.name`)}
+                    </Text>
+
+                    <Text style={styles.gestureMessage} numberOfLines={3}>
+                      {t(`littleLove.gestures.${gesture.id}.message`)}
+                    </Text>
+
+                    <View style={[styles.sendChip, { borderColor: gesture.accentColor }]}>
+                      {isSendingThis ? (
+                        <ActivityIndicator size="small" color={gesture.accentColor} />
+                      ) : (
+                        <Text style={[styles.sendChipText, { color: gesture.accentColor }]}>
+                          {cooldownSeconds > 0
+                            ? `${cooldownSeconds}s`
+                            : t('littleLove.sendButton')}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Recent Gestures History */}
+            <View style={styles.historySection}>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t('littleLove.history.title')}
+              </Text>
+
+              {loading ? (
+                <ActivityIndicator size="small" color={colors.accent.starlight} />
+              ) : history.length === 0 ? (
+                <CelestialCard style={styles.historyEmptyCard}>
+                  <Text style={styles.historyEmptyText}>{t('littleLove.history.empty')}</Text>
+                </CelestialCard>
+              ) : (
+                <View style={styles.historyList}>
+                  {history.slice(0, 12).map((item) => {
+                    const gesture = getLittleLoveGestureById(item.gestureId);
+                    if (!gesture) {
+                      return null;
+                    }
+                    const isIncoming = item.recipientId === user?.id;
+                    const senderLabel = isIncoming
+                      ? item.senderName || partnerName
+                      : t('littleLove.history.you');
+
+                    return (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => {
+                          if (isIncoming) {
+                            handleOpenReceivedItem(item);
+                          }
+                        }}
+                        accessibilityRole={isIncoming ? 'button' : 'none'}
+                        style={({ pressed }) => [
+                          styles.historyRow,
+                          isIncoming && !item.viewedAt && styles.historyRowUnread,
+                          pressed && isIncoming && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.historyEmoji}>{gesture.emoji}</Text>
+                        <View style={styles.historyInfo}>
+                          <Text style={styles.historyTitle}>
+                            {senderLabel} · {t(`littleLove.gestures.${gesture.id}.name`)}
+                          </Text>
+                          <Text style={styles.historyMeta}>
+                            {formatGestureTime(item.createdAt)}
+                            {item.viewedAt
+                              ? ` · ${t('littleLove.history.viewed')}`
+                              : isIncoming
+                                ? ` · ${t('littleLove.history.tapToOpen')}`
+                                : ''}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+
+      {/* Received Gesture Celebration Modal */}
+      <Modal
+        visible={Boolean(receivedSpotlight && spotlightGesture)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReceivedSpotlight(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <CelestialCard highlighted style={styles.modalCard}>
+            {spotlightGesture && receivedSpotlight ? (
+              <>
+                <Text style={styles.modalFrom}>
+                  {t('littleLove.received.from', {
+                    name: receivedSpotlight.senderName || partnerName,
+                  })}
+                </Text>
+
+                <LittleLoveAnimation
+                  gestureId={spotlightGesture.id}
+                  size={150}
+                  isActive={Boolean(receivedSpotlight)}
+                />
+
+                <Text style={styles.modalTitle}>
+                  {spotlightGesture.emoji} {t(`littleLove.gestures.${spotlightGesture.id}.name`)}
+                </Text>
+
+                <Text style={styles.modalMessage}>
+                  “{t(`littleLove.gestures.${spotlightGesture.id}.message`)}”
+                </Text>
+
+                <View style={styles.modalActions}>
+                  <CelestialButton
+                    label={t('littleLove.received.sendOneBack')}
+                    onPress={handleSendOneBack}
+                    variant="primary"
+                  />
+                  <CelestialButton
+                    label={t('littleLove.dismiss')}
+                    onPress={() => setReceivedSpotlight(null)}
+                    variant="subtle"
+                  />
+                </View>
+              </>
+            ) : null}
+          </CelestialCard>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.background.deepSpace,
+  },
+  safeArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: Platform.OS === 'web' ? 110 : spacing.xxl,
+    alignItems: 'center',
+  },
+  scrollContentNarrow: {
+    paddingHorizontal: spacing.md,
+  },
+  innerColumn: {
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  topRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  pillButton: {
+    minHeight: 38,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface.pill,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pillButtonText: {
+    ...typography.caption,
+    color: colors.text.primary,
+    fontWeight: '600',
+  },
+  hero: {
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+    paddingHorizontal: spacing.sm,
+  },
+  heroBadge: {
+    ...typography.caption,
+    color: colors.accent.starlight,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  heroTitle: {
+    ...typography.heroTitle,
+    fontSize: 28,
+    lineHeight: 34,
+    color: colors.text.primary,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  heroQuote: {
+    ...typography.body,
+    color: colors.text.secondary,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    maxWidth: 360,
+  },
+  confirmationCard: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  confirmationTitle: {
+    ...typography.cardTitle,
+    color: colors.accent.starlight,
+    textAlign: 'center',
+  },
+  confirmationSub: {
+    ...typography.caption,
+    color: colors.text.secondary,
+    textAlign: 'center',
+  },
+  dismissPill: {
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  dismissPillText: {
+    ...typography.caption,
+    color: colors.text.secondary,
+  },
+  pushCard: {
+    marginBottom: spacing.md,
+    gap: spacing.xs,
+  },
+  pushHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  pushTitleWrap: {
+    flex: 1,
+    gap: 3,
+  },
+  pushTitle: {
+    ...typography.body,
+    color: colors.text.primary,
+    fontWeight: '600',
+  },
+  pushBody: {
+    ...typography.caption,
+    color: colors.text.secondary,
+    lineHeight: 17,
+  },
+  pushActionPill: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.16)',
+    borderWidth: 1,
+    borderColor: colors.accent.starlight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  pushActionPillActive: {
+    backgroundColor: 'rgba(110, 231, 183, 0.14)',
+    borderColor: '#6EE7B7',
+  },
+  pushActionText: {
+    ...typography.caption,
+    color: colors.accent.starlight,
+    fontWeight: '700',
+  },
+  pushActionTextActive: {
+    color: '#6EE7B7',
+  },
+  pushFeedback: {
+    ...typography.caption,
+    color: colors.accent.starlight,
+  },
+  noticeCard: {
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  noticeText: {
+    ...typography.body,
+    color: colors.text.secondary,
+  },
+  cooldownBanner: {
+    paddingVertical: 8,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(247, 208, 138, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(247, 208, 138, 0.36)',
+    alignSelf: 'center',
+    marginBottom: spacing.md,
+  },
+  cooldownText: {
+    ...typography.caption,
+    color: colors.accent.starlight,
+    fontWeight: '600',
+  },
+  errorBanner: {
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(239, 68, 68, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.45)',
+    marginBottom: spacing.md,
+  },
+  errorText: {
+    ...typography.caption,
+    color: '#FCA5A5',
+    textAlign: 'center',
+  },
+  sectionTitle: {
+    ...typography.cardTitle,
+    color: colors.text.primary,
+    marginBottom: spacing.sm,
+  },
+  gestureGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.xl,
+  },
+  gestureCard: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md,
+    alignItems: 'center',
+    gap: 6,
+  },
+  gestureCardTwoCol: {
+    width: '48.5%',
+  },
+  gestureCardThreeCol: {
+    width: '32%',
+  },
+  gestureCardDisabled: {
+    opacity: 0.6,
+  },
+  emojiOrbit: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  gestureEmoji: {
+    fontSize: 24,
+  },
+  gestureName: {
+    ...typography.body,
+    fontSize: 14.5,
+    color: colors.text.primary,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  gestureMessage: {
+    ...typography.caption,
+    fontSize: 11.5,
+    color: colors.text.secondary,
+    textAlign: 'center',
+    lineHeight: 16,
+    minHeight: 32,
+  },
+  sendChip: {
+    marginTop: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    backgroundColor: 'rgba(7, 11, 26, 0.55)',
+    minWidth: 74,
+    alignItems: 'center',
+  },
+  sendChipText: {
+    ...typography.caption,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  historySection: {
+    gap: spacing.xs,
+  },
+  historyEmptyCard: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+  },
+  historyEmptyText: {
+    ...typography.caption,
+    color: colors.text.secondary,
+    textAlign: 'center',
+  },
+  historyList: {
+    gap: spacing.xs,
+  },
+  historyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm + 2,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(13, 18, 42, 0.68)',
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  historyRowUnread: {
+    borderColor: colors.accent.starlight,
+    backgroundColor: 'rgba(247, 208, 138, 0.10)',
+  },
+  historyEmoji: {
+    fontSize: 22,
+  },
+  historyInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  historyTitle: {
+    ...typography.body,
+    fontSize: 13.5,
+    color: colors.text.primary,
+    fontWeight: '600',
+  },
+  historyMeta: {
+    ...typography.caption,
+    color: colors.text.muted,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(5, 8, 20, 0.84)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 380,
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.xl,
+  },
+  modalFrom: {
+    ...typography.caption,
+    color: colors.accent.starlight,
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+  },
+  modalTitle: {
+    ...typography.screenTitle,
+    fontSize: 22,
+    color: colors.text.primary,
+    textAlign: 'center',
+  },
+  modalMessage: {
+    ...typography.body,
+    color: colors.text.secondary,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    marginBottom: spacing.sm,
+  },
+  modalActions: {
+    width: '100%',
+    gap: spacing.sm,
+  },
+  pressed: {
+    opacity: 0.84,
+    transform: [{ scale: 0.98 }],
+  },
+});
