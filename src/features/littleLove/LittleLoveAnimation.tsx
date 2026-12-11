@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   centered: {
     position: 'absolute',
@@ -350,22 +350,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heroEmoji: {
-    fontSize: 44,
+    fontSize: 42,
   },
   subEmoji: {
-    fontSize: 22,
+    fontSize: 20,
   },
   embraceEmoji: {
-    fontSize: 26,
+    fontSize: 24,
   },
   starBurstText: {
-    fontSize: 18,
+    fontSize: 16,
     color: '#FDE68A',
-    marginTop: -54,
+    marginTop: -42,
   },
   starOrbitText: {
-    fontSize: 15,
+    fontSize: 14,
     color: '#E0E7FF',
-    marginTop: -46,
+    marginTop: -38,
   },
 });

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,13 +11,14 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CelestialButton } from '@/components/CelestialButton';
 import { CelestialCard } from '@/components/CelestialCard';
 import { HomeCelestialBackdrop } from '@/components/HomeCelestialBackdrop';
 import { AmbientMusicButton } from '@/features/ambientMusic/AmbientMusicButton';
 import { useAuth } from '@/features/auth/AuthContext';
+import { useCompanionExclusionZone } from '@/features/companions/CompanionContext';
 import { useCouple } from '@/features/couple/CoupleContext';
 import {
   getLittleLoveGestureById,
@@ -74,6 +74,7 @@ export default function LittleLoveScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ received?: string }>();
   const { width: viewportWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { snapshot: coupleSnapshot } = useCouple();
 
@@ -91,10 +92,33 @@ export default function LittleLoveScreen() {
   const [sendError, setSendError] = useState<string | null>(null);
 
   const [receivedSpotlight, setReceivedSpotlight] = useState<LittleLoveGestureRecord | null>(null);
+  const [confirmationZone, setConfirmationZone] = useState<{
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | null>(null);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const confirmationCardRef = useRef<ComponentRef<typeof View>>(null);
   const handledReceivedParamRef = useRef<string | null>(null);
   const inFlightLockRef = useRef(false);
+
+  useCompanionExclusionZone(
+    'little-love-confirmation',
+    sentConfirmation ? confirmationZone : null,
+  );
+
+  const measureConfirmationCard = useCallback(() => {
+    const node = confirmationCardRef.current as unknown as {
+      measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+    } | null;
+    node?.measureInWindow?.((x, y, width, height) => {
+      if (width > 0 && height > 0) {
+        setConfirmationZone({ x, y, width, height });
+      }
+    });
+  }, []);
 
   const isNarrow = viewportWidth < 480;
   const gridColumns = viewportWidth >= 760 ? 3 : 2;
@@ -300,7 +324,11 @@ export default function LittleLoveScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={[styles.scrollContent, isNarrow && styles.scrollContentNarrow]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isNarrow && styles.scrollContentNarrow,
+            { paddingBottom: layout.bottomNavClearance + insets.bottom + spacing.md },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.innerColumn}>
@@ -340,26 +368,39 @@ export default function LittleLoveScreen() {
 
             {/* Sender Confirmation + Custom Animation Banner */}
             {sentConfirmation ? (
-              <CelestialCard highlighted style={styles.confirmationCard}>
-                <LittleLoveAnimation
-                  gestureId={sentConfirmation.id}
-                  size={110}
-                  isActive={isScreenFocused}
-                />
-                <Text style={styles.confirmationTitle}>
-                  {t('littleLove.confirmationBanner')}
-                </Text>
-                <Text style={styles.confirmationSub}>
-                  {sentConfirmation.name} · {t('littleLove.toPartner', { name: partnerName })}
-                </Text>
-                <Pressable
-                  onPress={() => setSentConfirmation(null)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.dismissPill, pressed && styles.pressed]}
-                >
-                  <Text style={styles.dismissPillText}>{t('littleLove.dismiss')}</Text>
-                </Pressable>
-              </CelestialCard>
+              <View
+                ref={confirmationCardRef}
+                onLayout={measureConfirmationCard}
+                style={styles.confirmationWrapper}
+              >
+                <CelestialCard highlighted style={styles.confirmationCard}>
+                  <View style={styles.confirmationAnimationBox}>
+                    <LittleLoveAnimation
+                      gestureId={sentConfirmation.id}
+                      size={112}
+                      isActive={isScreenFocused}
+                    />
+                  </View>
+                  <View style={styles.confirmationTextBlock}>
+                    <Text style={styles.confirmationTitle}>
+                      {t('littleLove.confirmationBanner')}
+                    </Text>
+                    <Text style={styles.confirmationSub}>
+                      {sentConfirmation.name} · {t('littleLove.toPartner', { name: partnerName })}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      setSentConfirmation(null);
+                      setConfirmationZone(null);
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.dismissPill, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.dismissPillText}>{t('littleLove.dismiss')}</Text>
+                  </Pressable>
+                </CelestialCard>
+              </View>
             ) : null}
 
             {/* Push Notification Setup Card */}
@@ -632,7 +673,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    paddingBottom: Platform.OS === 'web' ? 110 : spacing.xxl,
+    paddingBottom: layout.bottomNavClearance,
     alignItems: 'center',
   },
   scrollContentNarrow: {
@@ -695,11 +736,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 360,
   },
+  confirmationWrapper: {
+    marginBottom: spacing.lg,
+  },
   confirmationCard: {
     alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.md,
-    paddingVertical: spacing.md,
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.md,
+  },
+  confirmationAnimationBox: {
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: 'rgba(12, 18, 42, 0.45)',
+  },
+  confirmationTextBlock: {
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.xs,
   },
   confirmationTitle: {
     ...typography.cardTitle,
