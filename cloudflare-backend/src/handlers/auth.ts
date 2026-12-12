@@ -19,7 +19,8 @@ import {
 import type { Env } from '../types.js';
 
 const ACCESS_TOKEN_TTL_SECONDS = 900; // 15 minutes
-const SESSION_TTL_DAYS = 30;
+const SESSION_TTL_DAYS = 365; // 1-year sliding refresh session (renewed on every refresh)
+const ROTATION_GRACE_MS = 120_000; // 2-minute grace window for dropped responses / concurrent refreshes
 const RESET_TOKEN_TTL_MINUTES = 15;
 
 function getPbkdf2Iterations(env: Env): number {
@@ -235,17 +236,26 @@ export async function handleAuthRoutes(
     }
 
     const tokenHash = await sha256Hex(refreshToken);
-    const nowIso = new Date().toISOString();
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const graceCutoffIso = new Date(now - ROTATION_GRACE_MS).toISOString();
 
     const row = await env.DB.prepare(
-      `SELECT s.id AS session_id, s.user_id, u.email
+      `SELECT s.id AS session_id, s.user_id, s.token_hash AS current_token_hash, u.email
        FROM sessions s
        JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?
+       WHERE (s.token_hash = ? OR (s.previous_token_hash = ? AND s.rotated_at > ?))
+         AND s.revoked_at IS NULL
+         AND s.expires_at > ?
        LIMIT 1`,
     )
-      .bind(tokenHash, nowIso)
-      .first<{ session_id: string; user_id: string; email: string }>();
+      .bind(tokenHash, tokenHash, graceCutoffIso, nowIso)
+      .first<{
+        session_id: string;
+        user_id: string;
+        current_token_hash: string;
+        email: string;
+      }>();
 
     if (!row) {
       return errorResponse(request, env, 'SESSION_REVOKED', 'Session is invalid or revoked.', 401);
@@ -253,8 +263,18 @@ export async function handleAuthRoutes(
 
     const nextRefreshToken = randomHex(32);
     const nextRefreshHash = await sha256Hex(nextRefreshToken);
-    await env.DB.prepare('UPDATE sessions SET token_hash = ? WHERE id = ? AND revoked_at IS NULL')
-      .bind(nextRefreshHash, row.session_id)
+    const nextExpiresAt = new Date(now + SESSION_TTL_DAYS * 86400_000).toISOString();
+    const previousHashToKeep = row.current_token_hash === tokenHash ? tokenHash : tokenHash;
+
+    await env.DB.prepare(
+      `UPDATE sessions
+       SET token_hash = ?,
+           previous_token_hash = ?,
+           rotated_at = ?,
+           expires_at = ?
+       WHERE id = ? AND revoked_at IS NULL`,
+    )
+      .bind(nextRefreshHash, previousHashToKeep, nowIso, nextExpiresAt, row.session_id)
       .run();
 
     const accessToken = await signAccessToken(
@@ -262,12 +282,16 @@ export async function handleAuthRoutes(
         sub: row.user_id,
         sid: row.session_id,
         email: row.email,
-        exp: Math.floor(Date.now() / 1000) + ACCESS_TOKEN_TTL_SECONDS,
+        exp: Math.floor(now / 1000) + ACCESS_TOKEN_TTL_SECONDS,
       },
       env.AUTH_SIGNING_SECRET,
     );
 
-    return jsonResponse(request, env, { accessToken, refreshToken: nextRefreshToken });
+    return jsonResponse(request, env, {
+      accessToken,
+      refreshToken: nextRefreshToken,
+      expiresAt: nextExpiresAt,
+    });
   }
 
   if (method === 'POST' && path === '/api/auth/logout') {
@@ -275,7 +299,9 @@ export async function handleAuthRoutes(
     if (!auth) {
       return errorResponse(request, env, 'UNAUTHORIZED', 'Authentication required.', 401);
     }
-    await env.DB.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?')
+    await env.DB.prepare(
+      'UPDATE sessions SET revoked_at = ?, previous_token_hash = NULL WHERE id = ?',
+    )
       .bind(new Date().toISOString(), auth.sessionId)
       .run();
     return jsonResponse(request, env, { ok: true, revokedSessionId: auth.sessionId });

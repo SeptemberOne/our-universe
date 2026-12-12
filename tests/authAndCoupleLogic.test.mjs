@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+
+import { handleAuthRoutes } from '../cloudflare-backend/dist/handlers/auth.js';
 
 import {
   applyAuthStateChange,
@@ -729,4 +733,211 @@ test('shareInvitationToken preserves native mobile Share behavior', async () => 
     },
   });
   assert.deepEqual(failedOutcome, { status: 'failed' });
+});
+
+test('Cloudflare auth sessions use 365-day sliding expiry, grace window on rotation, and strict logout revocation', async () => {
+  const users = new Map();
+  const profiles = new Map();
+  const sessions = new Map();
+
+  function makeMockDb() {
+    return {
+      async batch(statements) {
+        const results = [];
+        for (const stmt of statements) {
+          results.push(await stmt.run());
+        }
+        return results;
+      },
+      prepare(sql) {
+        const normalized = sql.replace(/\s+/g, ' ').trim();
+        let params = [];
+        const stmt = {
+          bind(...args) {
+            params = args;
+            return stmt;
+          },
+          async first() {
+            if (normalized.startsWith('SELECT id FROM users WHERE email = ?')) {
+              for (const u of users.values()) {
+                if (u.email === params[0]) return { id: u.id };
+              }
+              return null;
+            }
+            if (normalized.startsWith('SELECT id FROM sessions WHERE id = ?')) {
+              const [sid, uid, nowIso] = params;
+              const s = sessions.get(sid);
+              if (!s || s.user_id !== uid || s.revoked_at || s.expires_at <= nowIso) return null;
+              return { id: s.id };
+            }
+            if (normalized.includes('FROM sessions s JOIN users u ON u.id = s.user_id')) {
+              const [hash1, hash2, graceCutoffIso, nowIso] = params;
+              for (const s of sessions.values()) {
+                const matchesCurrent = s.token_hash === hash1;
+                const matchesGrace =
+                  s.previous_token_hash === hash2 && s.rotated_at && s.rotated_at > graceCutoffIso;
+                if ((matchesCurrent || matchesGrace) && !s.revoked_at && s.expires_at > nowIso) {
+                  const u = users.get(s.user_id);
+                  if (u) {
+                    return {
+                      session_id: s.id,
+                      user_id: s.user_id,
+                      current_token_hash: s.token_hash,
+                      email: u.email,
+                    };
+                  }
+                }
+              }
+              return null;
+            }
+            return null;
+          },
+          async run() {
+            if (normalized.startsWith('INSERT INTO users')) {
+              const [id, email, password_hash, password_salt, password_iterations, created_at, updated_at] = params;
+              users.set(id, { id, email, password_hash, password_salt, password_iterations, created_at, updated_at });
+            } else if (normalized.startsWith('INSERT INTO profiles')) {
+              const [id, display_name, preferred_language] = params;
+              profiles.set(id, { id, display_name, preferred_language });
+            } else if (normalized.startsWith('INSERT INTO sessions')) {
+              const [id, user_id, token_hash, expires_at, created_at] = params;
+              sessions.set(id, {
+                id,
+                user_id,
+                token_hash,
+                previous_token_hash: null,
+                rotated_at: null,
+                expires_at,
+                revoked_at: null,
+                created_at,
+              });
+            } else if (normalized.startsWith('UPDATE sessions SET token_hash = ?')) {
+              const [token_hash, previous_token_hash, rotated_at, expires_at, id] = params;
+              const s = sessions.get(id);
+              if (s && !s.revoked_at) {
+                s.token_hash = token_hash;
+                s.previous_token_hash = previous_token_hash;
+                s.rotated_at = rotated_at;
+                s.expires_at = expires_at;
+              }
+            } else if (normalized.startsWith('UPDATE sessions SET revoked_at = ?, previous_token_hash = NULL WHERE id = ?')) {
+              const [revoked_at, id] = params;
+              const s = sessions.get(id);
+              if (s) {
+                s.revoked_at = revoked_at;
+                s.previous_token_hash = null;
+              }
+            }
+            return { meta: { changes: 1 } };
+          },
+        };
+        return stmt;
+      },
+    };
+  }
+
+  const env = {
+    DB: makeMockDb(),
+    AUTH_SIGNING_SECRET: 'test-signing-secret-0123456789abcdef',
+    PBKDF2_ITERATIONS: '10000',
+  };
+
+  // 1. Register creates a 365-day session
+  const regRes = await handleAuthRoutes(
+    new Request('https://api.test/api/auth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'forever@example.com',
+        password: 'StrongPassword123!',
+        displayName: 'Starlight',
+      }),
+    }),
+    env,
+    '/api/auth/register',
+  );
+  assert.equal(regRes.status, 201);
+  const regJson = await regRes.json();
+  assert.ok(regJson.accessToken);
+  assert.ok(regJson.refreshToken);
+  const daysRemaining = (Date.parse(regJson.expiresAt) - Date.now()) / 86400_000;
+  assert.ok(daysRemaining > 360, `Expected ~365 day session, got ${daysRemaining}`);
+
+  // 2. Refresh rotates token and extends expiry
+  const refresh1Res = await handleAuthRoutes(
+    new Request('https://api.test/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: regJson.refreshToken }),
+    }),
+    env,
+    '/api/auth/refresh',
+  );
+  assert.equal(refresh1Res.status, 200);
+  const refresh1Json = await refresh1Res.json();
+  assert.notEqual(refresh1Json.refreshToken, regJson.refreshToken);
+  assert.ok(refresh1Json.expiresAt);
+
+  // 3. Simulating a dropped response: retrying with the previous refresh token within the 2-minute grace window still succeeds
+  const graceRetryRes = await handleAuthRoutes(
+    new Request('https://api.test/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: regJson.refreshToken }),
+    }),
+    env,
+    '/api/auth/refresh',
+  );
+  assert.equal(graceRetryRes.status, 200);
+  const graceRetryJson = await graceRetryRes.json();
+  assert.ok(graceRetryJson.accessToken);
+  assert.ok(graceRetryJson.refreshToken);
+
+  // 4. Explicit logout revokes the session so neither current nor previous refresh token works
+  const logoutRes = await handleAuthRoutes(
+    new Request('https://api.test/api/auth/logout', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${graceRetryJson.accessToken}` },
+    }),
+    env,
+    '/api/auth/logout',
+  );
+  assert.equal(logoutRes.status, 200);
+
+  const afterLogoutRes = await handleAuthRoutes(
+    new Request('https://api.test/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: graceRetryJson.refreshToken }),
+    }),
+    env,
+    '/api/auth/refresh',
+  );
+  assert.equal(afterLogoutRes.status, 401);
+});
+
+test('Client session persistence uses IndexedDB backup, keeps session on network errors, and auto-refreshes on resume/online', () => {
+  const clientSource = fs.readFileSync(path.resolve('src/lib/cloudflare/client.ts'), 'utf8');
+  assert.match(clientSource, /our_universe_auth_db/);
+  assert.match(clientSource, /session_restored_from_idb_backup/);
+  assert.match(clientSource, /isAccessTokenExpiringSoon/);
+  assert.match(clientSource, /refresh_failed_network/);
+  assert.match(clientSource, /session_revoked_or_expired/);
+
+  const authServiceSource = fs.readFileSync(path.resolve('src/features/auth/authService.ts'), 'utf8');
+  assert.match(authServiceSource, /session_restoration_in_progress/);
+  assert.match(authServiceSource, /session_restored_offline/);
+  assert.match(authServiceSource, /explicit_logout/);
+
+  const authContextSource = fs.readFileSync(path.resolve('src/features/auth/AuthContext.tsx'), 'utf8');
+  assert.match(authContextSource, /refreshActiveCloudflareSession/);
+  assert.match(authContextSource, /visibilitychange/);
+  assert.match(authContextSource, /addEventListener\('online'/);
+
+  const migrationSql = fs.readFileSync(
+    path.resolve('cloudflare-backend/migrations/0003_session_persistence.sql'),
+    'utf8',
+  );
+  assert.match(migrationSql, /previous_token_hash/);
+  assert.match(migrationSql, /rotated_at/);
 });

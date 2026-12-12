@@ -16,6 +16,7 @@ import { isCloudflareBackendEnabled } from '@/lib/cloudflare/config';
 import { getSupabaseClient, getSupabaseConfigStatus, type SupabaseConfigResult } from '@/lib/supabase';
 import {
   getInitialSession,
+  refreshActiveCloudflareSession,
   signInWithPassword,
   signOut as signOutService,
   signUpWithPassword,
@@ -106,7 +107,56 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
   }, [isConfigured, runHydration]);
 
   useEffect(() => {
-    if (isCloudflareBackendEnabled() || !isConfigured || Platform.OS === 'web') {
+    if (!isConfigured) {
+      return;
+    }
+
+    if (isCloudflareBackendEnabled()) {
+      const handleAppStateChange = (nextState: AppStateStatus) => {
+        if (nextState === 'active') {
+          void refreshActiveCloudflareSession();
+        }
+      };
+
+      const subscription = AppState.addEventListener('change', handleAppStateChange);
+
+      const handleVisibilityChange = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+          void refreshActiveCloudflareSession();
+        }
+      };
+      const handleOnline = () => {
+        void refreshActiveCloudflareSession();
+      };
+
+      if (Platform.OS === 'web') {
+        if (typeof document !== 'undefined') {
+          document.addEventListener('visibilitychange', handleVisibilityChange);
+        }
+        if (typeof window !== 'undefined') {
+          window.addEventListener('online', handleOnline);
+        }
+      }
+
+      const interval = setInterval(() => {
+        void refreshActiveCloudflareSession();
+      }, 5 * 60_000);
+
+      return () => {
+        subscription.remove();
+        clearInterval(interval);
+        if (Platform.OS === 'web') {
+          if (typeof document !== 'undefined') {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+          }
+          if (typeof window !== 'undefined') {
+            window.removeEventListener('online', handleOnline);
+          }
+        }
+      };
+    }
+
+    if (Platform.OS === 'web') {
       return;
     }
 

@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import type { PreferredLanguage } from '@/features/couple/types';
 import {
   cloudflareApiRequest,
+  ensureFreshCloudflareSession,
   getStoredCloudflareSession,
   saveCloudflareSession,
   subscribeCloudflareSession,
@@ -49,20 +50,38 @@ function requireConfiguredClient() {
 
 export async function getInitialSession(): Promise<AuthServiceResult<Session | null>> {
   if (isCloudflareBackendEnabled()) {
+    console.info('[auth] session_restoration_in_progress');
     const stored = await getStoredCloudflareSession();
     if (!stored) {
       return { ok: true, data: null };
     }
+
+    const fresh = await ensureFreshCloudflareSession();
+    if (!fresh.ok) {
+      if (fresh.reason === 'revoked') {
+        return { ok: true, data: null };
+      }
+      // Temporary network or 5xx error: keep the user signed in with their persisted session
+      // and let foreground/online recovery refresh automatically once connectivity returns.
+      console.info('[auth] session_restored_offline');
+      return { ok: true, data: toSupabaseCompatibleSession(stored) };
+    }
+
+    const activeSession = fresh.session;
     const me = await cloudflareApiRequest<{ user: CloudflareSession['user'] }>('/api/auth/me');
     if (!me.ok || !me.data?.user) {
-      if (me.status === 401) {
+      if (me.status === 401 || me.status === 403) {
+        console.warn('[auth] session_revoked_or_expired', { status: me.status });
         await saveCloudflareSession(null);
         return { ok: true, data: null };
       }
-      return { ok: false, errorKey: 'networkError' };
+      console.info('[auth] session_restored_offline', { status: me.status });
+      return { ok: true, data: toSupabaseCompatibleSession(activeSession) };
     }
-    const updated: CloudflareSession = { ...stored, user: me.data.user };
+
+    const updated: CloudflareSession = { ...activeSession, user: me.data.user };
     await saveCloudflareSession(updated);
+    console.info('[auth] session_restored');
     return { ok: true, data: toSupabaseCompatibleSession(updated) };
   }
 
@@ -218,8 +237,16 @@ export async function signUpWithPassword(params: {
   );
 }
 
+export async function refreshActiveCloudflareSession(): Promise<void> {
+  if (!isCloudflareBackendEnabled()) {
+    return;
+  }
+  await ensureFreshCloudflareSession();
+}
+
 export async function signOut(): Promise<AuthServiceResult<null>> {
   if (isCloudflareBackendEnabled()) {
+    console.info('[auth] explicit_logout');
     await cloudflareApiRequest('/api/auth/logout', { method: 'POST' });
     await saveCloudflareSession(null);
     return { ok: true, data: null };

@@ -1,8 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 import { readCloudflareBackendConfig } from './config';
 
 const SESSION_STORAGE_KEY = 'our_universe_cf_session_v1';
+const IDB_NAME = 'our_universe_auth_db';
+const IDB_STORE = 'sessions';
+const IDB_KEY = 'current';
+const ACCESS_TOKEN_REFRESH_SKEW_MS = 60_000;
 
 export interface CloudflareUser {
   readonly id: string;
@@ -18,10 +23,15 @@ export interface CloudflareSession {
   readonly user: CloudflareUser;
 }
 
+export type RefreshSessionOutcome =
+  | { readonly ok: true; readonly session: CloudflareSession }
+  | { readonly ok: false; readonly reason: 'no_session' | 'revoked' | 'network' };
+
 type SessionListener = (session: CloudflareSession | null) => void;
 const sessionListeners = new Set<SessionListener>();
 let inMemorySession: CloudflareSession | null = null;
-let refreshPromise: Promise<CloudflareSession | null> | null = null;
+let refreshOutcomePromise: Promise<RefreshSessionOutcome> | null = null;
+let persistenceRequested = false;
 
 function notifySessionListeners(session: CloudflareSession | null): void {
   for (const listener of sessionListeners) {
@@ -40,28 +50,172 @@ export function subscribeCloudflareSession(listener: SessionListener): () => voi
   };
 }
 
+function isValidSessionShape(parsed: unknown): parsed is CloudflareSession {
+  if (!parsed || typeof parsed !== 'object') {
+    return false;
+  }
+  const s = parsed as Partial<CloudflareSession>;
+  return Boolean(s.accessToken && s.refreshToken && s.user?.id);
+}
+
+function requestPersistentWebStorage(): void {
+  if (persistenceRequested || Platform.OS !== 'web' || typeof navigator === 'undefined') {
+    return;
+  }
+  persistenceRequested = true;
+  try {
+    const storage = navigator.storage as { persist?: () => Promise<boolean> } | undefined;
+    if (storage && typeof storage.persist === 'function') {
+      void storage.persist().catch(() => undefined);
+    }
+  } catch {
+    // Ignore unsupported storage.persist().
+  }
+}
+
+function openSessionIdb(): Promise<IDBDatabase | null> {
+  if (Platform.OS !== 'web' || typeof indexedDB === 'undefined') {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readSessionFromIdb(): Promise<CloudflareSession | null> {
+  const db = await openSessionIdb();
+  if (!db) {
+    return null;
+  }
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const store = tx.objectStore(IDB_STORE);
+      const req = store.get(IDB_KEY);
+      req.onsuccess = () => {
+        db.close();
+        resolve(isValidSessionShape(req.result) ? req.result : null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+async function writeSessionToIdb(session: CloudflareSession | null): Promise<void> {
+  const db = await openSessionIdb();
+  if (!db) {
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      if (session) {
+        store.put(session, IDB_KEY);
+      } else {
+        store.delete(IDB_KEY);
+      }
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+function decodeBase64UrlJson(segment: string): Record<string, unknown> | null {
+  try {
+    if (typeof atob !== 'function') {
+      return null;
+    }
+    const padded =
+      segment.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((segment.length + 3) % 4);
+    const jsonText = atob(padded);
+    const parsed = JSON.parse(jsonText) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isAccessTokenExpiringSoon(
+  accessToken: string,
+  skewMs = ACCESS_TOKEN_REFRESH_SKEW_MS,
+): boolean {
+  const parts = accessToken.split('.');
+  if (parts.length !== 3 || !parts[1]) {
+    return true;
+  }
+  const payload = decodeBase64UrlJson(parts[1]);
+  const exp = typeof payload?.exp === 'number' ? payload.exp : 0;
+  if (!exp) {
+    return true;
+  }
+  return exp * 1000 - Date.now() <= skewMs;
+}
+
 export async function getStoredCloudflareSession(): Promise<CloudflareSession | null> {
   if (inMemorySession) {
     return inMemorySession;
   }
   try {
     const raw = await AsyncStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) {
-      return null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (isValidSessionShape(parsed)) {
+        inMemorySession = parsed;
+        return parsed;
+      }
     }
-    const parsed = JSON.parse(raw) as CloudflareSession;
-    if (!parsed?.accessToken || !parsed?.refreshToken || !parsed?.user?.id) {
-      return null;
-    }
-    inMemorySession = parsed;
-    return parsed;
   } catch {
-    return null;
+    // Fall through to IndexedDB backup on web.
   }
+
+  const idbBackup = await readSessionFromIdb();
+  if (idbBackup) {
+    inMemorySession = idbBackup;
+    try {
+      await AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(idbBackup));
+    } catch {
+      // Ignore AsyncStorage re-seed errors.
+    }
+    console.info('[auth] session_restored_from_idb_backup');
+    return idbBackup;
+  }
+
+  return null;
 }
 
 export async function saveCloudflareSession(session: CloudflareSession | null): Promise<void> {
   inMemorySession = session;
+  if (session) {
+    requestPersistentWebStorage();
+  }
   try {
     if (session) {
       await AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
@@ -69,21 +223,25 @@ export async function saveCloudflareSession(session: CloudflareSession | null): 
       await AsyncStorage.removeItem(SESSION_STORAGE_KEY);
     }
   } catch {
-    // Ignore storage errors.
+    // Ignore AsyncStorage errors; IndexedDB mirror remains available on web.
   }
+  await writeSessionToIdb(session);
   notifySessionListeners(session);
 }
 
-async function refreshCloudflareSession(): Promise<CloudflareSession | null> {
-  if (refreshPromise) {
-    return refreshPromise;
+export async function refreshCloudflareSessionOutcome(): Promise<RefreshSessionOutcome> {
+  if (refreshOutcomePromise) {
+    return refreshOutcomePromise;
   }
-  refreshPromise = (async () => {
+
+  refreshOutcomePromise = (async (): Promise<RefreshSessionOutcome> => {
     const current = await getStoredCloudflareSession();
     const { apiBaseUrl } = readCloudflareBackendConfig();
     if (!current?.refreshToken || !apiBaseUrl) {
-      return null;
+      return { ok: false, reason: 'no_session' };
     }
+
+    console.info('[auth] refresh_started');
 
     try {
       const res = await fetch(`${apiBaseUrl}/api/auth/refresh`, {
@@ -91,32 +249,62 @@ async function refreshCloudflareSession(): Promise<CloudflareSession | null> {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ refreshToken: current.refreshToken }),
       });
+
+      if (res.status === 401 || res.status === 403) {
+        console.warn('[auth] session_revoked_or_expired', { status: res.status });
+        await saveCloudflareSession(null);
+        return { ok: false, reason: 'revoked' };
+      }
+
       if (!res.ok) {
-        await saveCloudflareSession(null);
-        return null;
+        console.warn('[auth] refresh_failed_network', { status: res.status });
+        return { ok: false, reason: 'network' };
       }
-      const data = (await res.json()) as { accessToken?: string; refreshToken?: string };
+
+      const data = (await res.json()) as {
+        accessToken?: string;
+        refreshToken?: string;
+        expiresAt?: string;
+      };
       if (!data.accessToken || !data.refreshToken) {
-        await saveCloudflareSession(null);
-        return null;
+        console.warn('[auth] refresh_failed_network', { reason: 'incomplete_payload' });
+        return { ok: false, reason: 'network' };
       }
+
       const next: CloudflareSession = {
         ...current,
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
+        expiresAt: data.expiresAt || current.expiresAt,
       };
       await saveCloudflareSession(next);
-      return next;
-    } catch {
-      return null;
+      console.info('[auth] refresh_succeeded');
+      return { ok: true, session: next };
+    } catch (err) {
+      console.warn('[auth] refresh_failed_network', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { ok: false, reason: 'network' };
     }
   })();
 
   try {
-    return await refreshPromise;
+    return await refreshOutcomePromise;
   } finally {
-    refreshPromise = null;
+    refreshOutcomePromise = null;
   }
+}
+
+export async function ensureFreshCloudflareSession(): Promise<RefreshSessionOutcome> {
+  const stored = await getStoredCloudflareSession();
+  if (!stored) {
+    return { ok: false, reason: 'no_session' };
+  }
+  if (!isAccessTokenExpiringSoon(stored.accessToken)) {
+    return { ok: true, session: stored };
+  }
+  console.info('[auth] access_token_expired_or_expiring');
+  return refreshCloudflareSessionOutcome();
 }
 
 export interface CloudflareApiResponse<T> {
@@ -152,13 +340,58 @@ export async function cloudflareApiRequest<T>(
   };
 
   let session = options?.skipAuth ? null : await getStoredCloudflareSession();
-  let res = await doFetch(session?.accessToken ?? null);
+  if (!options?.skipAuth && session && isAccessTokenExpiringSoon(session.accessToken)) {
+    console.info('[auth] access_token_expired_or_expiring');
+    const proactive = await refreshCloudflareSessionOutcome();
+    if (proactive.ok) {
+      session = proactive.session;
+    } else if (proactive.reason === 'revoked') {
+      return {
+        ok: false,
+        status: 401,
+        data: null,
+        errorCode: 'SESSION_REVOKED',
+        errorMessage: 'Session is invalid or revoked.',
+      };
+    }
+  }
+
+  let res: Response;
+  try {
+    res = await doFetch(session?.accessToken ?? null);
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      errorCode: 'NETWORK_ERROR',
+      errorMessage: 'Network request failed.',
+    };
+  }
 
   if (res.status === 401 && !options?.skipAuth && session?.refreshToken) {
-    const refreshed = await refreshCloudflareSession();
-    if (refreshed) {
-      session = refreshed;
-      res = await doFetch(refreshed.accessToken);
+    const outcome = await refreshCloudflareSessionOutcome();
+    if (outcome.ok) {
+      session = outcome.session;
+      try {
+        res = await doFetch(outcome.session.accessToken);
+      } catch {
+        return {
+          ok: false,
+          status: 0,
+          data: null,
+          errorCode: 'NETWORK_ERROR',
+          errorMessage: 'Network request failed.',
+        };
+      }
+    } else if (outcome.reason === 'network') {
+      return {
+        ok: false,
+        status: 0,
+        data: null,
+        errorCode: 'NETWORK_ERROR',
+        errorMessage: 'Unable to refresh session while offline.',
+      };
     }
   }
 
