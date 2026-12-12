@@ -11,7 +11,7 @@ export const zhCN: TranslationSchema = {
     games: '游戏',
     memories: '回忆',
     garden: '花园',
-    letters: '信件',
+    sendingLove: '传递爱意',
   },
   gamesHub: {
     badge: '一起游玩',
@@ -79,7 +79,7 @@ export const zhCN: TranslationSchema = {
         subtitle: '源自我们心底的话语，珍藏进我们的宇宙。',
       },
       littleLove: {
-        title: '一点心动',
+        title: '传递爱意',
         subtitle: '轻点一下，给另一半送去浪漫心意与实时推送。',
       },
       garden: {
@@ -1058,7 +1058,7 @@ export const zhCN: TranslationSchema = {
   },
   littleLove: {
     badge: '两心相印 · 一键传情',
-    title: '一点心动',
+    title: '传递爱意',
     quote: '只要心意相通，再远的距离也微不足道。',
     backLabel: '返回',
     backAccessibility: '返回我们的宇宙首页',
@@ -1145,7 +1145,7 @@ export const zhCN: TranslationSchema = {
     },
     errors: {
       notConfigured: '尚未配置 Cloudflare 后端。',
-      notAuthenticated: '请重新登录后再发送「一点心动」。',
+      notAuthenticated: '请重新登录后再使用「传递爱意」。',
       coupleRequired: '请先创建或加入你们的双人空间。',
       partnerRequired: '请先邀请另一半加入双人空间，再发送心意。',
       invalidGesture: '无效的心意选项。',

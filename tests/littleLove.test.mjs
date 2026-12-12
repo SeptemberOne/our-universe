@@ -752,3 +752,17 @@ test('Notification formatting regression: Worker payload and SW showNotification
   assert.equal(/\bsubtitle\s*:/.test(swSource), false);
   assert.match(swSource, /'Our Universe'/);
 });
+
+test('Sending Love rename: UI labels use Sending Love and footer replaces Letters with Sending Love', () => {
+  assert.equal(en.nav.sendingLove, 'Sending Love');
+  assert.equal(en.home.destinations.littleLove.title, 'Sending Love');
+  assert.equal(en.littleLove.title, 'Sending Love');
+  assert.equal(en.littleLove.history.title, 'Recent Sending Love');
+  assert.equal(zhCN.nav.sendingLove.length > 0, true);
+  assert.equal(zhCN.littleLove.title, zhCN.home.destinations.littleLove.title);
+
+  const navSource = fs.readFileSync(path.resolve('src/components/BottomNavBar.tsx'), 'utf8');
+  assert.match(navSource, /id:\s*'sendingLove',\s*route:\s*'\/little-love'/);
+  assert.equal(/id:\s*'letters'/.test(navSource), false);
+  assert.equal(fs.existsSync(path.resolve('src/app/letters.tsx')), true);
+});

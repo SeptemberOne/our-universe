@@ -5,11 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, layout, radius, shadows, spacing, typography } from '@/theme/tokens';
 
-type NavTabId = 'home' | 'games' | 'memories' | 'garden' | 'letters';
+type NavTabId = 'home' | 'games' | 'memories' | 'garden' | 'sendingLove';
 
 interface NavTabItem {
   readonly id: NavTabId;
-  readonly route: '/' | '/games' | '/photos' | '/dream-garden' | '/letters';
+  readonly route: '/' | '/games' | '/photos' | '/dream-garden' | '/little-love';
   readonly symbol: string;
 }
 
@@ -18,7 +18,7 @@ const NAV_TABS: readonly NavTabItem[] = [
   { id: 'games', route: '/games', symbol: '❖' },
   { id: 'memories', route: '/photos', symbol: '☾' },
   { id: 'garden', route: '/dream-garden', symbol: '❀' },
-  { id: 'letters', route: '/letters', symbol: '✧' },
+  { id: 'sendingLove', route: '/little-love', symbol: '✧' },
 ] as const;
 
 export function isNavTabActive(tabId: NavTabId, pathname: string): boolean {
@@ -34,7 +34,7 @@ export function isNavTabActive(tabId: NavTabId, pathname: string): boolean {
   if (tabId === 'garden') {
     return pathname === '/dream-garden';
   }
-  return pathname === '/letters';
+  return pathname === '/little-love';
 }
 
 export function shouldShowBottomNav(pathname: string): boolean {
@@ -71,7 +71,7 @@ export function BottomNavBar() {
               key={tab.id}
               onPress={() => {
                 if (!active || pathname.startsWith('/play/')) {
-                  router.push(tab.route);
+                  router.push(tab.route as Parameters<typeof router.push>[0]);
                 }
               }}
               accessibilityRole="tab"
