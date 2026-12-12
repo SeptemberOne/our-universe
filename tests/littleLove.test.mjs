@@ -738,3 +738,17 @@ test('iOS notification click handoff is non-destructive until gesture is display
   assert.match(screenSource, /inFlightGestureFetchRef/);
   assert.match(screenSource, /history\.slice\(0, 10\)/);
 });
+
+test('Notification formatting regression: Worker payload and SW showNotification set title Our Universe without subtitle or from Our Universe', () => {
+  const workerSource = fs.readFileSync(
+    path.resolve('cloudflare-backend/src/handlers/littleLove.ts'),
+    'utf8',
+  );
+  const swSource = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+
+  assert.equal(/from Our Universe/i.test(workerSource), false);
+  assert.equal(/from Our Universe/i.test(swSource), false);
+  assert.equal(/\bsubtitle\s*:/.test(workerSource), false);
+  assert.equal(/\bsubtitle\s*:/.test(swSource), false);
+  assert.match(swSource, /'Our Universe'/);
+});
