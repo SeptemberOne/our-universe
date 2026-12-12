@@ -753,16 +753,24 @@ test('Notification formatting regression: Worker payload and SW showNotification
   assert.match(swSource, /'Our Universe'/);
 });
 
-test('Sending Love rename: UI labels use Sending Love and footer replaces Letters with Sending Love', () => {
-  assert.equal(en.nav.sendingLove, 'Sending Love');
-  assert.equal(en.home.destinations.littleLove.title, 'Sending Love');
-  assert.equal(en.littleLove.title, 'Sending Love');
-  assert.equal(en.littleLove.history.title, 'Recent Sending Love');
+test('Send Love rename: UI labels use Send Love, footer replaces Letters with Send Love, and all tabs have golden outlines', () => {
+  assert.equal(en.nav.sendingLove, 'Send Love');
+  assert.equal(en.home.destinations.littleLove.title, 'Send Love');
+  assert.equal(en.littleLove.title, 'Send Love');
+  assert.equal(en.littleLove.history.title, 'Recent Send Love');
   assert.equal(zhCN.nav.sendingLove.length > 0, true);
   assert.equal(zhCN.littleLove.title, zhCN.home.destinations.littleLove.title);
 
   const navSource = fs.readFileSync(path.resolve('src/components/BottomNavBar.tsx'), 'utf8');
   assert.match(navSource, /id:\s*'sendingLove',\s*route:\s*'\/little-love'/);
   assert.equal(/id:\s*'letters'/.test(navSource), false);
+  assert.match(navSource, /tabButton:\s*\{[\s\S]*?borderWidth:\s*1,\s*borderColor:\s*'rgba\(232,\s*214,\s*174,/);
   assert.equal(fs.existsSync(path.resolve('src/app/letters.tsx')), true);
+
+  const coupleSource = fs.readFileSync(path.resolve('src/app/couple.tsx'), 'utf8');
+  assert.match(coupleSource, /https:\/\/ravenfall\.uk/);
+  assert.equal(en.couple.developer.title, 'Ravenfall Technologies');
+
+  const htmlSource = fs.readFileSync(path.resolve('src/app/+html.tsx'), 'utf8');
+  assert.match(htmlSource, /apple-mobile-web-app-status-bar-style"\s+content="black"/);
 });

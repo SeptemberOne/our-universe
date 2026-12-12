@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -644,6 +645,30 @@ export default function CoupleSpaceScreen() {
                   </CelestialCard>
                 </View>
               ) : null}
+
+              <View style={styles.brandSection}>
+                <View style={styles.brandDivider} />
+                <Text style={styles.brandTitle}>{t('couple.developer.title')}</Text>
+                <Text style={styles.brandTagline}>{t('couple.developer.tagline')}</Text>
+                <View style={styles.brandLinkRow}>
+                  <Text style={styles.brandLinkLabel}>{t('couple.developer.websiteLabel')}</Text>
+                  <Pressable
+                    onPress={() => {
+                      const url = 'https://ravenfall.uk';
+                      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                      } else {
+                        void Linking.openURL(url);
+                      }
+                    }}
+                    accessibilityRole="link"
+                    accessibilityLabel={`${t('couple.developer.websiteLabel')} ${t('couple.developer.websiteUrl')}`}
+                    style={({ pressed }) => [pressed && styles.pressed]}
+                  >
+                    <Text style={styles.brandLinkUrl}>{t('couple.developer.websiteUrl')}</Text>
+                  </Pressable>
+                </View>
+              </View>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -838,5 +863,45 @@ const styles = StyleSheet.create({
   },
   enterAction: {
     marginTop: spacing.sm,
+  },
+  brandSection: {
+    marginTop: spacing.xl,
+    alignItems: 'center',
+    gap: 4,
+  },
+  brandDivider: {
+    width: '100%',
+    height: 1,
+    backgroundColor: colors.border.subtle,
+    marginBottom: spacing.lg,
+  },
+  brandTitle: {
+    ...typography.body,
+    color: colors.text.primary,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    textAlign: 'center',
+  },
+  brandTagline: {
+    ...typography.caption,
+    color: colors.text.secondary,
+    textAlign: 'center',
+  },
+  brandLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  brandLinkLabel: {
+    ...typography.caption,
+    color: colors.text.secondary,
+  },
+  brandLinkUrl: {
+    ...typography.caption,
+    color: colors.accent.starlight,
+    textDecorationLine: 'underline',
+    fontWeight: '600',
   },
 });

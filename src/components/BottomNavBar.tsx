@@ -121,6 +121,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 4,
     backgroundColor: colors.surface.navBar,
     borderRadius: radius.xl,
     borderWidth: 1,
@@ -133,6 +134,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: layout.minTouchTarget + 6,
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(232, 214, 174, 0.3)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -141,7 +144,7 @@ const styles = StyleSheet.create({
   tabButtonActive: {
     backgroundColor: colors.surface.pillActive,
     borderWidth: 1,
-    borderColor: 'rgba(232, 214, 174, 0.3)',
+    borderColor: 'rgba(232, 214, 174, 0.55)',
   },
   tabPressed: {
     opacity: 0.78,

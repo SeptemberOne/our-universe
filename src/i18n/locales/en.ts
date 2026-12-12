@@ -9,7 +9,7 @@ export const en = {
     games: 'Games',
     memories: 'Memories',
     garden: 'Garden',
-    sendingLove: 'Sending Love',
+    sendingLove: 'Send Love',
   },
   gamesHub: {
     badge: 'Play together',
@@ -37,7 +37,7 @@ export const en = {
     openMahjongHint: 'Opens Enchanted Mahjong against the Garden Spirit',
     openPhotosHint: 'Opens your shared private Photo Library',
     openLettersHint: 'Opens your private Love Letters and Open When envelopes',
-    openLittleLoveHint: 'Opens Sending Love to send a romantic gesture and push notification',
+    openLittleLoveHint: 'Opens Send Love to send a romantic gesture and push notification',
     openGardenHint: 'Opens your shared Dream Garden and star collection',
     footerNote: 'Private by design · Local prototype mode',
     coupleCard: {
@@ -78,7 +78,7 @@ export const en = {
         subtitle: 'Words from our heart, saved for our universe.',
       },
       littleLove: {
-        title: 'Sending Love',
+        title: 'Send Love',
         subtitle: 'Send a gentle gesture and real push notification with one tap.',
       },
       garden: {
@@ -275,6 +275,12 @@ export const en = {
       save: 'Save Display Name',
       savedSuccess: 'Display name updated.',
       initialSaveWarning: 'Your account was created, but we could not save your initial display name ({{reason}}). You can save it below.',
+    },
+    developer: {
+      title: 'Ravenfall Technologies',
+      tagline: 'Independent technology agency',
+      websiteLabel: 'Website:',
+      websiteUrl: 'https://ravenfall.uk',
     },
     validation: {
       titleTooLong: 'Space name must be 80 characters or fewer.',
@@ -1066,7 +1072,7 @@ export const en = {
   },
   littleLove: {
     badge: 'Two Hearts · One Tap',
-    title: 'Sending Love',
+    title: 'Send Love',
     quote: 'Distance means so little when someone means so much.',
     backLabel: 'Back',
     backAccessibility: 'Back to Our Universe home',
@@ -1083,7 +1089,7 @@ export const en = {
       enableButton: 'Enable',
       disableButton: 'Disable',
       enabledBody: 'Notifications are active on this device ({{count}} registered device).',
-      disabledBody: 'Tap Enable to receive Sending Love gestures even when Our Universe is closed.',
+      disabledBody: 'Tap Enable to receive Send Love gestures even when Our Universe is closed.',
       iosHomeScreenRequired:
         'To receive iPhone push notifications, tap Share → Add to Home Screen in Safari (iOS 16.4+), then open Our Universe from your Home Screen and tap Enable.',
       unsupported: 'Push notifications are not supported in this browser.',
@@ -1145,7 +1151,7 @@ export const en = {
       retry: 'Try Again',
     },
     history: {
-      title: 'Recent Sending Love',
+      title: 'Recent Send Love',
       empty: 'No gestures sent yet — send the first spark above.',
       you: 'You',
       viewed: 'Viewed',
@@ -1153,14 +1159,14 @@ export const en = {
     },
     errors: {
       notConfigured: 'Cloudflare backend is not configured.',
-      notAuthenticated: 'Please sign in again to use Sending Love.',
+      notAuthenticated: 'Please sign in again to use Send Love.',
       coupleRequired: 'Create or join your Couple Space first.',
-      partnerRequired: 'Invite your partner to your Couple Space before using Sending Love.',
+      partnerRequired: 'Invite your partner to your Couple Space before using Send Love.',
       invalidGesture: 'Invalid gesture selection.',
       cooldownActive: 'Please wait {{seconds}}s before sending another gesture.',
       duplicateRequest: 'That gesture was already sent.',
       invalidSubscription: 'Could not validate this device push subscription.',
-      notFound: 'This Sending Love gesture could not be found.',
+      notFound: 'This Send Love gesture could not be found.',
       forbidden: 'You do not have permission to open this gesture.',
       networkError: 'Network error. Please check your connection and try again.',
       unknown: 'Could not send right now. Please try again.',

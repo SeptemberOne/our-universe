@@ -277,6 +277,12 @@ export const zhCN: TranslationSchema = {
       savedSuccess: '昵称已更新。',
       initialSaveWarning: '你的账号已创建成功，但初始昵称未能保存（{{reason}}），你可以在下方重新保存。',
     },
+    developer: {
+      title: 'Ravenfall Technologies',
+      tagline: '独立技术工作室',
+      websiteLabel: '网站：',
+      websiteUrl: 'https://ravenfall.uk',
+    },
     validation: {
       titleTooLong: '空间名称不能超过 80 个字符。',
       inviteTokenRequired: '请输入邀请口令。',
