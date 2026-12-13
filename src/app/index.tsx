@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -495,12 +495,9 @@ const styles = StyleSheet.create({
     minHeight: layout.minTouchTarget - 4,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(15, 20, 42, 0.6)',
+    backgroundColor: 'rgba(15, 20, 42, 0.72)',
     borderWidth: 1,
     borderColor: colors.border.subtle,
-    ...(Platform.OS === 'web'
-      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
-      : null),
   },
   coupleHeart: {
     fontSize: 13,
@@ -649,10 +646,7 @@ const styles = StyleSheet.create({
   gameCard: {
     paddingVertical: spacing.md + 2,
     paddingHorizontal: spacing.lg,
-    backgroundColor: 'rgba(15, 20, 42, 0.6)',
-    ...(Platform.OS === 'web'
-      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
-      : null),
+    backgroundColor: 'rgba(15, 20, 42, 0.72)',
   },
   gameRow: {
     flexDirection: 'row',
@@ -703,10 +697,7 @@ const styles = StyleSheet.create({
   memoriesCard: {
     gap: spacing.md,
     marginBottom: spacing.md + 2,
-    backgroundColor: 'rgba(15, 20, 42, 0.6)',
-    ...(Platform.OS === 'web'
-      ? ({ backdropFilter: 'blur(10px)' } as Record<string, unknown>)
-      : null),
+    backgroundColor: 'rgba(15, 20, 42, 0.72)',
   },
   photoStrip: {
     flexDirection: 'row',

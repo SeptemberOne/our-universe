@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     minHeight: layout.minTouchTarget + 6,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: 'rgba(232, 214, 174, 0.3)',
+    borderColor: 'rgba(232, 214, 174, 0.55)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   tabButtonActive: {
     backgroundColor: colors.surface.pillActive,
     borderWidth: 1,
-    borderColor: 'rgba(232, 214, 174, 0.55)',
+    borderColor: colors.accent.starlight,
   },
   tabPressed: {
     opacity: 0.78,

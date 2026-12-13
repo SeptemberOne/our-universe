@@ -25,11 +25,11 @@ export default function RootHtml({ children }: PropsWithChildren) {
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black" />
         <meta name="apple-mobile-web-app-title" content="Our Universe" />
-        <meta name="theme-color" content="#070B1A" />
+        <meta name="theme-color" content="#090B18" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
         <ScrollViewStyleReset />
-        <style>{`html, body { background-color: #070B1A; }`}</style>
+        <style>{`html, body { background-color: #090B18; overscroll-behavior-y: none; }`}</style>
         {headNodes}
       </head>
       <body {...bodyAttributes}>
