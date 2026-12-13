@@ -274,7 +274,7 @@ export default function HomeScreen() {
                     accessibilityLabel={`${title}. ${subtitle}`}
                     style={({ pressed }) => [pressed && styles.cardPressed]}
                   >
-                    <CelestialCard highlighted={item.id === 'play'} style={styles.gameCard}>
+                    <CelestialCard highlighted style={styles.gameCard}>
                       <View style={styles.gameRow}>
                         <View
                           style={[styles.symbolBadge, { borderColor: item.accentColor }]}
@@ -362,7 +362,7 @@ export default function HomeScreen() {
                 accessibilityHint={t('home.openOurMemoriesHint')}
                 style={({ pressed }) => [pressed && styles.cardPressed]}
               >
-                <CelestialCard style={styles.gameCard}>
+                <CelestialCard highlighted style={styles.gameCard}>
                   <View style={styles.gameRow}>
                     <View
                       style={[styles.symbolBadge, { borderColor: colors.accent.teal }]}
