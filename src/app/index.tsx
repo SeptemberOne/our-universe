@@ -385,6 +385,37 @@ export default function HomeScreen() {
                 </CelestialCard>
               </Pressable>
 
+              {/* Send Love Card */}
+              <Pressable
+                onPress={() => handleNavigate('/little-love')}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.destinations.littleLove.title')}. ${t('home.destinations.littleLove.subtitle')}`}
+                accessibilityHint={t('home.openLittleLoveHint')}
+                style={({ pressed }) => [pressed && styles.cardPressed]}
+              >
+                <CelestialCard highlighted style={styles.gameCard}>
+                  <View style={styles.gameRow}>
+                    <View
+                      style={[styles.symbolBadge, { borderColor: '#FF7B9C' }]}
+                      accessibilityElementsHidden
+                    >
+                      <Text style={[styles.symbolText, { color: '#FF7B9C' }]}>❤️</Text>
+                    </View>
+                    <View style={styles.gameTextBlock}>
+                      <Text style={styles.cardTitle}>
+                        {t('home.destinations.littleLove.title')}
+                      </Text>
+                      <Text style={styles.cardSubtitle} numberOfLines={2}>
+                        {t('home.destinations.littleLove.subtitle')}
+                      </Text>
+                    </View>
+                    <View style={styles.rewardChip}>
+                      <Text style={styles.rewardChipText}>{t('home.statusOpen')} →</Text>
+                    </View>
+                  </View>
+                </CelestialCard>
+              </Pressable>
+
               {/* Love Letters Card */}
               <Pressable
                 onPress={() => handleNavigate('/letters')}
@@ -411,37 +442,6 @@ export default function HomeScreen() {
                     </View>
                     <View style={styles.rewardChip}>
                       <Text style={styles.rewardChipText}>+{LOVE_LETTER_STAR_REWARD} ★</Text>
-                    </View>
-                  </View>
-                </CelestialCard>
-              </Pressable>
-
-              {/* Little Love Card */}
-              <Pressable
-                onPress={() => handleNavigate('/little-love')}
-                accessibilityRole="button"
-                accessibilityLabel={`${t('home.destinations.littleLove.title')}. ${t('home.destinations.littleLove.subtitle')}`}
-                accessibilityHint={t('home.openLittleLoveHint')}
-                style={({ pressed }) => [pressed && styles.cardPressed]}
-              >
-                <CelestialCard highlighted style={styles.gameCard}>
-                  <View style={styles.gameRow}>
-                    <View
-                      style={[styles.symbolBadge, { borderColor: '#FF7B9C' }]}
-                      accessibilityElementsHidden
-                    >
-                      <Text style={[styles.symbolText, { color: '#FF7B9C' }]}>❤️</Text>
-                    </View>
-                    <View style={styles.gameTextBlock}>
-                      <Text style={styles.cardTitle}>
-                        {t('home.destinations.littleLove.title')}
-                      </Text>
-                      <Text style={styles.cardSubtitle} numberOfLines={2}>
-                        {t('home.destinations.littleLove.subtitle')}
-                      </Text>
-                    </View>
-                    <View style={styles.rewardChip}>
-                      <Text style={styles.rewardChipText}>{t('home.statusOpen')} →</Text>
                     </View>
                   </View>
                 </CelestialCard>
