@@ -224,7 +224,7 @@ export default function HomeScreen() {
               accessibilityHint={t('home.openPhotosHint')}
               style={({ pressed }) => [pressed && styles.cardPressed]}
             >
-              <CelestialCard style={styles.memoriesCard}>
+              <CelestialCard highlighted style={styles.memoriesCard}>
                 {recentPhotos.length > 0 ? (
                   <View style={styles.photoStrip}>
                     {recentPhotos.map((photo) => (
