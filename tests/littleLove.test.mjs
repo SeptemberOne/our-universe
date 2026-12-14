@@ -769,6 +769,7 @@ test('Send Love rename: UI labels use Send Love, footer replaces Letters with Se
 
   const coupleSource = fs.readFileSync(path.resolve('src/app/couple.tsx'), 'utf8');
   assert.match(coupleSource, /https:\/\/ravenfall\.uk/);
+  assert.equal(en.couple.developer.label, 'Developer:');
   assert.equal(en.couple.developer.title, 'Ravenfall Technologies');
 
   const htmlSource = fs.readFileSync(path.resolve('src/app/+html.tsx'), 'utf8');

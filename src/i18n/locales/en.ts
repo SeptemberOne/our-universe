@@ -277,10 +277,8 @@ export const en = {
       initialSaveWarning: 'Your account was created, but we could not save your initial display name ({{reason}}). You can save it below.',
     },
     developer: {
+      label: 'Developer:',
       title: 'Ravenfall Technologies',
-      tagline: 'Independent technology agency',
-      websiteLabel: 'Website:',
-      websiteUrl: 'https://ravenfall.uk',
     },
     validation: {
       titleTooLong: 'Space name must be 80 characters or fewer.',

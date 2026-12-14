@@ -648,26 +648,22 @@ export default function CoupleSpaceScreen() {
 
               <View style={styles.brandSection}>
                 <View style={styles.brandDivider} />
-                <Text style={styles.brandTitle}>{t('couple.developer.title')}</Text>
-                <Text style={styles.brandTagline}>{t('couple.developer.tagline')}</Text>
-                <View style={styles.brandLinkRow}>
-                  <Text style={styles.brandLinkLabel}>{t('couple.developer.websiteLabel')}</Text>
-                  <Pressable
-                    onPress={() => {
-                      const url = 'https://ravenfall.uk';
-                      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                        window.open(url, '_blank', 'noopener,noreferrer');
-                      } else {
-                        void Linking.openURL(url);
-                      }
-                    }}
-                    accessibilityRole="link"
-                    accessibilityLabel={`${t('couple.developer.websiteLabel')} ${t('couple.developer.websiteUrl')}`}
-                    style={({ pressed }) => [pressed && styles.pressed]}
-                  >
-                    <Text style={styles.brandLinkUrl}>{t('couple.developer.websiteUrl')}</Text>
-                  </Pressable>
-                </View>
+                <Text style={styles.brandLabel}>{t('couple.developer.label')}</Text>
+                <Pressable
+                  onPress={() => {
+                    const url = 'https://ravenfall.uk';
+                    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                      window.open(url, '_blank', 'noopener,noreferrer');
+                    } else {
+                      void Linking.openURL(url);
+                    }
+                  }}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${t('couple.developer.label')} ${t('couple.developer.title')}`}
+                  style={({ pressed }) => [pressed && styles.pressed]}
+                >
+                  <Text style={styles.brandTitleLink}>{t('couple.developer.title')}</Text>
+                </Pressable>
               </View>
             </View>
           </ScrollView>
@@ -875,33 +871,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border.subtle,
     marginBottom: spacing.lg,
   },
-  brandTitle: {
+  brandLabel: {
+    ...typography.caption,
+    color: colors.text.secondary,
+    textAlign: 'center',
+  },
+  brandTitleLink: {
     ...typography.body,
-    color: colors.text.primary,
+    color: colors.accent.starlight,
     fontWeight: '600',
     letterSpacing: 0.4,
-    textAlign: 'center',
-  },
-  brandTagline: {
-    ...typography.caption,
-    color: colors.text.secondary,
-    textAlign: 'center',
-  },
-  brandLinkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 2,
-  },
-  brandLinkLabel: {
-    ...typography.caption,
-    color: colors.text.secondary,
-  },
-  brandLinkUrl: {
-    ...typography.caption,
-    color: colors.accent.starlight,
     textDecorationLine: 'underline',
-    fontWeight: '600',
+    textAlign: 'center',
   },
 });
